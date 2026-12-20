@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/fonts.css"><title>扉页核验　对读</title>
+<style>
+__DESK__
+[hidden]{display:none!important}
+body{display:flex;flex-direction:column;overflow:auto}
+a{color:inherit;text-underline-offset:4px}
+header,nav,.bar,footer{display:flex;align-items:center;gap:9px;flex-wrap:wrap;justify-content:flex-start;padding:8px 18px}
+header{min-height:60px}nav{background:#fafafa;border-bottom:1px solid var(--rule);font-size:14px}
+select,textarea,dialog{font:inherit;background:white;color:inherit;border:1px solid var(--rule);border-radius:0;min-width:0;padding:5px}
+input{border-bottom:1px solid var(--rule);padding:4px;width:13em}
+#books{max-width:32vw;flex:1}#progress{color:var(--gray)}
+main{flex:1;display:grid;grid-template-columns:48% 52%;min-height:0}
+section,article{display:flex;flex-direction:column;min-width:0;min-height:0}
+section{background:#efefed;border-right:1px solid var(--rule)}
+.bar{padding:5px 14px;background:#fafafa;border-bottom:1px solid var(--rule);font-size:14px}
+#view{overflow:auto;min-height:0;flex:1}#view:has(img:not([hidden])){touch-action:none}
+img{display:block;margin:auto;cursor:grab;user-select:none}
+#refs{padding:6px 14px;font-size:13px;overflow-wrap:anywhere}
+#refs a{margin-right:12px}
+#details{padding:14px 22px;overflow:auto;flex:1}
+h1,h2,p{font-weight:400;margin:6px 0 12px}
+h1{font-size:22px;line-height:1.35}h2{font-size:20px}
+#note:not(:empty){padding:8px 12px;border-left:2px solid #181818;background:#f5f5f2;margin-bottom:12px}
+.field{display:grid;grid-template-columns:65px 1fr 1fr 91px;align-items:center;gap:9px;border-bottom:1px solid #ddd;padding:8px 0;overflow-wrap:anywhere}
+.field:first-child{border-block:1px solid;font-size:14px}
+.field span{max-height:88px;overflow:auto;white-space:pre-wrap}
+.field small,.field input{grid-column:2/-1;width:100%}
+.field small{font-size:13px}.field select{width:100%}.field .hold{border:1px dashed #333}.field .accept{color:white;background:#20201e}.diff{background:#f5f5f2}
+footer{border-top:1px solid var(--rule)}
+#comment{flex:1;min-width:130px;resize:vertical}
+#msg:not(:empty){position:fixed;bottom:68px;left:50%;transform:translateX(-50%);background:#181818;color:white;padding:10px 16px;z-index:5}
+#blank,#start{padding:5%;max-width:840px;overflow-wrap:anywhere}#blank a{display:block;margin:16px 0}#start{margin:auto;width:94%;padding:6vh 0}#start h1{font-size:36px}
+#start button,dialog button{border:1px solid;margin:6px 0}
+dialog{padding:20px;width:min(92vw,680px);border:1px solid}
+dialog::backdrop{background:#0005}dialog textarea{width:100%;min-height:200px}
+#draft{white-space:pre-wrap;overflow:auto;max-height:35vh;padding:12px;background:white}
+#shelf button{width:100%;justify-content:flex-start;border:0;border-bottom:1px solid var(--rule);white-space:normal;text-align:left}
+@media(max-width:1050px){main{grid-template-columns:43% 57%}#details{padding:10px}header,nav,footer{padding:6px 9px;gap:4px}#search{width:110px}}
+@media(max-width:800px){#name{flex-basis:50%}body{display:block}main{display:block}section{height:48dvh}header,nav{font-size:14px}#books{max-width:100%;flex-basis:100%;order:4}#details{overflow:visible}.field{grid-template-columns:48px 1fr 1fr 70px;gap:4px;font-size:14px}footer{position:sticky;bottom:0;background:white}#comment{flex-basis:100%}#progress,.hint{display:none}.bar{gap:3px;padding:4px;flex-wrap:wrap}button{padding:6px}#view{touch-action:pan-y}#view:has(img:not([hidden])){touch-action:none}}
+</style>
+<header>__BRAND__<div class="sep"></div><span id="name">扉页核验</span><small id="progress"></small>
+<button id="open">导入</button><button title="仅下载本书的文字和字段，不联网发送" id="ai">导出给 AI</button><button id="copy">复制本书</button><button class="solid" id="export">导出核验</button>
+<input hidden type="file" id="file" accept=".json"></header>
+<nav hidden><select id="filter" aria-label="筛选"></select><input id="search" placeholder="书名、编号、ISBN"><select id="books" aria-label="选择书目"></select><div class="grow"></div><button id="prev">‹ 上一本</button><span id="pos"></span><button id="next">下一本 ›</button></nav>
+<div id="start"><h1>核对扉页与版权页</h1><p>选择同一本书的页面，核对题名、卷册、译者、版次和书号。文献与草稿留在当前浏览器。</p>
+<div class="row"><a href="/?target=metadata" id="pick">识别图片或 PDF ↗</a><button id="paste">粘贴文字</button><button id="json">导入 JSON</button></div>
+<h2>本机书架</h2><div id="shelf"></div></div>
+<main hidden><section><div class="bar" id="tools"><span id="page"></span><select id="images" aria-label="切换原页"></select><div class="grow"></div><button id="minus">−</button><small id="zoom"></small><button id="plus">＋</button><button id="fit">整页</button><button id="width">适宽</button></div>
+<div id="view"><img draggable="false" id="scan" alt="核对原页"><div id="blank"></div></div>
+<details id="ocr"><summary>识别原文</summary><div id="draft"></div></details><div id="refs"></div></section>
+<article><div id="details"><div class="row"><small id="meta"></small><div class="grow"></div><span id="state"></span></div><h1 id="title"></h1><div id="note"></div>
+<div class="row"><small>决定已预选，核完后才计入确认。</small><div class="grow"></div><button id="more">全部字段</button></div>
+<div id="fields"></div><p><small>保留沿用已有值。存疑项留待查证，不会替换原值。</small></p></div>
+<footer><textarea rows="2" id="comment" aria-label="反馈" placeholder="补充说明或给 AI 的反馈"></textarea><small id="saved"></small><button id="hold">标疑</button><button id="done" class="solid">核完，下一本 →</button></footer></article></main>
+<dialog id="input"><div class="row"><h2>导入书目</h2><div class="grow"></div><button id="close">关闭</button></div>
+<p>可粘贴版权页文字、AI 返回的书目或导入核验文件。仅选择同一版次的页面。</p>
+<textarea id="raw" placeholder="书名：…&#10;作者：…&#10;出版社：…&#10;ISBN …"></textarea><div class="row"><button id="parse">读取文字或 JSON</button><button id="upload">选择 JSON</button><a id="home" href="/metadata">返回书架选择</a></div><p id="error" role="alert"></p></dialog>
+<div id="msg" role="status"></div>
+<script src="/db.js"></script>
+<script type="module">
+__CATALOG__
+__APP__
+</script></html>

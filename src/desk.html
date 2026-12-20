@@ -128,6 +128,7 @@ __PRESS_STYLE__
 <div class="sep"></div><div id="name"></div>
 <div id="pager"><button id="prev" data-i="left" title="上一页"></button><button id="pageList" title="切换页面"><span id="number"></span></button><button id="next" data-i="right" title="下一页"></button></div>
 <div class="sep"></div><div id="status"></div>
+<button id="metadata" class="smallhide">扉页核验</button>
 <button id="notes" data-i="note" title="校记与全文"><span class="tiny">校记</span></button>
 <button id="export" data-i="download" title="导出本页"><span class="smallhide">导出</span></button>
 <button id="save" class="solid" data-i="save">导出全卷</button>
@@ -892,6 +893,8 @@ panes.forEach((sheet,i)=>{
 });
 function dialog(title,text){$('heading').textContent=title;$('memo').textContent=text;$('dialog').showModal()}
 $('close').onclick=()=>$('dialog').close();
+$('metadata').hidden=batch[0].engine==='报刊'
+$('metadata').onclick=()=>location.href='/metadata?i='+index+'#'+encodeURIComponent(bookId)
 $('notes').onclick=()=>dialog('校记　'+page.id,page.note+(page.missing?'\n未定位 '+page.missing+' 字，仍保留在导出稿中。':'')+(page.limited?'\n识别长度超限，需分区重读。':'')+'\n\n本页全文\n'+output(page));
 $('help').onclick=()=>dialog('对读操作','Ctrl+Z 撤销或退笔，Ctrl+Y 或 Ctrl+Shift+Z 重做。手写时按 Backspace 退笔，Shift+Delete 清空，Ctrl+Enter 确认。输入框内使用系统文字撤销。\n\n单击原页或校勘稿上的字确认，右键查看该字候选。选择候选会替换并确认这一个字。触屏长按选字。原图按行框估算字位。拖动移动纸面，滚轮缩放，点击放大镜聚焦本行。\n\n灰底越深，分歧越大。缺字以深色提示。每个圆环表示该字的加权得票占比，来源见悬停提示。实线方框为当前选字。点击“异读”隐藏底色。\n\n点击候选只替换一个字。整行对照中可换整行。单击、选择候选或按回车确认后，自动滑到本页下一个疑字。左右键切换疑字，上下键选行，Page Up 和 Page Down 翻页。编辑时左右键移动光标，按 Esc 退出编辑。点击进度条选行，点击页码翻页。F 查看整页，G 聚焦文字块。\n\n浏览器自动暂存校改。点击左上角返回书架。导出全卷可保存全部校勘文本。');
 $('export').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([activeClip?rows.map(r=>r.value).join('\n'):output(page)],{type:'text/plain;charset=utf-8'}));a.download=page.name+'-'+page.id+'-校勘稿.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};

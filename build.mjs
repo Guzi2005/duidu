@@ -14,6 +14,12 @@ let html=read('src/desk.html')
 for(const [key,f] of Object.entries({PRESS_UI:'press.html',PRESS_STYLE:'press.css',CLIPS:'clips.js',INK_UI:'ink.html',INK_STYLE:'ink.css',INK_SCRIPT:'ink.js',SHAPE:'shape.js',SKIN:'scan.css',MODAL:'scan.html',PROCESSING:'scan.js'}))
  html=html.replace('__'+key+'__',()=>read('src/'+f))
 writeFileSync('dist/read.html',html)
+const deskStyle=html.slice(html.indexOf('*{box-sizing'),html.indexOf('#status{white-space'))
+const brand=html.match(/<a href="\/" class="brand".*?<\/a>/)[0]
+writeFileSync('dist/metadata.html',read('src/metadata.html')
+ .replace('__DESK__',()=>deskStyle).replace('__BRAND__',()=>brand)
+ .replace('__CATALOG__',()=>read('static/catalog.mjs').replace(/^export /gm,''))
+ .replace('__APP__',()=>read('src/metadata.js')))
 function vendor(path,name=path.split('/').pop()){
  cpSync('node_modules/'+path,'dist/vendor/'+name,{recursive:true})
 }

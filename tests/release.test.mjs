@@ -50,3 +50,11 @@ test('本机连接与已有批次入口放在接入窗口内',()=>{
  assert.match(s,/id="connect"[\s\S]*id="accessCode" type="password"[\s\S]*id="offlineImport"/)
  assert.match(s,/id="ocrSetup"[\s\S]*id="ocrEngine"/)
 })
+
+test('扉页核验使用公共入口，发布文件不包含本地核验数据',()=>{
+ const html=readFileSync('dist/metadata.html','utf8')
+ assert.match(html,/const localBooks=\/\*PRIVATE\*\/null/)
+ assert.doesNotMatch(html,/WW-BIB-|file:\/\/\/|__DESK__|__CATALOG__|__APP__|__BRAND__/)
+ assert.match(readFileSync('dist/index.html','utf8'),/href="\/metadata"/)
+ assert.ok(statSync('dist/catalog.mjs').size>0)
+})

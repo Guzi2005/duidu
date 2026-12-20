@@ -34,7 +34,7 @@ async function run(job,id=crypto.randomUUID()){
   book.forEach((p,i)=>{p.id=String(i+1).padStart(3,'0');p.key=id+'-'+p.id})
   await shelf('put',id,book)
   if(book[0].engine==='报刊')sessionStorage.setItem('pressNew/'+id,'1')
-  location.href='/read#'+id
+  location.href=(new URLSearchParams(location.search).get('target')==='metadata'&&!press?'/metadata#':'/read#')+id
  }catch(e){
   $('message').textContent=e.name==='AbortError'?'':e.message
   busy=false;bar.hidden=true
@@ -66,6 +66,12 @@ async function refresh(){
    if(confirm('从此浏览器删除《'+item.name+'》和校勘草稿？')){await shelf('delete',item.id);refresh()}
   }
   div.append(link,info)
+  if(item.engine!=='报刊'){
+   const entry=document.createElement('button')
+   entry.textContent='扉页核验'
+   entry.onclick=()=>location.href='/metadata#'+item.id
+   div.append(entry)
+  }
   if(item.engine==='Tesseract'){
    const retry=document.createElement('button')
    retry.textContent='重新识别';retry.title='用原图另存一份，保留已有校勘稿'
@@ -132,6 +138,10 @@ window.addEventListener('popstate',()=>changeMode(/^\/press(?:\.html|\/)?$/.test
 
 window.onpageshow=()=>{busy=false;bar.hidden=true;$('message').textContent='';refresh().catch(()=>{$('books').textContent='请允许浏览器使用本地存储。'})}
 $('pick').onclick=()=>$('files').click()
+if(new URLSearchParams(location.search).get('target')==='metadata'){
+ document.querySelector('h1.docOnly').textContent='识别扉页与版权页'
+ document.querySelector('p.docOnly').textContent='选择同一册的图片或 PDF 页码，识别后进入扉页核验。多页可在核验时用「选页」合并。'
+}
 const connector=$('connect'),code=$('accessCode'),state=$('connection')
 let token=sessionStorage.getItem('ovisToken')||''
 const paired=()=>{ $('batch').textContent=token?'OvisOCR3 已接入':'接入OvisOCR3';$('disconnect').hidden=!token }
