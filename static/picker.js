@@ -92,7 +92,7 @@ export function showPicker({image,text,boxes,auto,current,apply,register,recomme
   if(id!=='auto'){
    const sample=document.createElement('span')
    sample.className='faceExample';sample.style.fontFamily=family(font)
-   sample.textContent=chars.filter(c=>/[\p{Script=Han}ぁ-ヿ]/u.test(c)).slice(0,2).join('')
+   sample.textContent=chars.filter(c=>/[A-Za-z\p{Script=Han}ぁ-ヿ]/u.test(c)).slice(0,2).join('')
    button.append(sample)
   }
   button.append(score);items.set(id,button);list.append(button)
@@ -141,7 +141,7 @@ export function showPicker({image,text,boxes,auto,current,apply,register,recomme
  function finish(){
   if(!active())return
   const best=[...scores].filter(([id])=>id!=='auto').sort((a,b)=>b[1]-a[1])[0]
-  status.textContent=best?'最接近　'+fontFor(best[0])[1]:'请选择清晰的汉字或假名'
+  status.textContent=best?'最接近　'+fontFor(best[0])[1]:'请选择清晰的文字'
   get('byRank').disabled=!best
   if(best&&auto){
    auto=best[0]

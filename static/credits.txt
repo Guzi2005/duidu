@@ -14,3 +14,4 @@ Zen Old Mincho、Shippori Mincho、LXGW WenKai TC、Noto Sans SC 和 Noto Serif 
 许可见 /files/LICENSE-zen.txt、/files/LICENSE-ship.txt、/files/LICENSE-wen.txt、/files/LICENSE-sans.txt、/files/LICENSE-thin.txt 和 /files/LICENSE-bold.txt。
 霞鹜新致宋 v1.071 采用 IPA Font License 1.0，原始字体 /zhisong/LXGWNeoZhiSong.ttf，许可 /zhisong/LICENSE.md，说明 /zhisong/README.md。
 https://github.com/lxgw/LxgwNeoZhiSong
+Noto Serif、Libre Baskerville、Roboto 拉丁字库由 Fontsource 提供，许可见 /files/LICENSE-latin-serif.txt、/files/LICENSE-baskerville.txt、/files/LICENSE-roboto.txt。

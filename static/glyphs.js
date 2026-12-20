@@ -77,6 +77,22 @@ export function segment(image,text){
  for(let x=l;x<r;x++)for(let y=t;y<b;y++)ink[x]+=lum[y*w+x]/(255*(b-t))
  // Find a low-ink seam near each expected boundary. Prefer gaps over cuts
  // inside a radical, and wide gaps over tiny holes inside a stroke.
+ // Proportional Latin text often has one isolated ink run per
+ // character. Preserve I, W and inter-word gaps at their actual widths.
+ if(/^[A-Za-z0-9 :,.!?-]+$/.test(text)){
+  const runs=[]
+  for(let x=l;x<r;x++)if(ink[x]>.04){
+   if(runs.at(-1)?.[1]===x)runs.at(-1)[1]++
+   else runs.push([x,x+1])
+  }
+  if(runs.length===chars.filter(ch=>ch!==' ').length){
+   let k=0
+   return chars.map(ch=>{
+    const [x,u]=ch===' '?[runs[k-1][1],runs[k][0]]:runs[k++]
+    return ((ch!==' '&&bounds(raster,x,u))||[x,t,u,b]).map((v,j)=>v*(j%2?image.naturalHeight/h:image.naturalWidth/w))
+   })
+  }
+ }
  const cuts=[l]
  for(let j=1;j<n;j++){
   const at=l+j*pitch

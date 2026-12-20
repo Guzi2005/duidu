@@ -119,3 +119,25 @@ export function annotations(regions,w,h,id){
   body:{type:'TextualBody',value:label||kinds[kind]},target:source+'#xywh='+[x,y,r-x,b-y].join(',')
  }))}
 }
+
+// OCR words omit inter-word spaces. Map them to gaps, never divide a whole
+// proportional line evenly just because the character counts differ.
+export function horizontal(line,map=b=>[b.x0,b.y0,b.x1,b.y1]){
+ const text=line.text.trim().replace(/\s+/g,' ').replace(/(?<=\p{Script=Han}) (?=\p{Script=Han})/gu,'')
+ const chars=Array.from(text),syms=line.words.flatMap(w=>w.symbols||[]).filter(s=>s.text.trim())
+ const box=map(line.bbox),r=makeRow(text,box,null,line.confidence)
+ r.variants={Tesseract:text}
+ if(syms.map(s=>s.text).join('')!==text.replace(/ /g,'')||syms.length!==chars.filter(c=>c!==' ').length)return r
+ const boxes=syms.map(s=>map(s.bbox))
+ let k=0
+ r.cells=chars.map((c,i)=>{
+  if(c!==' '){
+   r.heat[i]=syms[k].confidence<65?2:0
+   return boxes[k++]
+  }
+  r.heat[i]=0
+  const x=boxes[k-1][2]
+  return [x,box[1],Math.max(x+1,boxes[k][0]),box[3]]
+ })
+ return r
+}

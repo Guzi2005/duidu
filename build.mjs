@@ -24,9 +24,10 @@ writeFileSync('dist/LGPL.txt',JSON.parse(read('node_modules/spdx-license-list/li
 let sheet=''
 const catalog=['sc','tc','hk','jp'].map(tag=>[tag,'noto-serif-'+tag])
 catalog.push(['zen','zen-old-mincho'],['ship','shippori-mincho'],['wen','lxgw-wenkai-tc'],['sans','noto-sans-sc'],['thin','noto-serif-sc',300],['bold','noto-serif-sc',700])
-for(const [tag,name,weight=400] of catalog){
+catalog.push(['latin-serif','noto-serif',400,true],['baskerville','libre-baskerville',400,true],['roboto','roboto',400,true])
+for(const [tag,name,weight=400,latin] of catalog){
  const pkg='node_modules/@fontsource/'+name+'/'
- let css=read(pkg+weight+'.css').replace(/, url\([^)]*\.woff\) format\('woff'\)/g,'')
+ let css=read(pkg+(latin?"latin-":"")+weight+'.css').replace(/, url\([^)]*\.woff\) format\('woff'\)/g,'')
  if(weight!==400)css=css.replaceAll("'Noto Serif SC'","'Duidu Serif "+weight+"'").replaceAll('font-weight: '+weight,'font-weight: 400')
  for(const [,file] of css.matchAll(/url\(\.\/(files\/[^)]+\.woff2)\)/g))
   cpSync(pkg+file,'dist/'+file)

@@ -15,9 +15,16 @@ export const fonts=[
  ['fang','仿宋','FangSong','仿宋'],['zhong','华文中宋','STZhongsong','华文中宋'],
  ['gbkai','楷体 GB2312','KaiTi_GB2312','楷体_GB2312'],['li','隶书','LiSu','隶书'],['light','华文细黑','STXihei','华文细黑'],['small','方正小标宋','方正小标宋简体','FZXiaoBiaoSong-B05S'],['biao','方正大标宋','方正大标宋_GBK','FZDaBiaoSong-B06'],['hei','黑体','SimHei','黑体'],['flat','方正粗雅宋扁','方正粗雅宋扁_GBK','FZYaSong-BC-GBK']
 ]
+const western=[
+ ['times','Times New Roman','Times New Roman'],['georgia','Georgia','Georgia'],['arial','Arial','Arial'],
+ ['calibri','Calibri','Calibri'],['cambria','Cambria','Cambria'],['courier','Courier New','Courier New'],
+ ['latin-serif','Noto Serif','Noto Serif'],['baskerville','Libre Baskerville','Libre Baskerville'],['roboto','Roboto','Roboto']
+]
+fonts.push(...western)
+export const latinText=text=>/[a-z]/i.test(text)&&!/[\p{Script=Han}ぁ-ヿ]/u.test(text)
 export const family=([,,...names])=>names.map(s=>'"'+s+'"').join(',')
 import {sample,glyph,similarity,degraded} from './glyphs.js'
-const web=new Set(['sc','tc','hk','jp','thin','bold','wen','sans','neo','zen','ship'])
+const web=new Set(['latin-serif','baskerville','roboto','sc','tc','hk','jp','thin','bold','wen','sans','neo','zen','ship'])
 const available=new Map()
 export async function load(font,text){
  const [key,,...names]=font
@@ -31,8 +38,10 @@ export async function load(font,text){
 }
 
 export async function rank({image,text,boxes},report,candidates=fonts){
+ const latin=latinText(text)
  const letters=Array.from(text)
- const samples=letters.map((ch,i)=>({ch,box:boxes[i]})).filter(o=>o.box&&/[\p{Script=Han}ぁ-ヿ]/u.test(o.ch)).slice(0,10)
+ candidates=candidates.filter(f=>f[0].startsWith('local')||western.includes(f)===latin)
+ const samples=letters.map((ch,i)=>({ch,box:boxes[i]})).filter(o=>o.box&&(latin?/[a-z]/i:/[\p{Script=Han}ぁ-ヿ]/u).test(o.ch)).slice(0,10)
  const refs=samples.map(({box})=>sample(image,box))
  const count=refs.filter(Boolean).length
  if(!count)return

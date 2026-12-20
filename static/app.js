@@ -1,3 +1,5 @@
+import {horizontal} from './regions.mjs'
+import {displayLayout} from './layout.js'
 const $=id=>document.getElementById(id),bar=document.querySelector('progress')
 const sample=['古者庖犧氏之王天下也','仰則觀象於天，俯則觀法於地','視鳥獸之文與地之宜','近取諸身，遠取諸物','於是始作易八卦，以垂憲象']
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d')
@@ -49,7 +51,19 @@ async function refresh(){
   del.textContent='移除';del.onclick=async()=>{
    if(confirm('从此浏览器删除《'+item.name+'》和校勘草稿？')){await shelf('delete',item.id);refresh()}
   }
-  div.append(link,info,del);$('books').append(div)
+  div.append(link,info)
+  if(item.engine==='Tesseract'){
+   const retry=document.createElement('button')
+   retry.textContent='重新识别';retry.title='用原图另存一份，保留已有校勘稿'
+   retry.onclick=()=>run(async()=>{
+    const originals=await shelf('get',item.id)
+    const copy=await readFiles([],originals.map(p=>[p.name,p.image,p.page]))
+    copy[0].name=item.name.replace(/（重新识别）$/,'')+'（重新识别）'
+    return copy
+   })
+   div.append(retry)
+  }
+  div.append(del);$('books').append(div)
  }
 }
 window.onpageshow=()=>{busy=false;bar.hidden=true;$('message').textContent='';refresh().catch(()=>{$('books').textContent='请允许浏览器使用本地存储。'})}
@@ -137,15 +151,15 @@ async function* inputs(files){
   }
  }
 }
-async function readFiles(files){
+async function readFiles(files,originals){
  const pages=[]
  let worker
  try{
-  for await(const [name,image,n] of inputs(files)){
+  for await(const [name,image,n] of originals||inputs(files)){
    if(pages.length>=20)throw Error('每批最多 20 页，请缩小选取范围。')
    const bitmap=await createImageBitmap(image),{width:w,height:h}=bitmap;bitmap.close()
    if(w*h>24000000)throw Error('请缩小至 2400 万像素以内。')
-   if($('newspaper').checked){pages.push(page(name,image,w,h,[],'报刊',n));continue}
+   if(!originals&&$('newspaper').checked){pages.push(page(name,image,w,h,[],'报刊',n));continue}
    $('message').textContent='载入本地识别引擎…'
    if(!worker){
     await new Promise((ok,fail)=>{
@@ -156,24 +170,23 @@ async function readFiles(files){
      logger:m=>{if(m.status==='loading language traineddata')$('message').textContent='加载中英文字库，首次使用需要下载…';if(m.status==='recognizing text'){bar.value=m.progress;$('message').textContent='识别第 '+(pages.length+1)+' 页　'+Math.round(m.progress*100)+'%'}}
     })
    }
-   const {data}=await worker.recognize(image,{},{blocks:true})
-   const rows=[]
+   let {data}=await worker.recognize(image,{tessedit_pageseg_mode:'3'},{blocks:true})
+   if(!data.text.trim())({data}=await worker.recognize(image,{tessedit_pageseg_mode:'6'},{blocks:true}))
+   let rows=[]
    for(const block of data.blocks||[])for(const para of block.paragraphs)for(const line of para.lines){
-    const text=line.text.trim(),{x0,y0,x1,y1}=line.bbox
-    if(!text)continue
-    const r=row(text,[x0,y0,x1,y1],undefined,line.confidence<65?1:0)
-    const symbols=line.words.flatMap(w=>w.symbols||[])
-    if(symbols.map(s=>s.text).join('')===text&&symbols.length===Array.from(text).length){
-     r.cells=symbols.map(({bbox:b})=>[b.x0,y0,b.x1,y1])
-     r.heat=symbols.map(s=>s.confidence<65?2:0)
-    }
-    rows.push(r)
+    if(line.text.trim())rows.push(horizontal(line))
+   }
+   let marks
+   if(rows.length<=45&&w*h<=6000000){
+    $('message').textContent='核对标题与字框…'
+    const source=await createImageBitmap(image)
+    try{({rows,marks}=await displayLayout(source,rows,worker))}finally{source.close()}
    }
    if(!rows.length)throw Error(name+' 第 '+(n||1)+' 页未识别到文字，请换用更清晰的扫描件或导入本机批次。')
-   pages.push(page(name,image,w,h,rows,'Tesseract',n))
+   const item=page(name,image,w,h,rows,'Tesseract',n)
+   if(marks?.length)item.press={keep:false,regions:marks.map(box=>({kind:'image',dir:'h',label:'印章',box,rows:[]}))}
+   pages.push(item)
   }
  }finally{await worker?.terminate()}
  return pages
 }
-
-

@@ -1,4 +1,4 @@
-import {makeRow} from './regions.mjs'
+import {makeRow,horizontal} from './regions.mjs'
 export function cut(image,[x,y,r,b],limit=Infinity){
  const c=document.createElement('canvas'),scale=Math.min(1,limit/Math.max(r-x,b-y))
  c.width=Math.max(1,Math.round((r-x)*scale));c.height=Math.max(1,Math.round((b-y)*scale))
@@ -69,9 +69,8 @@ export async function recognize(image,regions,language,status){
    for(const block of data.blocks||[])for(const para of block.paragraphs)for(const line of para.lines){
     const text=line.text.replace(/\s+/g,'')
     if(!text)continue
-    const symbols=line.words.flatMap(w=>w.symbols||[])
-    const cells=symbols.map(s=>map(s.bbox))
-    const row=makeRow(text,map(line.bbox),vertical?verticalCells(g,line.bbox,Array.from(text).length,x,y,r):symbols.map(s=>s.text).join('')===text?cells:null,line.confidence)
+    if(!vertical){lines.push(horizontal(line,map));continue}
+    const row=makeRow(text,map(line.bbox),verticalCells(g,line.bbox,Array.from(text).length,x,y,r),line.confidence)
     if(vertical)row.em=Math.min(row.box[2]-row.box[0],(row.box[3]-row.box[1])/Array.from(text).length)*1.07
     lines.push(row)
    }
