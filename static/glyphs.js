@@ -4,26 +4,54 @@ const canvas=(w,h=w)=>{
  el.width=w;el.height=h
  return el.getContext('2d',{willReadFrequently:true})
 }
-function bitmap(ctx){
+// Estimate paper from frequent edge colours. In premultiplied RGBA,
+// distance from paper scales with ink coverage even for equal-luma colours.
+function bitmap(ctx,template=false){
  const {width:w,height:h}=ctx.canvas,p=ctx.getImageData(0,0,w,h).data
- const hist=new Uint32Array(256),lum=new Uint8Array(w*h)
- for(let i=0;i<lum.length;i++){
-  const j=i*4
-  lum[i]=Math.round((p[j]*.3+p[j+1]*.59+p[j+2]*.11)*p[j+3]/255+255-p[j+3])
-  hist[lum[i]]++
+ const lum=new Uint8Array(w*h),hist=new Uint32Array(512)
+ function bin(j){
+  const k=p[j+3]/255
+  return (p[j]*k>>4)<<12|(p[j+1]*k>>4)<<8|(p[j+2]*k>>4)<<4|p[j+3]>>4
  }
- function quantile(q){
-  let n=lum.length*q
-  for(let i=0;i<256;i++)if((n-=hist[i])<=0)return i
+ let paper=0
+ if(!template){
+  const bins=new Map()
+  let top=0
+  for(let i=0,j=0;i<lum.length;i++,j+=4){
+
+   const key=bin(j)
+   const edge=i<w||i>=lum.length-w||i%w===0||i%w===w-1
+   const votes=(bins.get(key)||0)+(edge?1+Math.min(w,h)/4:1)
+   bins.set(key,votes)
+   if(votes>top){top=votes;paper=key}
+  }
  }
- const bg=quantile(.79),dark=quantile(.018)
- const negative=bg<100&&quantile(.98)>145
- const paper=negative?quantile(.12):bg
- const range=Math.max(35,negative?quantile(.985)-paper:paper-dark)
- for(let i=0;i<lum.length;i++){
-  const contrast=(negative?lum[i]-paper:paper-lum[i])/range
-  lum[i]=Math.max(0,Math.min(255,(contrast-.085)*280))
+ // Use the most common exact shade within the winning bin.
+ let r=255,g=255,b=255,a=255
+ if(!template){
+  const shades=new Map()
+  let top=0
+  for(let j=0;j<p.length;j+=4){
+   const k=p[j+3]/255
+   if(bin(j)!==paper)continue
+   const key=p[j]<<24|p[j+1]<<16|p[j+2]<<8|p[j+3]
+   const votes=(shades.get(key)||0)+1
+   shades.set(key,votes)
+   if(votes>top){top=votes;r=p[j]*k;g=p[j+1]*k;b=p[j+2]*k;a=p[j+3]}
+  }
  }
+ const distance=new Uint16Array(lum.length)
+ for(let i=0,j=0;i<lum.length;i++,j+=4){
+  const k=p[j+3]/255
+  const d=Math.round(Math.sqrt((p[j]*k-r)**2+(p[j+1]*k-g)**2+(p[j+2]*k-b)**2+(p[j+3]-a)**2))
+  distance[i]=d;hist[d]++
+ }
+ let range=511,n=lum.length*.018
+ while(range>0&&(n-=hist[range])>0)range--
+ // Reduce the weight of antialiased halos on high-contrast dark UI backgrounds.
+ const gamma=a>240&&r+g+b<300&&range>200?1.35:1
+ if(range>=8)for(let i=0;i<lum.length;i++)
+  lum[i]=Math.max(0,Math.min(255,((distance[i]/range)**gamma-.085)*280))
  return {w,h,lum}
 }
 function bounds({w,h,lum},lo=0,hi=w){
@@ -67,7 +95,10 @@ const size=112,ctx=canvas(size)
 function features(draw){
  ctx.fillStyle='white';ctx.fillRect(0,0,size,size);ctx.fillStyle='black'
  draw(ctx)
- const raster=bitmap(ctx),box=bounds(raster)
+ return describe(bitmap(ctx,true))
+}
+function describe(raster){
+ const box=bounds(raster)
  if(!box)return
  const [x,y,r,b]=box,w=r-x,h=b-y
  if(w<2||h<2)return
@@ -88,7 +119,13 @@ function features(draw){
 }
 export function sample(image,[x,y,r,b]){
  const scale=104/Math.max(1,r-x,b-y),w=(r-x)*scale,h=(b-y)*scale
- return features(c=>c.drawImage(image,x,y,r-x,b-y,(size-w)/2,(size-h)/2,w,h))
+ // Estimate the background inside the crop before adding blank margins.
+ const tile=canvas(Math.max(1,Math.round(w)),Math.max(1,Math.round(h)))
+ tile.drawImage(image,x,y,r-x,b-y,0,0,tile.canvas.width,tile.canvas.height)
+ const ink=bitmap(tile),lum=new Uint8Array(size*size)
+ const start=Math.floor((size-ink.h)/2)*size+Math.floor((size-ink.w)/2)
+ for(let j=0;j<ink.h;j++)lum.set(ink.lum.subarray(j*ink.w,(j+1)*ink.w),start+j*size)
+ return describe({w:size,h:size,lum})
 }
 const cache=new Map()
 export function glyph(family,ch){

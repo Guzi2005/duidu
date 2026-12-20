@@ -13,7 +13,7 @@ console.log(JSON.stringify(await p.evaluate(async()=>{
  const {rank,fonts}=await import('/match.js'),{segment}=await import('/glyphs.js')
  const cases=['song','kai','fang','hei','old','zhong','li','biao','sc','tc','jp','press']
  const stats=[],errors=[]
- for(const [style,size,x,y,blur] of [['tight',46,0,0,0],['margin',46,63,30,0],['blur',42,32,13,1],['small',19,21,10,.45]]){
+ for(const [style,size,x,y,blur,bg='#faf8f3',ink='#252526'] of [['tight',46,0,0,0],['margin',46,63,30,0],['blur',42,32,13,1],['small',19,21,10,.45],['dark',20,6,2,0,'#1c1c1c','#ddd'],['colour',20,6,2,0,'#ae3131','#008900'],['faint',20,6,2,0,'#444','#666']]){
  let prior=0,now=0,expanded=0,n=0
  for(const id of cases){
  const name=fonts.find(f=>f[0]===id)[2]
@@ -21,8 +21,8 @@ console.log(JSON.stringify(await p.evaluate(async()=>{
  const family=size+'px "'+name+'"'
  if(!await (await import('/match.js')).load(fonts.find(f=>f[0]===id),text))continue
  const c=document.createElement('canvas');c.width=text.length*size+x+Math.round(x*.4);c.height=size+2*y
- const g=c.getContext('2d');g.fillStyle='#faf8f3';g.fillRect(0,0,c.width,c.height)
- g.fillStyle='#252526';g.font=family;g.filter='blur('+blur+'px)';g.fillText(text,x,y+size*.85)
+ const g=c.getContext('2d');g.fillStyle=bg;g.fillRect(0,0,c.width,c.height)
+ g.fillStyle=ink;g.font=family;g.filter='blur('+blur+'px)';g.fillText(text,x,y+size*.85)
  const im=new Image();im.src=c.toDataURL();await im.decode()
  const w=c.width/text.length,boxes=Array.from(text,(_,i)=>[i*w,0,(i+1)*w,c.height])
  const a=[],b=[]

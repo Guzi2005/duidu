@@ -1,5 +1,6 @@
 // Compare ink in normalized glyph boxes. All samples stay in this browser.
 export const fonts=[
+ ['yahei','微软雅黑','Microsoft YaHei','微软雅黑'],['jheng','微軟正黑體','Microsoft JhengHei','微軟正黑體'],
  ['song','宋体 · 本机','SimSun','宋体'],['ming','細明體','MingLiU','細明體'],
  ['pming','新細明體','PMingLiU','新細明體'],['hkscs','細明體 HKSCS','MingLiU_HKSCS','細明體_HKSCS'],
  ['sct','宋体 繁','Songti TC'],['scs','宋体 简','Songti SC'],
