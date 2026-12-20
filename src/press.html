@@ -5,12 +5,13 @@
 <h3>框选区域</h3>
 <div id="pressKinds"></div>
 <label id="keepRest"><input type="checkbox" id="pressKeep"> 保留文字框以外的原图</label>
-<div class="pressLine"><select id="pressLang" aria-label="识别字库"><option value="chi_tra">繁体中文</option><option value="chi_sim">简体中文</option></select><select id="pressDir" aria-label="阅读方向"><option value="v">竖排　右起</option><option value="vl">竖排　左起</option><option value="h">横排</option></select></div>
-<div class="pressLine"><button id="pressAuto">分析版面</button><button id="pressOCR">识别栏目</button></div>
+<div class="pressLine"><select id="pressLang" aria-label="识别字库"><option value="chi_tra">繁体中文</option><option value="chi_sim">简体中文</option><option value="eng">英文</option></select><select id="pressDir" aria-label="阅读方向"><option value="v">竖排　右起</option><option value="vl">竖排　左起</option><option value="h">横排</option></select></div>
+<div class="pressLine"><button id="pressAuto">智能分区</button><button id="pressOCR">识别栏目</button></div>
 <small id="pressMsg" role="status">在原稿上拖出选框。双击已有区域可选中。</small>
 <div id="pressOrder"></div>
 <div id="pressItem" hidden>
-<input id="pressLabel" placeholder="栏目名称" maxlength="100" aria-label="区域名称">
+<select id="pressType" aria-label="选中区域的类型"></select><input id="pressLabel" placeholder="栏目名称" maxlength="100" aria-label="区域名称">
+<div class="pressLine"><button id="splitX">左右切分</button><button id="splitY">上下切分</button><button id="mergeBox">合并</button></div>
 <div class="pressLine"><button id="pressUp">前移</button><button id="pressDown">后移</button><button id="pressRemove">删除</button></div>
 </div>
 </section>

@@ -41,7 +41,7 @@ export async function recognize(image,regions,language,status){
  let worker,lang
  try{
   for(const [i,region] of jobs.entries()){
-   const vertical=region.dir!=='h',key=language+(vertical?'_vert':'')
+   const vertical=region.dir!=='h',key=language+(vertical&&language!=='eng'?'_vert':'')
    status('载入字库　'+(i+1)+' / '+jobs.length)
    if(lang!==key){
     await worker?.terminate();worker=null

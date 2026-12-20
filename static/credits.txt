@@ -15,3 +15,9 @@ Zen Old Mincho、Shippori Mincho、LXGW WenKai TC、Noto Sans SC 和 Noto Serif 
 霞鹜新致宋 v1.071 采用 IPA Font License 1.0，原始字体 /zhisong/LXGWNeoZhiSong.ttf，许可 /zhisong/LICENSE.md，说明 /zhisong/README.md。
 https://github.com/lxgw/LxgwNeoZhiSong
 Noto Serif、Libre Baskerville、Roboto 拉丁字库由 Fontsource 提供，许可见 /files/LICENSE-latin-serif.txt、/files/LICENSE-baskerville.txt、/files/LICENSE-roboto.txt。
+报刊原版样例均为历史报纸扫描件，本站按屏幕阅读尺寸转为 WebP。报刊分区在浏览器中动态计算。
+申报，1912-12-01，第 1、6、11 个扫描页。Internet Archive，shenbao-1912.12-324。
+https://archive.org/details/shenbao-1912.12-324
+https://commons.wikimedia.org/wiki/File:Shenbao_1912-12-01.pdf
+New-York Tribune, 1912-04-16, front page. Library of Congress, Chronicling America / Wikimedia Commons.
+https://commons.wikimedia.org/wiki/File:NewYorkTribune-Titanic-1912-4-16.jpg

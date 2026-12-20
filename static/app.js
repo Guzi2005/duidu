@@ -1,31 +1,22 @@
 const $=id=>document.getElementById(id),bar=document.querySelector('progress')
 const press=document.documentElement.hasAttribute('data-press')
 const sample=['古者庖犧氏之王天下也','仰則觀象於天，俯則觀法於地','視鳥獸之文與地之宜','近取諸身，遠取諸物','於是始作易八卦，以垂憲象']
-const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d')
+const canvas=document.querySelector('canvas'),demoRows=[]
+if(!press){
+const ctx=canvas.getContext('2d')
 ctx.fillStyle='#fff';ctx.fillRect(0,0,1080,660)
 ctx.fillStyle='#201f1b';ctx.textAlign='center';ctx.font='56px KaiTi, STKaiti, serif'
 ctx.fillText('說 文 解 字 敘',540,128)
 ctx.font='48px SimSun,serif'
-const demoRows=[]
-function row(text,box,variants={Tesseract:text},level=0){
- return {text,box,variants,heat:Array.from(text,()=>level)}
-}
 demoRows.push(row('說文解字敘',[300,73,780,142],{示例甲:'說文解字敘',示例乙:'說文解字敘'}))
 sample.forEach((line,i)=>{
  const y=238+i*83
  Array.from(line).forEach((c,j)=>ctx.fillText(c,122+j*53,y))
  demoRows.push(row(line,[96,y-45,96+line.length*53,y+8],{示例甲:line,示例乙:line.replace('犧','羲').replace('鳥','烏').replace('憲','惠')}))
 })
-if(press){
- ctx.fillStyle='#fff';ctx.fillRect(0,0,1080,660)
- ctx.fillStyle='#201f1b';ctx.lineWidth=3
- ctx.strokeRect(38,32,1004,596)
- ctx.fillRect(870,32,3,596);ctx.fillRect(538,32,1,596)
- ctx.font='68px KaiTi,serif'
- Array.from('說文解字敘').forEach((ch,i)=>ctx.fillText(ch,954,166+i*96))
- ctx.font='43px SimSun,serif'
- const text=sample.join('').replace(/[，；。]/g,'')
- Array.from(text).forEach((ch,i)=>ctx.fillText(ch,787-Math.floor(i/10)*166,111+i%10*52))
+}
+function row(text,box,variants={Tesseract:text},level=0){
+ return {text,box,variants,heat:Array.from(text,()=>level)}
 }
 function page(name,image,w,h,rows,engine,n){
  let proof=''
@@ -49,8 +40,19 @@ async function run(job,id=crypto.randomUUID()){
   busy=false;bar.hidden=true
  }
 }
-$('sample').onclick=()=>run(async()=>[page('說文解字敘',await new Promise(r=>canvas.toBlob(r)),1080,660,demoRows,'示例')],'sample')
-if(press)$('sample').onclick=()=>run(async()=>[page('說文解字敘（竖排示例）',await new Promise(r=>canvas.toBlob(r)),1080,660,[],'报刊')])
+if(!press)$('sample').onclick=()=>run(async()=>[page('說文解字敘',await new Promise(r=>canvas.toBlob(r)),1080,660,demoRows,'示例')],'sample')
+for(const button of document.querySelectorAll('[data-paper]'))button.onclick=()=>run(async()=>{
+ const key=button.dataset.paper
+ $('message').textContent='正在载入报纸原版…'
+ const response=await fetch('/papers/'+key+'.webp')
+ if(!response.ok)throw Error('报纸载入失败，请稍后重试。')
+ const blob=await response.blob(),bitmap=await createImageBitmap(blob)
+ const name=button.querySelector('strong').textContent+'　'+button.nextElementSibling.textContent.replace(' ↗','')
+ const item=page(name,blob,bitmap.width,bitmap.height,[],'报刊')
+ bitmap.close()
+ if(key==='tribune')item.lang='eng'
+ return [item]
+})
 async function refresh(){
  const items=(await shelf('get')).filter(item=>!press||item.engine==='报刊')
  $('books').replaceChildren()
@@ -225,5 +227,5 @@ async function readFiles(files,originals){
  }finally{await worker?.terminate()}
  return pages
 }
-for(const id of ['pick','sample','batch'])$(id).disabled=false
+for(const id of ['pick','sample','batch'])if($(id))$(id).disabled=false
 if(location.hash!=='#import')$('message').textContent=''

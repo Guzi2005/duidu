@@ -31,3 +31,5 @@
 @media(max-width:900px){#faceQuick,.roman,#prepBtn{display:none}.pressBody{grid-template-columns:200px minmax(0,1fr)}#pressTools{padding:7px;gap:6px}#pressEdit button{padding:5px}.pressLine{flex-wrap:wrap}#clippings{position:absolute;inset:0 auto 0 0;z-index:8}}
 @media(max-width:650px){.pressBody{display:flex;flex-direction:column-reverse}.pressStage{flex:1}#pressTools{height:39dvh;display:grid;grid-template-columns:1fr 1fr;font-size:13px}#pressOrder{max-height:125px}#pressKinds{grid-row:span 2}.pressTop{padding:5px;gap:2px}.pressTop strong{display:none}#pressTools button,#pressZoom button{font-size:13px;padding:4px}nav{overflow-x:auto}nav button{flex:none}}
 #pressPrint{width:100%;font-size:14px;margin-top:6px;border:1px solid var(--rule)}
+
+#pressType{width:100%;margin-bottom:6px}

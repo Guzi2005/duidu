@@ -31,6 +31,16 @@ dialog{background:#faf9f6;color:inherit;border:1px solid;padding:24px;width:min(
 dialog::backdrop{background:#17171655}dialog small{display:block;margin:12px 0;overflow-wrap:anywhere}
 dialog .actions{justify-content:flex-end;margin-top:20px}
 @media(max-width:600px){header{gap:6px;font-size:14px}header strong{font-size:20px}nav a{padding:4px 6px}nav{gap:0}header strong svg{width:24px}}
+[data-press] article{display:block;padding:4vh 0}
+[data-press] article>section:first-child{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:18px}
+[data-press] h1{font-size:clamp(28px,3.5vw,42px)}[data-press] article p{grid-column:1;max-width:none;margin:8px 0}
+[data-press] .actions{grid-column:2;grid-row:1/3}
+.papers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin:24px 0 5px}
+.papers button{display:block;width:100%;border:0;background:none;padding:0;text-align:left;color:inherit}
+.papers img{display:block;width:100%;aspect-ratio:2/3;object-fit:contain;background:#e6e5e1;box-shadow:0 2px 6px #0002;margin-bottom:10px;transition:transform .18s}
+.papers button:hover img{transform:translateY(-4px)}.papers strong,.papers span{display:block}
+.papers span,.papers a{font-size:14px;color:#54534e}.papers a{text-decoration:none;font-size:13px}.papers a:hover{text-decoration:underline}
+@media(max-width:750px){.papers{grid-template-columns:1fr 1fr;gap:18px}[data-press] article>section:first-child{display:block}[data-press] .actions{margin-top:14px}}
 </style>
 <main>
 <header><strong><svg viewBox="0 0 32 32" width="31"><path d="M1 1h13v30H1zM18 1h13v30H18z"/><path stroke="white" stroke-width="1.7" d="M5 6h5M5 11h5M5 16h5M22 6h5M22 11h5M22 16h5M22 21h5"/></svg>对读</strong>文献校勘台<nav aria-label="工作模式"><a href="/" aria-current="page">文献</a><a href="/press">报刊</a><a href="/identify">字体识别</a></nav></header>
