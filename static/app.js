@@ -132,14 +132,71 @@ window.addEventListener('popstate',()=>changeMode(/^\/press(?:\.html|\/)?$/.test
 
 window.onpageshow=()=>{busy=false;bar.hidden=true;$('message').textContent='';refresh().catch(()=>{$('books').textContent='请允许浏览器使用本地存储。'})}
 $('pick').onclick=()=>$('files').click()
-$('batch').onclick=()=>$('folder').click()
+const connector=$('connect'),code=$('accessCode'),state=$('connection')
+let token=sessionStorage.getItem('ovisToken')||''
+const paired=()=>{ $('batch').textContent=token?'OvisOCR3 已接入':'接入OvisOCR3';$('disconnect').hidden=!token }
+async function localRequest(key,path,body){
+ let response
+ try{
+  response=await fetch('http://127.0.0.1:18736/'+path,{method:'POST',headers:{Authorization:'Bearer '+key},body,credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(body?1230000:10000)})
+ }catch{throw Error('未连接到本机。请启动连接器，检查浏览器的本地网络权限后重试。')}
+ if(response.status===403)throw Error('接入码无效，请使用当前启动窗口中的接入码。')
+ if(response.status===409)throw Error('本机正在识别其他页面，请稍后重试。')
+ if(!response.ok)throw Error('本机识别未完成，请查看连接器窗口。')
+ return response.json()
+}
+function disconnect(){
+ token='';sessionStorage.removeItem('ovisToken');paired()
+ code.value='';state.textContent='已断开本页连接。'
+}
+async function verify(key){
+ if(!/^[\w-]{32}$/.test(key))return state.textContent='请粘贴完整的本机接入码。'
+ const controls=connector.querySelectorAll('button,input')
+ controls.forEach(b=>b.disabled=true)
+ state.textContent='正在验证本机连接…'
+ try{
+  const data=await localRequest(key,'check')
+  if(data.service!=='OvisOCR3')throw Error('连接器版本不匹配。')
+  token=key;sessionStorage.setItem('ovisToken',key);paired();code.value=''
+  state.textContent='已连接本机。选择图片或 PDF 后即可使用 OvisOCR3。'
+  $('closeConnect').textContent='完成'
+ }catch(e){
+  if(key===token)disconnect()
+  state.textContent=e.message
+ }finally{controls.forEach(b=>b.disabled=false)}
+}
+function showConnect(){
+ code.value='';state.textContent=token?'已接入，可重新验证。':'接入码仅在当前标签页保存。'
+ $('closeConnect').textContent='关闭'
+ connector.showModal()
+}
+paired()
+$('batch').onclick=showConnect
+$('closeConnect').onclick=()=>connector.close()
+$('disconnect').onclick=disconnect
+$('offlineImport').onclick=()=>{connector.close();$('folder').click()}
+$('testConnect').onclick=()=>verify(code.value.trim()||token)
+code.onkeydown=e=>{if(e.key==='Enter')$('testConnect').click()}
+if(location.hash.startsWith('#ovis=')){
+ const key=location.hash.slice(6)
+ history.replaceState(null,'',location.pathname)
+ showConnect();verify(key)
+}else if(token){
+ const saved=token
+ localRequest(saved,'check').catch(()=>{if(token===saved)disconnect()})
+}
+$('ocrEngine').onchange=()=>{
+ $('languageField').hidden=$('ocrEngine').value==='ovis'
+ $('localNote').hidden=!$('languageField').hidden
+}
+
 for(const key of ['files','folder'])$(key).onchange=e=>{
  const files=[...e.target.files];e.target.value=''
  if(files.length)run(()=>key==='folder'?localBatch(files):readFiles(files))
 }
 document.ondragover=e=>{e.preventDefault();document.body.classList.add('drag')}
 document.ondragleave=()=>document.body.classList.remove('drag')
-if(location.hash==='#import')$('message').textContent='将本机选中的批次文件夹拖到此处，或点击「导入 OvisOCR3 批次」。'
+if(location.hash==='#import'){showConnect();state.textContent='点击「导入已有批次」选择本机校勘目录。'}
 document.ondrop=e=>{
  e.preventDefault();document.ondragleave()
  const files=[...e.dataTransfer.files]
@@ -170,6 +227,9 @@ async function parseBatch(index,getImage){
  check(a>=0&&b>a)
  const pages=JSON.parse(html.slice(a+prefix.length,b))
  check(Array.isArray(pages))
+ return importProof(pages,getImage)
+}
+async function importProof(pages,getImage){
  return Promise.all(pages.map(async p=>{
   const image=await getImage(p.id)
   check(/^\d+$/.test(p.id)&&image?.type==='image/png'&&typeof p.name==='string'&&typeof p.proof==='string'&&Number.isFinite(p.w)&&Number.isFinite(p.h)&&p.rows.length)
@@ -240,31 +300,45 @@ async function* inputs(files){
 }
 function chooseLanguage(source,previous){
  const dialog=$('ocrSetup'),select=$('ocrLanguage')
+ $('engineField').hidden=!token
+ $('ocrEngine').value=token&&!previous?'ovis':'web'
+ $('ocrEngine').onchange()
  $('ocrSource').textContent=source
  if(previous)select.value=previous
  if(!select.value)select.value='chi_sim+eng'
  dialog.returnValue=''
  $('ocrCancel').onclick=()=>dialog.close('cancel')
  return new Promise((resolve,reject)=>{
-  dialog.onclose=()=>dialog.returnValue==='start'?resolve(select.value):reject(new DOMException('取消','AbortError'))
+  dialog.onclose=()=>dialog.returnValue==='start'?resolve($('ocrEngine').value==='ovis'?'ovis':select.value):reject(new DOMException('取消','AbortError'))
   dialog.showModal()
  })
 }
 async function readFiles(files,originals,asPress=press,previous){
  const pages=[]
- let worker,language
+ let worker,language,localKey
  try{
   for await(const [name,image,n] of originals||inputs(files)){
    if(pages.length>=20)throw Error('每批最多 20 页，请缩小选取范围。')
    const bitmap=await createImageBitmap(image),{width:w,height:h}=bitmap;bitmap.close()
    if(w*h>24000000)throw Error('请缩小至 2400 万像素以内。')
    if(!originals&&asPress){pages.push(page(name,image,w,h,[],'报刊',n));continue}
-   if(!worker){
+   if(!language){
     const count=originals?.length||files.length
     bar.hidden=true
     $('message').textContent=''
     language=await chooseLanguage(name+(count>1?' 等 '+count+(originals?' 页':' 个文件'):''),previous)
+    localKey=token
     bar.hidden=false
+   }
+   if(language==='ovis'){
+    $('message').textContent='本机 OvisOCR3 正在识别第 '+(pages.length+1)+' 页…'
+    const result=await localRequest(localKey,'ocr',image)
+    const png=new Blob([Uint8Array.from(atob(result.png),c=>c.charCodeAt(0))],{type:'image/png'})
+    const [item]=await importProof(result.pages,()=>png)
+    pages.push({...item,name,page:n})
+    continue
+   }
+   if(!worker){
     $('message').textContent='载入本地识别引擎…'
     await new Promise((ok,fail)=>{
      const s=document.createElement('script');s.src='/vendor/tesseract.min.js';s.onload=ok;s.onerror=()=>fail(Error('识别引擎加载失败'));document.head.append(s)
