@@ -1,3 +1,4 @@
+import {paperLayout,outlinePath} from './paper-layout.mjs'
 import {protectedRects,maskKey} from './ocr-mask.mjs'
 import {kinds,inside,clampBox,parseRegions,annotations} from './regions.mjs'
 import {blocks} from './news.mjs'
@@ -89,8 +90,8 @@ export function mountPress({getPage,save}){
   const unit=1/scale
   regions.forEach(({box:[x,y,r,b],kind:k},i)=>{
    const color=i===selected?'#ae3820':k==='column'?'#156969':'#875914'
-   g.fillStyle=color+(i===selected?'25':'12');g.fillRect(x,y,r-x,b-y)
-   g.strokeStyle=color;g.lineWidth=(i===selected?2:1)*unit;g.strokeRect(x,y,r-x,b-y)
+   g.fillStyle=color+(i===selected?'25':'12');g.fill(outlinePath(regions[i]))
+   g.strokeStyle=color;g.lineWidth=(i===selected?2:1)*unit;g.stroke(outlinePath(regions[i]))
    if(k==='rule'&&i!==selected)return
    g.fillStyle=color;g.fillRect(x,y,22*unit,18*unit)
    g.font=12*unit+'px sans-serif';g.fillStyle='white';g.fillText(i+1,x+4*unit,y+13*unit)
@@ -120,7 +121,14 @@ export function mountPress({getPage,save}){
   $('pressOCR').textContent=p.engine==='报刊'?'重新识别':'识别栏目'
   canvas.width=p.w;canvas.height=p.h;tool('column')
   dlg.showModal();zoom();refresh()
-  if(p.engine==='报刊'&&!p.press&&!regions.length)analyse()
+  if(p.engine==='报刊'&&!p.press&&!regions.length){
+   regions=paperLayout(p.paperSample,p.w,p.h)
+   if(!regions.length)analyse()
+   else{
+    $('pressDir').value='h';refresh()
+    say('示范分区，可调整。点「智能分区」比较自动结果，撤销可恢复。')
+   }
+  }
   else say('拖动框选，单击选中。可导入 ALTO、PAGE、hOCR、IIIF、网页热点或矩形 JSON。')
  }
  $('pressPreview').onclick=()=>{
@@ -150,7 +158,7 @@ export function mountPress({getPage,save}){
     const [u,v,m,n]=other.box
     const joined=[Math.min(l,u),Math.min(t,v),Math.max(r,m),Math.max(b,n)]
     if(regions.some(z=>z!==a&&z!==other&&z.kind!=='rule'&&inside(z.box,joined))){say('合并范围内还有其他板块，请先调整边界。');return}
-    remember();a.box=joined;a.auto=false;a.rows=[]
+    remember();delete a.outline;a.box=joined;a.auto=false;a.rows=[]
     regions.splice(index,1);selected=regions.indexOf(a)
    }else{
     const along=op==='splitX'
@@ -158,7 +166,7 @@ export function mountPress({getPage,save}){
     const parts=along?[[l,t,x,b],[x,t,r,b]]:[[l,t,r,y],[l,y,r,b]]
     if(along&&a.dir==='v')parts.reverse()
     remember()
-    regions.splice(selected,1,...parts.map(box=>({...a,auto:false,box,rows:[]})))
+    regions.splice(selected,1,...parts.map(box=>({...a,outline:undefined,auto:false,box,rows:[]})))
    }
    refresh();say('范围已调整，请重新识别栏目。');return
   }

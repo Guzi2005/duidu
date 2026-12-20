@@ -43,20 +43,22 @@ async function run(job,id=crypto.randomUUID()){
 if(!press)$('sample').onclick=()=>run(async()=>[page('說文解字敘',await new Promise(r=>canvas.toBlob(r)),1080,660,demoRows,'示例')],'sample')
 for(const button of document.querySelectorAll('[data-paper]'))button.onclick=()=>run(async()=>{
  const key=button.dataset.paper
- $('message').textContent='正在载入报纸原版…'
+ $('message').textContent='正在载入报刊原版…'
  const response=await fetch('/papers/'+key+'.webp')
- if(!response.ok)throw Error('报纸载入失败，请稍后重试。')
+ if(!response.ok)throw Error('报刊载入失败，请稍后重试。')
  const blob=await response.blob(),bitmap=await createImageBitmap(blob)
  const name=button.querySelector('strong').textContent+'　'+button.nextElementSibling.textContent.replace(' ↗','')
  const item=page(name,blob,bitmap.width,bitmap.height,[],'报刊')
  bitmap.close()
- if(key==='tribune')item.lang='eng'
+ item.paperSample=key
+ if(key==='tribune'||key==='xplor')item.lang='eng'
+ if(key==='people')item.lang='chi_sim'
  return [item]
 })
 async function refresh(){
  const items=(await shelf('get')).filter(item=>!press||item.engine==='报刊')
  $('books').replaceChildren()
- if(!items.length)$('books').textContent=press?'尚无报刊，可先试用竖排示例。':'尚无文献，可先试读示例。'
+ if(!items.length)$('books').textContent=press?'尚无报刊，可先试用报刊示例。':'尚无文献，可先试读示例。'
  for(const item of items.sort((a,b)=>b.time-a.time)){
   const div=document.createElement('div'),link=document.createElement('a'),info=document.createElement('small'),del=document.createElement('button')
   div.className='book';link.href='/read#'+item.id;link.textContent=item.name

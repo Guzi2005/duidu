@@ -1,3 +1,4 @@
+import {outlinePath} from './paper-layout.mjs'
 import {protectedRects,intersects,ruleRects} from './ocr-mask.mjs'
 import {makeRow,horizontal} from './regions.mjs'
 export function cut(image,[x,y,r,b],limit=Infinity){
@@ -36,6 +37,20 @@ function verticalCells(g,line,n,x,y,right){
 export function maskedColumn(image,column,rects){
  const [x,y]=column.box,c=cut(image,column.box),g=c.getContext('2d')
  g.fillStyle='white'
+ if(column.outline){
+  const outside=outlinePath(column,true)
+  outside.rect(0,0,c.width,c.height)
+  g.fill(outside,'evenodd')
+  // The magazine's dark overprint sits on pale, coloured photographic detail.
+  if(column.darkOverprint){
+   const image=g.getImageData(0,0,c.width,c.height),pixels=image.data
+   for(let i=0;i<pixels.length;i+=4){
+    const light=Math.max(pixels[i],pixels[i+1],pixels[i+2])
+    pixels[i]=pixels[i+1]=pixels[i+2]=(light-32)*2
+   }
+   g.putImageData(image,0,0)
+  }
+ }
  for(const box of rects){
   if(!intersects(box,column.box))continue
   const [l,t,r,b]=box
