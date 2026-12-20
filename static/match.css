@@ -8,7 +8,7 @@
 #faceDialog .faceBar:last-child{border-top:1px solid #aaa;border-bottom:none}
 #faceDialog .faceBar strong{font-size:19px;font-weight:normal}
 #faceDialog .faceBar small{flex:1;font-size:13px;color:#666}
-#faceDialog .faceBar .solid,#faceDialog #fontList button[aria-pressed=true]{background:var(--ink,#222);color:white}
+#faceDialog .faceBar .solid{background:var(--ink,#222);color:white}
 #faceDialog .faceGrid{display:grid;grid-template-columns:clamp(260px,32%,330px) minmax(0,1fr);min-height:0}
 #fontList{min-height:0;overflow-y:auto;overscroll-behavior:contain;border-right:1px solid #aaa;scrollbar-width:thin}
 #faceDialog #fontList button{display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%;text-align:left;border-radius:0;padding:10px 13px;border-bottom:1px solid #eee}
@@ -30,3 +30,11 @@
 #fontList button:disabled .faceExample{display:none}
 #fontList small{min-width:36px;text-align:right}
 @media(max-width:850px){#faceDialog #fontList .faceExample{display:none}}
+#faceDialog #fontList button{--track:#e1e4e2;background:linear-gradient(to right,var(--track) var(--score,0%),transparent var(--score,0%))}
+#faceDialog #fontList button:hover{--track:#cfd5d2;background-color:#f1f2f1}
+#faceDialog #fontList button[aria-pressed=true]{--track:#202321;background-color:#585d5a;color:white}
+#faceDialog #traceLabel{display:flex;align-items:center;gap:6px;cursor:pointer}
+#faceDialog #typeTrace{width:16px;height:16px;accent-color:#b5322c}
+#faceDialog #typeOpacity{flex:0 1 80px;width:80px;min-width:0;accent-color:#b5322c;border:none;padding:0}
+#faceDialog [hidden]{display:none!important}
+@media(max-width:550px){#faceDialog #typeOpacity{width:58px}#faceDialog .faceBar strong{font-size:16px}}

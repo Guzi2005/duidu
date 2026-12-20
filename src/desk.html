@@ -114,7 +114,7 @@ footer{grid-template-columns:clamp(160px,18vw,285px) minmax(0,1fr) auto;gap:18px
 __SKIN__
 #right .glyph,#field,#compare .choice strong,#fontSample{font-family:var(--proofFace,var(--serif))}
 #optionsDialog section{padding-block:12px}
-#optionsDialog .fontRow h3{margin:0}
+#optionsDialog .fontRow h3{margin:0}#faceSettings{margin-left:auto;justify-content:flex-end;max-width:65%;overflow:hidden}
 #optionsDialog>div:last-child{position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--rule)}
 #compare .shapePick:after{content:"形";position:absolute;right:-3px;top:-3px;font:12px/18px var(--serif);width:18px;background:var(--inkAccent);color:white;border-radius:50%;box-shadow:0 0 0 2px var(--paper)}
 #optionsDialog .row:first-child{position:sticky;top:0;background:var(--paper);z-index:2}
@@ -224,7 +224,7 @@ function skin(name){
  for(const b of document.querySelectorAll('[data-theme]'))b.setAttribute('aria-pressed',String(b.dataset.theme===document.documentElement.dataset.skin))
 }
 for(const b of document.querySelectorAll('[data-theme]'))b.onclick=()=>skin(b.dataset.theme);
-import {fonts,family} from './match.js'
+import {fonts,family,rank} from './match.js'
 import {showPicker} from './picker.js'
 let chosen='auto'
 const faces=new Map()
@@ -233,7 +233,9 @@ function register(font){
  faces.set(font[0],family(font)+fallback)
 }
 fonts.forEach(register)
+const smartFaces=new WeakMap()
 function inferred(r){
+ if(smartFaces.has(r))return smartFaces.get(r)
  if(page?.engine==='示例')return r===rows[0]?'kai':'song'
  if(faces.has(r?.face))return r.face
  const t=r?.value||''
@@ -241,13 +243,41 @@ function inferred(r){
  if(/[國體學書臺灣語門見與為說]/.test(t))return 'tc'
  return 'song'
 }
+// Sample one representative line per size group; avoid per-character font changes.
+let smartJob=0
+async function suggestPage(){
+ const token=++smartJob,p=page,img=$('photo')
+ if(!p||chosen!=='auto'||p.engine==='示例')return
+ try{await img.decode()}catch{return}
+ if(token!==smartJob||p!==page)return
+ const groups=new Map()
+ for(const r of p.rows){
+  if(r.face||smartFaces.has(r)||!/[\p{Script=Han}ぁ-ヿ]/u.test(r.value))continue
+  const [x,y,a,b]=r.box
+  const bucket=Math.round(Math.log2(Math.max(1,Math.min(a-x,b-y)))*2)
+  if(!groups.has(bucket))groups.set(bucket,[])
+  groups.get(bucket).push(r)
+ }
+ for(const group of [...groups.values()].sort((a,b)=>b.length-a.length).slice(0,3)){
+  if(token!==smartJob||chosen!=='auto'||p!==page)return
+  const r=group.reduce((a,b)=>a.value.length>b.value.length?a:b)
+  const hits=[]
+  await rank({image:img,text:r.value,boxes:bounds(r)},(id,v)=>hits.push([id,v]))
+  if(token!==smartJob||chosen!=='auto'||p!==page)return
+  const best=hits.sort((a,b)=>b[1]-a[1])[0]
+  if(!best||best[1]<.54)continue
+  for(const row of group)if(!smartFaces.has(row))smartFaces.set(row,best[0])
+  draw()
+ }
+}
+$('photo').addEventListener('load',suggestPage)
 function faceFor(r){return faces.get(chosen==='auto'?inferred(r):chosen)}
 function syncFace(){
  document.documentElement.style.setProperty('--proofFace',faceFor(rows?.[sel]))
 }
 function previewFace(id){
  chosen=faces.has(id)?id:'auto'
- $('faceSettings').textContent=(fonts.find(f=>f[0]===chosen)?.[1]||'按原稿匹配')+'　更换'
+ $('faceSettings').textContent=(fonts.find(f=>f[0]===chosen)?.[1]||'智能推荐')+'　›'
  syncFace()
  if(rows)draw()
 }
@@ -257,7 +287,7 @@ async function identify(){
  await image.decode()
  const start=Math.max(0,Math.min(char-3,Array.from(r.value).length-8))
  const boxes=bounds(r).slice(start,start+8),text=Array.from(r.value).slice(start,start+8).join('')
- showPicker({image,text,boxes,auto:inferred(r),current:chosen,register,apply:id=>{
+ showPicker({image,text,boxes,auto:inferred(r),current:chosen,register,recommend:(id,score)=>{if(score>=.54)smartFaces.set(r,id)},apply:id=>{
   previewFace(id)
   if(!$('optionsDialog').open){
    prefs.face=id;prefs.faceChosen=true
@@ -351,7 +381,7 @@ $('optionsDialog').onclose=()=>paper(prefs);
 $('apply').onclick=()=>{
  prefs=pendingPrefs();
  try{localStorage.setItem(prefsKey,JSON.stringify({...prefs,face:prefs.face.startsWith('local')?'auto':prefs.face}))}catch{notify('本次设置仅在当前页面生效')}
- reweight();compare();update();$('optionsDialog').close()
+ reweight();compare();update();$('optionsDialog').close();suggestPage()
 };
 paper(prefs);
 

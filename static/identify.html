@@ -17,6 +17,7 @@ form{display:flex;gap:10px}input,button{font:inherit;padding:8px 12px;border-rad
 <form><input aria-label="原稿文字" required maxlength="32" placeholder="输入图中原字，保留繁简与异体"><button>比对字体</button></form>
 <p role="status">图片仅在浏览器内处理。结果为候选字库中的相近字体。</p></main>
 <script type="module">
+import {segment} from './glyphs.js'
 import {showPicker} from './picker.js'
 const image=document.querySelector('#source img'),note=document.querySelector('[role=status]')
 async function read(file){
@@ -33,6 +34,8 @@ document.querySelector('form').onsubmit=e=>{
  e.preventDefault()
  const text=e.target.elements[0].value.trim(),chars=Array.from(text),w=image.naturalWidth/chars.length
  if(!w||!chars.length||!image.naturalWidth){note.textContent='请提供单行截图和对应文字';return}
- showPicker({image,text,boxes:chars.map((_,i)=>[i*w,0,(i+1)*w,image.naturalHeight])})
+ const boxes=segment(image,text)
+ if(!boxes.length){note.textContent='未找到清晰字迹，请检查截图和输入的字数。';return}
+ showPicker({image,text,boxes})
 }
 </script></html>

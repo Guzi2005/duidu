@@ -1,9 +1,10 @@
+import {paintGlyph,sample} from './glyphs.js'
 import {fonts,rank,family,load} from './match.js'
 const dialog=document.createElement('dialog')
 dialog.id='faceDialog';dialog.setAttribute('aria-label','字体识别与试排')
-dialog.innerHTML='<div class="faceBar"><strong>字体识别</strong><small id="matchStatus" role="status"></small><button id="fontFile">添加字体</button><input type="file" hidden accept=".otf,.ttf,.woff,.woff2" id="pickFont"><button id="faceClose">关闭</button></div>'+
+dialog.innerHTML='<div class="faceBar"><strong>字体识别</strong><small id="matchStatus" role="status"></small><label id="traceLabel"><input type="checkbox" id="typeTrace">描红</label><input id="typeOpacity" hidden type="range" min="15" max="95" value="65" aria-label="描红浓淡"><button id="fontFile">添加字体</button><input type="file" hidden accept=".otf,.ttf,.woff,.woff2" id="pickFont"><button id="faceClose">关闭</button></div>'+
  '<div class="faceGrid"><div id="fontList" aria-label="字体列表"></div><div class="proofPair"><figure><figcaption>原稿</figcaption><canvas></canvas></figure><figure><figcaption>OCR 试排 <span id="trialName"></span></figcaption><canvas></canvas></figure></div></div>'+
- '<div class="faceBar"><small id="rankNote">分值表示字形相似度，非识别概率</small><button id="byRank">按相似度排列</button><button class="solid" id="useFace">应用字体</button></div>'
+ '<div class="faceBar"><small id="rankNote">填色越长，字形越接近</small><button id="byRank">按相似度排列</button><button class="solid" id="useFace">应用字体</button></div>'
 document.body.append(dialog)
 const get=id=>dialog.querySelector('#'+id)
 const list=get('fontList'),status=get('matchStatus')
@@ -12,17 +13,17 @@ get('faceClose').onclick=()=>dialog.close()
 get('fontFile').onclick=()=>get('pickFont').click()
 let revision=0
 dialog.onclose=()=>revision++
-export function showPicker({image,text,boxes,auto,current,apply,register}){
+export function showPicker({image,text,boxes,auto,current,apply,register,recommend}){
  const token=++revision
  const active=()=>revision===token&&dialog.open
  const chars=Array.from(text),items=new Map(),scores=new Map()
- let key=current||'auto',touched=false
+ let lead=-1,manual=false,key=current||'auto',touched=false
  const n=Math.min(chars.length,boxes.length)
  if(!n)return
  list.replaceChildren()
  get('useFace').hidden=!apply
  get('byRank').disabled=true
- get('rankNote').textContent='分值表示字形相似度，非识别概率'
+ get('rankNote').textContent='填色越长，字形越接近'
  status.textContent='正在比对字形…'
  const left=Math.min(...boxes.map(b=>b[0])),top=Math.min(...boxes.map(b=>b[1]))
  const w=Math.max(...boxes.map(b=>b[2]))-left,h=Math.max(...boxes.map(b=>b[3]))-top
@@ -30,6 +31,15 @@ export function showPicker({image,text,boxes,auto,current,apply,register}){
  for(const c of [scan,trial]){c.width=Math.ceil(w*z)+24;c.height=Math.ceil(h*z)+24}
  scan.getContext('2d').drawImage(image,left,top,w,h,12,12,w*z,h*z)
  const fontFor=id=>fonts.find(f=>f[0]===id)
+ const inkBoxes=boxes.map(box=>{
+  const [x,y,r,b]=box,ref=sample(image,box)
+  if(!ref)return box
+  const f=Math.max(1,r-x,b-y)/104
+  return ref.box.map((v,j)=>(j%2?(y+b)/2:(x+r)/2)+(v-56)*f)
+ })
+ const trace=get('typeTrace'),opacity=get('typeOpacity')
+ trace.onchange=()=>{opacity.hidden=!trace.checked;choose(key)}
+ opacity.oninput=()=>choose(key)
  function choose(id){
   key=id
   for(const [k,button] of items)button.setAttribute('aria-pressed',String(id===k))
@@ -39,13 +49,15 @@ export function showPicker({image,text,boxes,auto,current,apply,register}){
    if(!active()||key!==id)return
    const ctx=trial.getContext('2d')
    ctx.clearRect(0,0,trial.width,trial.height);ctx.textAlign='center'
-   boxes.forEach(([x,y,r,b],i)=>{
-    const size=Math.min(b-y,(r-x)*.99)*z
-    ctx.font=size+'px '+family(font)
-    ctx.fillText(chars[i],12+((x+r)/2-left)*z,12+((y+b)/2-top)*z+size*.34)
+   if(trace.checked)ctx.drawImage(scan,0,0)
+   ctx.fillStyle=trace.checked?'#d12822':'#151515'
+   ctx.globalAlpha=trace.checked?Number(opacity.value)/100:1
+   inkBoxes.forEach(([x,y,r,b],i)=>{
+    if(chars[i]?.trim())paintGlyph(ctx,family(font),chars[i],[12+(x-left)*z,12+(y-top)*z,12+(r-left)*z,12+(b-top)*z])
    })
+   ctx.globalAlpha=1
   }
-  paint()
+  if(font[0].startsWith('local'))paint()
   document.fonts.load('36px '+family(font),text).then(paint).catch(()=>{})
  }
  function add(font){
@@ -68,7 +80,7 @@ export function showPicker({image,text,boxes,auto,current,apply,register}){
    button.append(sample)
   }
   button.append(score);items.set(id,button);list.append(button)
-  button.onclick=()=>{touched=true;choose(id)}
+  button.onclick=()=>{manual=true;touched=true;choose(id)}
  }
  list.onscroll=()=>{if(get('byRank').disabled&&list.scrollTop>0)touched=true}
  function reorder(){
@@ -76,7 +88,7 @@ export function showPicker({image,text,boxes,auto,current,apply,register}){
   for(const [,el] of order)list.append(el)
   list.scrollTop=0
  }
- if(auto){add(['auto','按原稿匹配']);scores.set('auto',2)}
+ if(auto){add(['auto','智能推荐']);scores.set('auto',2)}
  for(const f of fonts)add(f)
  get('byRank').onclick=reorder
  get('useFace').onclick=()=>{apply?.(key);dialog.close()}
@@ -89,22 +101,37 @@ export function showPicker({image,text,boxes,auto,current,apply,register}){
    if(!active())return
    document.fonts.add(face)
    const font=[id,file.name,id]
-   fonts.push(font);register?.(font);add(font);touched=true;choose(id);list.scrollTop=list.scrollHeight
+   fonts.push(font);register?.(font);add(font);manual=true;touched=true;choose(id);list.scrollTop=list.scrollHeight;rank({image,text,boxes},rate,[font]).then(finish)
    get('rankNote').textContent='本机文件仅本次打开有效'
   }catch{status.textContent='字体文件无法打开'}
  }
  dialog.showModal();choose(key)
- rank({image,text,boxes},(id,score)=>{
+ function rate(id,score){
   if(!active())return
-  const btn=items.get(id);btn.lastChild.textContent=(score*100).toFixed(1)
+  const btn=items.get(id),width=(score*100).toFixed(1)+'%'
+  btn.lastChild.hidden=true
+  btn.style.setProperty('--score',width)
+  btn.title=fontFor(id)[2]+'　相似度 '+width
+  btn.setAttribute('aria-label',fontFor(id)[1]+'，相似度 '+width)
   scores.set(id,score)
- }).then(()=>{
+  if(score>lead){
+   lead=score
+   status.textContent='暂列第一　'+fontFor(id)[1]+'　比对中…'
+   if(!manual&&!auto)choose(id)
+   if(auto&&key==='auto'){auto=id;choose('auto')}
+  }
+ }
+ rank({image,text,boxes},rate).then(finish)
+ function finish(){
   if(!active())return
   const best=[...scores].filter(([id])=>id!=='auto').sort((a,b)=>b[1]-a[1])[0]
   status.textContent=best?'最接近　'+fontFor(best[0])[1]:'请选择清晰的汉字或假名'
   get('byRank').disabled=!best
-  if(!touched){reorder();if(!auto&&best)choose(best[0])}
- })
+  if(best&&auto){
+   auto=best[0]
+   recommend?.(auto,best[1])
+   if(key==='auto')choose('auto')
+  }
+  if(!touched)reorder()
+ }
 }
-
-

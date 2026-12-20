@@ -15,14 +15,14 @@ Cloudflare 仅托管浏览器应用与识别资源。书架、原图和草稿按
 
 ## 开发
 
-使用 Node.js 24，依次运行 `npm ci`、`npm test`、`npx wrangler dev --local`。执行 `npm run deploy` 构建并发布 dist。请勿将扫描批次、字体文件、密钥或模型权重加入仓库。
+使用 Node.js 24，依次运行 `npm ci`、`npm test`、`npx wrangler dev --local`。执行 `npm run deploy` 构建并发布 dist。请勿将扫描批次、未经许可的字体文件、密钥或模型权重加入仓库。
 
 
 ## 字体识别
 
-在首页打开[字体识别](https://duidu.fluorescentmice.fun/identify)，粘贴一行横排截图，输入对应原字。校勘页的「字体识别」会直接读取当前行。左边列出可比较的字体，右边固定显示原稿和试排结果。数值是归一化字形的相似度，与 OCR 置信度无关。
+在首页打开[字体识别](https://duidu.fluorescentmice.fun/identify)，粘贴一行横排截图，输入对应原字。校勘页的「字体识别」会直接读取当前行。默认使用智能推荐。左栏底色长度表示字形相似度，悬停可查看数值。右侧上方保留原稿，下方可打开描红，调整浓淡对照笔画。
 
-简中、台湾、香港、日本四款 Noto Serif 由本站按需提供，其余系统字体依赖本机安装。选择字形差异大的样字有助于区分相近字体。
+本站提供简中、台湾、香港、日本四款 Noto Serif，另有简中细宋和粗宋、霞鹜新致宋、霞鹜文楷 TC、Zen 旧明朝、しっぽり明朝和 Noto Sans SC。微软宋体使用本机安装的 SimSun。选择字形差异大的样字有助于区分相近字体。
 
 ## 画板快捷键
 
