@@ -33,3 +33,29 @@
 #pressPrint{width:100%;font-size:14px;margin-top:6px;border:1px solid var(--rule)}
 
 #pressType{width:100%;margin-bottom:6px}
+#clippings .clip[draggable=true]{cursor:grab}
+#clippings .clip.over{outline:2px dashed var(--ink);outline-offset:-3px;background:#85858028}
+#clipActions{display:flex;flex-wrap:wrap;gap:3px}
+#clipActions button{font-size:13px;padding:5px}
+#stitch{width:min(940px,95vw);max-height:94dvh;background:var(--paper,#fff)}
+#stitch header{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--rule);padding:12px 18px}
+#joinTitle{margin-right:auto}
+.joinBody{display:grid;grid-template-columns:minmax(0,1fr) 285px;height:min(690px,78dvh)}
+#joinStage{background:#8585801a;display:grid;place-items:center;overflow:auto;min-height:0;padding:14px}
+#joinSheet{position:relative;box-shadow:0 2px 14px #0002}
+#joinSheet canvas{display:block;touch-action:none;cursor:crosshair}
+#joinBox{position:absolute;pointer-events:none;outline:2px solid #138473;background:#13847320}
+.joinBody section{padding:18px;overflow:auto;border-left:1px solid var(--rule)}
+.joinBody h3,.joinBody label{display:block;font-size:15px;font-weight:600;margin:0 0 10px}
+#joinDirections{display:flex;gap:3px;margin-bottom:24px}
+#joinDirections button{flex:1;padding:7px 0}
+#stitch button[aria-pressed=true],#stitch button[aria-pressed=true]:hover{color:white;background:var(--ink,#222)}
+#joinTarget,#joinSource{display:block;width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere;margin-bottom:5px;font-size:14px;padding:8px}
+#joinChoices{margin-bottom:22px}
+#joinName{width:100%;padding:9px;border:1px solid var(--rule);font:inherit;background:transparent;color:inherit}
+#joinOcr,#joinSplit{margin-top:12px;border:1px solid var(--rule);padding:7px 11px}
+#joinTip{font-size:14px;line-height:1.65;opacity:.78}
+@media(max-width:660px){.joinBody{grid-template-columns:1fr;grid-template-rows:44% 56%}.joinBody section{border:0;border-top:1px solid var(--rule);padding:12px}}
+#clipList .clip{user-select:none;scroll-margin-block:52px 10px}
+#clipList .clip canvas{pointer-events:none}
+#clippings:has(.dragging) .row{pointer-events:none;opacity:.35}

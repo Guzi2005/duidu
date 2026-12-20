@@ -142,7 +142,7 @@ __PRESS_STYLE__
 </div>
 <div class="row"><span class="roman">II</span><h3>校勘稿</h3><button id="legend" title="分歧由浅至深，点击显隐">异读　<i style="background:var(--low)"></i><i style="background:var(--mid)"></i><i style="background:var(--high)"></i></button></div>
 </nav>
-<div id="deskSpace"><aside id="clippings" hidden><div class="row"><strong>栏目</strong><button id="clipDownload" title="下载本栏原图">存图</button><button id="clipClose" aria-label="折叠栏目">‹</button></div><button id="pressPrint">导出图文稿</button><div id="clipList"></div></aside><main id="pages"><div class="pane"><div class="sheet" id="left"><img draggable="false" id="photo"><svg></svg></div></div><div class="pane"><div class="sheet" id="right"><canvas id="facsimile" hidden></canvas><svg></svg></div></div></main></div>
+<div id="deskSpace"><aside id="clippings" hidden><div class="row"><strong>栏目</strong><button id="clipDownload" title="下载本栏原图">存图</button><button id="clipClose" aria-label="折叠栏目">‹</button></div><button id="pressPrint">导出图文稿</button><div id="clipActions"><button id="clipName">改名</button><button id="clipPair">拼接</button></div><div id="clipList"></div></aside><main id="pages"><div class="pane"><div class="sheet" id="left"><img draggable="false" id="photo"><svg></svg></div></div><div class="pane"><div class="sheet" id="right"><canvas id="facsimile" hidden></canvas><svg></svg></div></div></main></div>
 __PRESS_UI__
 <footer>
 <button id="lens" title="放大原图当前行"><img id="crop" alt=""><strong id="magnification"></strong></button>
@@ -205,7 +205,7 @@ const storeKey=p=>'duidu/2/'+p.key+'/'+hash(p.proof)+(p.press?'/layout-'+hash(JS
 const normalize=s=>s.replace(/\r\n?/g,'\n').replace(/^\uFEFF/,'');
 function output(p){if(p.press&&(p.press.regions.some(a=>a.rows.length)||!p.missing))return p.rows.map(r=>r.value).join('\n');let s=p.proof;for(const r of [...p.rows].sort((a,b)=>b.at-a.at))s=s.slice(0,r.at)+r.value+s.slice(r.at+r.text.length);return s}
 function notify(t){clearTimeout(timer);$('toast').textContent=t;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,3000)}
-function persist(){try{localStorage.setItem(storeKey(page),JSON.stringify({edits:page.rows.map(r=>[r.at,r.value,[...r.checked]]),saved:page.saved}));$('status').textContent=output(page)===page.saved?'已写入文件':output(page)===page.proof?'本机原稿':'浏览器草稿'}catch{$('status').textContent='仅在内存，请导出'}}
+function persist(){const base=batch[index];try{localStorage.setItem(storeKey(base),JSON.stringify({edits:base.rows.map(r=>[r.at,r.value,[...r.checked]]),saved:base.saved}));$('status').textContent=output(page)===page.saved?'已写入文件':output(page)===page.proof?'本机原稿':'浏览器草稿'}catch{$('status').textContent='仅在内存，请导出'}}
 
 const prefsKey='duidu/preferences-v1';
 const defaults={ovis:40,rapid:40,shapeWeight:20,contrast:100,gray:false,face:'auto',skin:'mono'};
@@ -433,11 +433,11 @@ batch.forEach((p,i)=>{
  const b=document.createElement('button');b.innerHTML='<img loading="lazy" src="'+p.url+'"><i></i><span>'+p.id+'</span>';b.title=pageTitle(p);b.onclick=()=>{$('dialog').close();openPage(i)};$('rail').append(b);
 });
 reweight();
-function openPage(i){
+function openPage(i,view){
  stopMotion();
  if(i<0||i>=batch.length)return;
  if(document.activeElement===$('prev')||document.activeElement===$('next'))document.activeElement.blur();
- document.querySelectorAll('.hover').forEach(el=>el.hidden=true);index=i;page=batch[i];activeClip=null;clipSheets();$('facsimile').hidden=true;rows=page.rows;undo=[];redoEdits=[];active=0;
+ document.querySelectorAll('.hover').forEach(el=>el.hidden=true);if(page?.joined)URL.revokeObjectURL(page.url);index=i;page=view||batch[i];activeClip=null;clipSheets();$('facsimile').hidden=true;rows=page.rows;undo=[];redoEdits=[];active=0;
  $('name').textContent=pageTitle(page);$('name').title=$('name').textContent;
  thumbnails();
  $('number').textContent=(i+1)+' / '+batch.length;$('prev').disabled=!i;$('next').disabled=i===batch.length-1;
@@ -892,7 +892,7 @@ $('save').onclick=()=>{
  a.download=batch[0].name+'-全卷.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 };
 document.onkeydown=e=>{
- if($('pressEdit').open||$('faceDialog').open||manual.open||modal.open||$('dialog').open||$('optionsDialog').open||e.isComposing)return;
+ if($('stitch').open||$('pressEdit').open||$('faceDialog').open||manual.open||modal.open||$('dialog').open||$('optionsDialog').open||e.isComposing)return;
  if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();$('save').click();return}
  const action=historyKey(e);
  if(action&&!e.defaultPrevented&&!e.target.matches('input,textarea,[contenteditable]')){

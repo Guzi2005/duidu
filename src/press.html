@@ -10,7 +10,7 @@
 <small id="pressMsg" role="status">在原稿上拖出选框。双击已有区域可选中。</small>
 <div id="pressOrder"></div>
 <div id="pressItem" hidden>
-<select id="pressType" aria-label="选中区域的类型"></select><input id="pressLabel" placeholder="栏目名称" maxlength="100" aria-label="区域名称">
+<select id="pressType" aria-label="选中区域的类型"></select><div class="pressLine"><input id="pressLabel" placeholder="栏目名称" maxlength="100" aria-label="区域名称"><button id="pressTitle" style="flex:none;margin-bottom:7px">OCR 取名</button></div>
 <div class="pressLine"><button id="splitX">左右切分</button><button id="splitY">上下切分</button><button id="mergeBox">合并</button></div>
 <div class="pressLine"><button id="pressUp">前移</button><button id="pressDown">后移</button><button id="pressRemove">删除</button></div>
 </div>
@@ -18,4 +18,21 @@
 <div class="pressStage"><div id="pressZoom"><button id="pressPreview" aria-pressed="false">OCR 预览</button><button id="pressLess" aria-label="缩小版面">−</button><button id="pressFit">适合窗口</button><button id="pressMore" aria-label="放大版面">＋</button><span class="grow"></span><button id="pressUndo">撤销</button><button id="pressRedo">重做</button></div>
 <div id="pressScroll"><canvas id="pressCanvas"></canvas></div></div>
 </div>
+</dialog>
+<dialog id="stitch" aria-labelledby="joinTitle">
+<header><strong id="joinTitle">拼接栏目</strong><button id="joinCancel">取消</button><button class="solid" id="joinSave">拼接</button></header>
+<div class="joinBody">
+<div id="joinStage"><div id="joinSheet"><i hidden id="joinBox"></i></div></div>
+<section>
+<div id="joinChoices">
+<h3>接入位置</h3>
+<div id="joinDirections"><button data-where="down">下方</button><button data-where="up">上方</button><button data-where="right">右侧</button><button data-where="left">左侧</button></div>
+<h3>沿用栏目名</h3>
+<button id="joinTarget"></button><button id="joinSource"></button>
+</div>
+<label for="joinName">栏目名</label><input id="joinName" maxlength="100" autocomplete="off">
+<button id="joinOcr">OCR 提取标题</button>
+<p id="joinTip" role="status"></p>
+<button id="joinSplit">拆回原栏</button>
+</section></div>
 </dialog>

@@ -63,7 +63,7 @@ export function mountPress({getPage,save}){
    return b
   }))
   if(a)$('pressType').value=a.kind
-  $('pressItem').hidden=!a;$('pressLabel').value=a?.label||''
+  $('pressTitle').hidden=a?.kind!=='column';$('pressItem').hidden=!a;$('pressLabel').value=a?.label||''
   if(a?.kind==='column')$('pressDir').value=a.dir
   $('pressUp').disabled=selected<=0;$('pressDown').disabled=selected>=regions.length-1
   $('pressUndo').disabled=!past.length;$('pressRedo').disabled=!future.length
@@ -166,7 +166,7 @@ export function mountPress({getPage,save}){
     const parts=along?[[l,t,x,b],[x,t,r,b]]:[[l,t,r,y],[l,y,r,b]]
     if(along&&a.dir==='v')parts.reverse()
     remember()
-    regions.splice(selected,1,...parts.map(box=>({...a,outline:undefined,auto:false,box,rows:[]})))
+    regions.splice(selected,1,...parts.map(box=>({...a,uid:undefined,outline:undefined,auto:false,box,rows:[]})))
    }
    refresh();say('范围已调整，请重新识别栏目。');return
   }
@@ -208,6 +208,21 @@ export function mountPress({getPage,save}){
   a.auto=false
   if(a.kind==='column')a.dir=$('pressDir').value
   refresh()
+ }
+ $('pressTitle').onclick=async()=>{
+  const a=regions[selected]
+  if(busy||a?.kind!=='column')return
+  busy=true
+  const controls=Array.from(dlg.querySelectorAll('button,select,input')).filter(el=>!el.disabled)
+  controls.forEach(el=>el.disabled=true)
+  try{
+   const [result]=await recognize(img,regions,$('pressLang').value,say,[a])
+   const title=result.rows[0]?.text.trim()
+   if(!title)return say('未识别到标题，请直接输入。')
+   remember();a.label=title.slice(0,100);a.auto=false
+   say('已提取首行，可直接修订栏目名。')
+  }catch(e){say(e.message)}
+  finally{busy=false;controls.forEach(el=>el.disabled=false);refresh()}
  }
  $('pressLabel').onchange=e=>{if(regions[selected]){remember();regions[selected].auto=false;regions[selected].label=e.target.value;refresh()}}
  $('pressDir').onchange=e=>{if(regions[selected]?.kind==='column'){remember();regions[selected].auto=false;regions[selected].dir=e.target.value;refresh()}}

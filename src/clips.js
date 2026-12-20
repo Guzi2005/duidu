@@ -31,27 +31,180 @@ function side(open){
 }
 $('clipToggle').onclick=()=>side($('clippings').hidden)
 $('clipClose').onclick=()=>side(false)
+import {tiles,plan,compose,stitchRows} from './stitch.mjs'
+import {recognize} from './press-ocr.js'
+let currentTile=null,dragged=null,selectionId=0
+const joinDialog=$('stitch')
+async function showTile(t,img){
+ const base=batch[index],request=++selectionId
+ if(t?.a){
+  const c=compose(img,t),rs=stitchRows(base.rows,t),n=index
+  const blob=await new Promise(resolve=>c.toBlob(resolve))
+   if(!blob)throw Error('无法生成拼接图')
+   if(request!==selectionId||index!==n||batch[n]!==base)return
+   openPage(n,{...base,joined:t,key:base.key+'/join/'+t.id,cleanup:null,url:URL.createObjectURL(blob),image:blob,w:c.width,h:c.height,
+    name:t.label,rows:rs,press:{regions:[],keep:true}})
+ }else{
+  if(page.joined)openPage(index)
+  currentTile=t
+  selectClip(t?columns(page).find(a=>a.uid===t.id):null)
+  syncClipActions()
+ }
+ if(innerWidth<=900)side(false)
+}
+function syncClipActions(){
+ $('clipDownload').disabled=$('clipName').disabled=!currentTile
+ $('clipPair').disabled=!currentTile||$('clipList').children.length<3
+ for(const el of $('clipList').children)el.setAttribute('aria-current',String(el.dataset.key===(currentTile?.id||'')))
+}
 $('clipDownload').onclick=async()=>{
- if(!activeClip)return
- const a=activeClip,img=await loadScan(page)
- cut(img,a.box).toBlob(blob=>download(blob,(a.label||'栏目')+'.png'))
+ const t=currentTile
+ if(t)compose(await loadScan(batch[index]),t).toBlob(blob=>download(blob,t.label+'.png'))
 }
 function thumbnails(){
- const p=page
- const list=$('clipList')
- list.replaceChildren()
- $('clipDownload').disabled=true
- side(!!columns(p).length&&innerWidth>900)
- loadScan(p).then(img=>{
+ const p=page,base=batch[index],list=$('clipList')
+ selectionId++;currentTile=p.joined||null;dragged=null
+ const items=base.press?tiles(base.press):[]
+ list.classList.remove('dragging');list.replaceChildren();syncClipActions()
+ side(!!items.length&&innerWidth>900)
+ loadScan(base).then(img=>{
   if(page!==p)return
-  for(const [i,a] of [null,...columns(p)].entries()){
-   const btn=document.createElement('button');btn.className='clip';btn.setAttribute('aria-current',String(!i))
-   const mini=cut(img,a?.box||[0,0,p.w,p.h],220)
-   btn.append(mini,a?a.label||'栏目 '+i:'整版')
-   btn.onclick=()=>{selectClip(a);if(innerWidth<=900)side(false)}
+  let pairing=null
+  $('clipName').onclick=()=>editTiles(base,img,currentTile)
+  $('clipPair').onclick=()=>{
+   pairing=pairing?null:currentTile
+   $('clipPair').textContent=pairing?'取消拼接':'拼接'
+   if(pairing)notify('选择另一栏，接在当前栏目下方')
+  }
+  $('clipPair').textContent='拼接'
+  for(const t of [null,...items]){
+   const btn=document.createElement('button');btn.className='clip';btn.dataset.key=t?.id||''
+   btn.append(t?compose(img,t,220):cut(img,[0,0,base.w,base.h],220),t?t.label:'整版')
+   btn.onclick=async()=>{
+    if(pairing&&t&&pairing!==t){
+     const target=pairing;pairing=null;$('clipPair').textContent='拼接'
+     editTiles(base,img,target,t);return
+    }
+    pairing=null;$('clipPair').textContent='拼接'
+    try{await showTile(t,img)}catch(e){notify(e.message)}
+   }
+   if(t){
+    btn.draggable=true;btn.title='拖到另一栏上拼接'
+    btn.ondragstart=e=>{dragged=t;list.classList.add('dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',t.id)}
+    btn.ondragend=()=>{dragged=null;list.classList.remove('dragging');for(const b of list.children)b.classList.remove('over')}
+    btn.ondragover=e=>{if(dragged&&dragged!==t){e.preventDefault();e.dataTransfer.dropEffect='move';btn.classList.add('over')}}
+    btn.ondragleave=e=>{if(!btn.contains(e.relatedTarget))btn.classList.remove('over')}
+    btn.ondrop=e=>{
+     e.preventDefault();btn.classList.remove('over')
+     if(!dragged||dragged===t)return
+     pairing=null;$('clipPair').textContent='拼接'
+     editTiles(base,img,t,dragged);dragged=null
+    }
+   }
    list.append(btn)
   }
+  syncClipActions()
  }).catch(()=>notify('缩略图读取失败'))
+}
+function editTiles(base,img,target,source){
+ const name=$('joinName'),sheet=$('joinSheet'),stage=$('joinStage'),mark=$('joinBox')
+ const tip=msg=>$('joinTip').textContent=msg
+ const model=source?{a:target,b:source,dir:'down',id:crypto.randomUUID()}:target
+ let preview,area,start,busy=false
+ const directions=[...$('joinDirections').children]
+ const hint='可直接改名，或在预览上拖框后点 OCR。未框选时自动取首行。'
+ $('joinChoices').hidden=!source
+ $('joinSplit').hidden=!!source||!target.a
+ $('joinTitle').textContent=source?'拼接栏目':'栏目名称'
+ $('joinSave').textContent=source?'确认拼接':'保存'
+ function naming(t){
+  name.value=t.label
+  name.oninput()
+ }
+ name.oninput=()=>{
+  $('joinTarget').setAttribute('aria-pressed',name.value===target.label)
+  $('joinSource').setAttribute('aria-pressed',name.value===source?.label&&name.value!==target.label)
+ }
+ $('joinTarget').textContent=target.label;$('joinSource').textContent=source?.label||''
+ $('joinTarget').onclick=()=>naming(target);$('joinSource').onclick=()=>naming(source)
+ naming(target)
+ function resize(){
+  const z=Math.min((stage.clientWidth-30)/preview.width,(stage.clientHeight-30)/preview.height)
+  preview.style.width=Math.max(1,preview.width*z)+'px'
+ }
+ function render(){
+  area=start=null;mark.hidden=true;tip(hint)
+  for(const b of directions)b.setAttribute('aria-pressed',b.dataset.where===model.dir)
+  preview=compose(img,model,1600)
+  sheet.replaceChildren(preview,mark);resize()
+  const point=e=>{
+   const b=preview.getBoundingClientRect()
+   return [(e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height].map(v=>Math.max(0,Math.min(1,v)))
+  }
+  preview.onpointerdown=e=>{if(busy)return;start=point(e);area=null;mark.hidden=true;preview.setPointerCapture(e.pointerId)}
+  preview.onpointermove=e=>{
+   if(!start)return
+   const [a,b]=start,[x,y]=point(e)
+   area=[Math.min(x,a),Math.min(y,b),Math.max(x,a),Math.max(y,b)]
+   Object.assign(mark.style,{left:100*area[0]+'%',top:100*area[1]+'%',width:100*Math.abs(x-a)+'%',height:100*Math.abs(y-b)+'%'})
+   mark.hidden=false
+  }
+  preview.onpointerup=preview.onpointercancel=()=>{start=null;if(mark.offsetWidth<4||mark.offsetHeight<4){mark.hidden=true;area=null}}
+ }
+ for(const b of directions)b.onclick=()=>{model.dir=b.dataset.where;render()}
+ function lock(v){
+  busy=v
+  for(const b of joinDialog.querySelectorAll('button,input'))b.disabled=v
+ }
+ joinDialog.oncancel=e=>{if(busy)e.preventDefault()}
+ $('joinCancel').onclick=()=>joinDialog.close()
+ $('joinOcr').onclick=async()=>{
+  lock(true)
+  try{
+   const first=plan(model).parts[0]
+   const rows=stitchRows(base.rows,model)
+   let title=!area&&rows.find(r=>inside(r.box,[0,0,first.box[2]-first.box[0],first.box[3]-first.box[1]])&&r.value.trim())?.value
+   if(!title){
+    const c=compose(img,model)
+    const box=area?area.map((v,i)=>Math.round(v*(i%2?c.height:c.width))):[0,0,first.box[2]-first.box[0],first.box[3]-first.box[1]]
+    const part=plan(model).parts.find(p=>inside(box,[p.x,p.y,p.x+p.box[2]-p.box[0],p.y+p.box[3]-p.box[1]]))
+    const [result]=await recognize(c,[{kind:'column',box,dir:part?.dir||first.dir}],base.press.lang||base.lang||'chi_tra',tip)
+    title=result.rows.slice(0,area?5:1).map(r=>r.text).join(base.press.lang==='eng'?' ':'')
+   }
+   if(!title?.trim())return tip('未识别到标题，请重新框选或直接输入。')
+   name.value=Array.from(title.trim()).slice(0,100).join('');name.oninput();tip('请核对识别出的栏目名。')
+  }catch(e){tip(e.message)}finally{lock(false);name.focus()}
+ }
+ async function save(split){
+  const label=name.value.trim()
+  if(!split&&!label)return tip('请输入栏目名。')
+  lock(true)
+  try{
+   const layout=structuredClone(base.press)
+   layout.joins??=[]
+   if(split)layout.joins=layout.joins.filter(j=>j.id!==target.id)
+   else if(source){
+    const {w,h}=plan(model)
+    if(w>16384||h>16384||w*h>48000000)throw Error('拼接图过大，请换个方向。')
+    layout.joins.push({id:model.id,label,target:target.id,source:source.id,dir:model.dir})
+   }else (target.a?layout.joins.find(j=>j.id===target.id):layout.regions.find(r=>r.uid===target.id)).label=label
+   const book=await shelf('get',bookId)
+   if(!book?.[index]||book[index].key!==base.key)throw Error('原页已变更，请重新打开。')
+   if(JSON.stringify(book[index].press.regions.map(r=>r.box))!==JSON.stringify(layout.regions.map(r=>r.box))||JSON.stringify(book[index].press.joins||[])!==JSON.stringify(base.press.joins||[]))throw Error('其他窗口已修改版面，请刷新后再试。')
+   book[index].press=layout
+   await shelf('put',bookId,book)
+   base.press=layout
+   const next=tiles(layout).find(t=>t.id===(split?target.a.id:model.id))
+   if(!next?.a)openPage(index)
+   if(next)await showTile(next,img)
+   joinDialog.close()
+  }catch(e){tip(e.message)}finally{lock(false)}
+ }
+ $('joinSplit').onclick=()=>save(true)
+ $('joinSave').onclick=()=>save(false)
+ joinDialog.showModal();render()
+ const observer=new ResizeObserver(resize);observer.observe(stage)
+ joinDialog.onclose=()=>observer.disconnect()
 }
 $('photo').addEventListener('load',()=>{
  if(!page)return
@@ -59,10 +212,11 @@ $('photo').addEventListener('load',()=>{
  pageLayer(page,$('photo'),$('facsimile'),projectRegion)
  if(activeClip&&mode==='fit')fit()
 })
-mountPress({getPage:()=>page,save:async layout=>{
+mountPress({getPage:()=>{if(page.joined)openPage(index);return page},save:async layout=>{
  const book=await shelf('get',bookId)
  if(!book?.[index])throw Error('原书已移除，无法保存')
  const next=book[index]
+ layout.joins=page.press?.joins||[]
  next.press=layout
  const copy=structuredClone(next);arrange(copy)
  const draftKey=storeKey(copy)
