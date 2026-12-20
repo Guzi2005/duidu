@@ -59,3 +59,8 @@
 #clipList .clip{user-select:none;scroll-margin-block:52px 10px}
 #clipList .clip canvas{pointer-events:none}
 #clippings:has(.dragging) .row{pointer-events:none;opacity:.35}
+#shapeMode{display:flex;flex-wrap:wrap;gap:3px}
+#shapeMode button{font-size:13px;padding:5px 7px}
+#shapeMode button[aria-pressed=true]{background:var(--ink);color:#fff}
+#shapeMode button[data-combine=new]{margin-left:auto}
+#pathDone{border:1px solid var(--rule)}

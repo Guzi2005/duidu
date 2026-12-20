@@ -202,9 +202,9 @@ async function readFiles(files,originals){
     await new Promise((ok,fail)=>{
      const s=document.createElement('script');s.src='/vendor/tesseract.min.js';s.onload=ok;s.onerror=()=>fail(Error('识别引擎加载失败'));document.head.append(s)
     })
-    worker=await Tesseract.createWorker(['chi_sim','eng'],1,{
+    worker=await Tesseract.createWorker($('ocrLanguage').value.split('+'),1,{
      workerPath:'/vendor/worker.min.js',workerBlobURL:false,langPath:location.origin+'/vendor',corePath:location.origin+'/vendor',
-     logger:m=>{if(m.status==='loading language traineddata')$('message').textContent='加载中英文字库，首次使用需要下载…';if(m.status==='recognizing text'){bar.value=m.progress;$('message').textContent='识别第 '+(pages.length+1)+' 页　'+Math.round(m.progress*100)+'%'}}
+     logger:m=>{if(m.status==='loading language traineddata')$('message').textContent='加载识别字库，首次使用需要下载…';if(m.status==='recognizing text'){bar.value=m.progress;$('message').textContent='识别第 '+(pages.length+1)+' 页　'+Math.round(m.progress*100)+'%'}}
     })
    }
    let {data}=await worker.recognize(image,{tessedit_pageseg_mode:'3'},{blocks:true})
@@ -215,7 +215,7 @@ async function readFiles(files,originals){
     if(line.text.trim())rows.push(horizontal(line))
    }
    let marks
-   if(rows.length<=45&&w*h<=6000000){
+   if($('ocrLanguage').value.includes("chi")&&rows.length<=45&&w*h<=6000000){
     $('message').textContent='核对标题与字框…'
     const {displayLayout}=await import('./layout.js')
     const source=await createImageBitmap(image)
@@ -223,6 +223,7 @@ async function readFiles(files,originals){
    }
    if(!rows.length)throw Error(name+' 第 '+(n||1)+' 页未识别到文字，请换用更清晰的扫描件或导入本机批次。')
    const item=page(name,image,w,h,rows,'Tesseract',n)
+   item.lang=$('ocrLanguage').value.split('+')[0]
    if(marks?.length)item.press={keep:false,regions:marks.map(box=>({kind:'image',dir:'h',label:'印章',box,rows:[]}))}
    pages.push(item)
   }

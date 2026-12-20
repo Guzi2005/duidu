@@ -37,7 +37,7 @@ function verticalCells(g,line,n,x,y,right){
 export function maskedColumn(image,column,rects){
  const [x,y]=column.box,c=cut(image,column.box),g=c.getContext('2d')
  g.fillStyle='white'
- if(column.outline){
+ if(column.outline||column.polygons){
   const outside=outlinePath(column,true)
   outside.rect(0,0,c.width,c.height)
   g.fill(outside,'evenodd')
@@ -69,7 +69,7 @@ export async function recognize(image,regions,language,status,jobs=regions.filte
  let worker,lang
  try{
   for(const [i,region] of jobs.entries()){
-   const vertical=region.dir!=='h',key=language+(vertical&&language!=='eng'?'_vert':'')
+   const vertical=region.dir!=='h',key=language+(vertical&&language.startsWith('chi_')?'_vert':'')
    status('载入字库　'+(i+1)+' / '+jobs.length)
    if(lang!==key){
     await worker?.terminate();worker=null

@@ -1,5 +1,6 @@
+import {printLine} from './typeset.mjs'
 import {paintGlyph,sample} from './glyphs.js'
-import {fonts,rank,family,load} from './match.js'
+import {fonts,rank,family,load,latinText} from './match.js'
 const dialog=document.createElement('dialog')
 dialog.id='faceDialog';dialog.setAttribute('aria-label','字体识别与试排')
 dialog.innerHTML='<div class="faceBar"><strong>字体识别</strong><small id="matchStatus" role="status"></small><label id="traceLabel"><input type="checkbox" id="typeTrace">描红</label><input id="typeOpacity" hidden type="range" min="15" max="95" value="48" aria-label="描红浓淡"><button id="fontFile">添加字体</button><input type="file" hidden accept=".otf,.ttf,.woff,.woff2" id="pickFont"><button id="faceClose">关闭</button></div>'+
@@ -62,7 +63,15 @@ export function showPicker({image,text,boxes,auto,current,apply,register,recomme
    const ctx=trial.getContext('2d')
    ctx.clearRect(0,0,trial.width,trial.height);ctx.textAlign='center'
    ctx.fillStyle='#151515'
-   inkBoxes.forEach(([x,y,r,b],i)=>{
+   if(latinText(text)&&w>h){
+    const runs=printLine(ctx,family(font),{value:text,box:[left,top,left+w,top+h],cells:boxes},boxes,h)
+    for(const run of runs||[]){
+     ctx.save();ctx.textAlign='left';ctx.font=run.size*z+'px '+family(font)
+     ctx.translate(12+(run.x-left)*z,12+(run.y-top)*z)
+     ctx.scale(run.width*z/Math.max(.01,ctx.measureText(run.text).width),1)
+     ctx.fillText(run.text,0,0);ctx.restore()
+    }
+   }else inkBoxes.forEach(([x,y,r,b],i)=>{
     if(chars[i]?.trim())paintGlyph(ctx,family(font),chars[i],[12+(x-left)*z,12+(y-top)*z,12+(r-left)*z,12+(b-top)*z])
    })
    const red=overlay.getContext('2d')
@@ -92,7 +101,7 @@ export function showPicker({image,text,boxes,auto,current,apply,register,recomme
   if(id!=='auto'){
    const sample=document.createElement('span')
    sample.className='faceExample';sample.style.fontFamily=family(font)
-   sample.textContent=chars.filter(c=>/[A-Za-z\p{Script=Han}ぁ-ヿ]/u.test(c)).slice(0,2).join('')
+   sample.textContent=chars.filter(c=>/[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Han}ぁ-ヿ]/u.test(c)).slice(0,2).join('')
    button.append(sample)
   }
   button.append(score);items.set(id,button);list.append(button)

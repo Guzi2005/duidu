@@ -44,9 +44,15 @@ export function paperLayout(key,w,h){
  return regions
 }
 
-export function outlinePath({box:[l,t,r,b],outline,kind},local=false){
+export function outlinePath({box:[l,t,r,b],outline,polygons,kind},local=false){
  const path=new Path2D(),x=local?0:l,y=local?0:t
- if(!outline||kind!=='column')path.rect(x,y,r-l,b-t)
+ if(polygons&&kind==='column'){
+  for(const ring of polygons.flat()){
+   path.moveTo(x+ring[0][0]*(r-l),y+ring[0][1]*(b-t))
+   for(const [u,v] of ring)path.lineTo(x+u*(r-l),y+v*(b-t))
+   path.closePath()
+  }
+ }else if(!outline||kind!=='column')path.rect(x,y,r-l,b-t)
  else{
   for(const [u,v] of outline)path.lineTo(x+u*(r-l),y+v*(b-t))
   path.closePath()

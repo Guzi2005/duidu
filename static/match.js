@@ -1,3 +1,4 @@
+import {printFonts} from './print-fonts.mjs'
 // Compare ink in normalized glyph boxes. All samples stay in this browser.
 export const fonts=[
  ['yahei','微软雅黑','Microsoft YaHei','微软雅黑'],['jheng','微軟正黑體','Microsoft JhengHei','微軟正黑體'],
@@ -20,11 +21,12 @@ const western=[
  ['calibri','Calibri','Calibri'],['cambria','Cambria','Cambria'],['courier','Courier New','Courier New'],
  ['latin-serif','Noto Serif','Noto Serif'],['baskerville','Libre Baskerville','Libre Baskerville'],['roboto','Roboto','Roboto']
 ]
+western.push(...printFonts.map(f=>f.font))
 fonts.push(...western)
-export const latinText=text=>/[a-z]/i.test(text)&&!/[\p{Script=Han}ぁ-ヿ]/u.test(text)
+export const latinText=text=>/[\p{Script=Latin}\p{Script=Cyrillic}]/u.test(text)&&!/[\p{Script=Han}ぁ-ヿ]/u.test(text)
 export const family=([,,...names])=>names.map(s=>'"'+s+'"').join(',')
 import {sample,glyph,similarity,degraded} from './glyphs.js'
-const web=new Set(['latin-serif','baskerville','roboto','sc','tc','hk','jp','thin','bold','wen','sans','neo','zen','ship'])
+const web=new Set([...printFonts.map(f=>f.font[0]),'latin-serif','baskerville','roboto','sc','tc','hk','jp','thin','bold','wen','sans','neo','zen','ship'])
 const available=new Map()
 export async function load(font,text){
  const [key,,...names]=font
@@ -40,8 +42,9 @@ export async function load(font,text){
 export async function rank({image,text,boxes},report,candidates=fonts){
  const latin=latinText(text)
  const letters=Array.from(text)
+ if(/\p{Script=Cyrillic}/u.test(text))candidates=candidates.filter(f=>!['baskerville','georgia'].includes(f[0]))
  candidates=candidates.filter(f=>f[0].startsWith('local')||western.includes(f)===latin)
- const samples=letters.map((ch,i)=>({ch,box:boxes[i]})).filter(o=>o.box&&(latin?/[a-z]/i:/[\p{Script=Han}ぁ-ヿ]/u).test(o.ch)).slice(0,10)
+ const samples=letters.map((ch,i)=>({ch,box:boxes[i]})).filter(o=>o.box&&(latin?/[\p{Script=Latin}\p{Script=Cyrillic}]/u:/[\p{Script=Han}ぁ-ヿ]/u).test(o.ch)).slice(0,10)
  const refs=samples.map(({box})=>sample(image,box))
  const count=refs.filter(Boolean).length
  if(!count)return

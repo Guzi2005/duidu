@@ -225,6 +225,7 @@ function skin(name){
  for(const b of document.querySelectorAll('[data-theme]'))b.setAttribute('aria-pressed',String(b.dataset.theme===document.documentElement.dataset.skin))
 }
 for(const b of document.querySelectorAll('[data-theme]'))b.onclick=()=>skin(b.dataset.theme);
+import {lineSizes,printLine} from './typeset.mjs'
 import {fonts,family,rank,latinText} from './match.js'
 import {showPicker} from './picker.js'
 let chosen='auto'
@@ -240,7 +241,7 @@ function inferred(r){
  if(page?.engine==='示例')return r===rows[0]?'kai':'song'
  if(faces.has(r?.face))return r.face
  const t=r?.value||''
- if(latinText(t))return 'times'
+ if(latinText(t))return 'pt-serif-400'
  if(/[ぁ-ヿ]/.test(t))return 'jp'
  if(/[國體學書臺灣語門見與為說]/.test(t))return 'tc'
  return 'song'
@@ -252,11 +253,11 @@ async function suggestPage(){
  if(!p||chosen!=='auto'||p.engine==='示例')return
  try{await img.decode()}catch{return}
  if(token!==smartJob||p!==page)return
- const groups=new Map()
+ const groups=new Map(),sizes=lineSizes(p.rows,latinText)
  for(const r of p.rows){
-  if(r.face||smartFaces.has(r)||!/[a-zA-Z\p{Script=Han}ぁ-ヿ]/u.test(r.value))continue
+  if(r.face||smartFaces.has(r)||!/[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Han}ぁ-ヿ]/u.test(r.value))continue
   const [x,y,a,b]=r.box
-  const bucket=(latinText(r.value)?"en":"cjk")+Math.round(Math.log2(Math.max(1,Math.min(a-x,b-y)))*2)
+  const bucket=(latinText(r.value)?(/\p{Script=Cyrillic}/u.test(r.value)?"ru":"en"):"cjk")+Math.round(Math.log2(Math.max(1,(sizes.get(r)||Math.min(a-x,b-y))))*2)
   if(!groups.has(bucket))groups.set(bucket,[])
   groups.get(bucket).push(r)
  }
@@ -287,8 +288,9 @@ async function identify(){
  const r=rows[sel],image=$('photo')
  if(!r?.value?.trim())return notify('请先选择含文字的行')
  await image.decode()
- const start=Math.max(0,Math.min(char-3,Array.from(r.value).length-8))
- const boxes=bounds(r).slice(start,start+8),text=Array.from(r.value).slice(start,start+8).join('')
+ const count=latinText(r.value)?48:8
+ const start=Math.max(0,Math.min(char-3,Array.from(r.value).length-count))
+ const boxes=bounds(r).slice(start,start+count),text=Array.from(r.value).slice(start,start+count).join('')
  showPicker({image,text,boxes,auto:inferred(r),current:chosen,register,recommend:(id,score)=>{if(score>=.54)smartFaces.set(r,id)},apply:id=>{
   previewFace(id)
   if(!$('optionsDialog').open){
@@ -596,6 +598,7 @@ function fittedGlyph(c,font,[x,y,r,b],fill){
 function draw(){
  syncFace();
  let left='',right='';
+ const sizes=lineSizes(rows,latinText)
  for(let r of rows){
  if(!/^\d+$/.test(r.value))continue;
  const title=rows.find(t=>t.box[0]<page.w*.5&&t.box[2]<r.box[0]&&Math.abs(t.box[1]-r.box[1])<5&&/^[一二三四五六七八九十]+、/.test(t.value));
@@ -603,12 +606,13 @@ function draw(){
  }
  rows.forEach((r,k)=>{
  let boxes=bounds(r),chars=Array.from(r.value),original=Array.from(r.text),heatMap=visibleHeat(r);
+ const runs=printLine(typeMetrics,faceFor(r),r,boxes,sizes.get(r))
  boxes.forEach((q,j)=>{
  const [l,t,u,v]=q,c=chars[j],heat=highlight&&!r.checked.has(j)?heatMap[j]:0;
  let pad=Math.max((v-t)*.08,((v-t)-(u-l)*(/^[0-9]$/.test(c)?2:1.3))/2);
  if(heat)right+=rect([l,t+pad,u,v-pad],colors[heat]);
  let fs=r.em?((chosen==='auto'&&r.titleEm)||r.em)*(r.pageScale||1):Math.min((v-t)*.8,(u-l)*(/[\x00-\x7f]/.test(c)?1.63:.96));
- if(!c.trim())return;
+ if(runs||!c.trim())return;
  if(r.cells&&!r.em&&c===original[j]&&chars.length===original.length&&['Tesseract','报刊'].includes(page.engine)&&u>l&&v>t){
   right+=fittedGlyph(c,faceFor(r),q,heat===3?'white':'#111')
   return
@@ -617,6 +621,11 @@ function draw(){
  const targetWidth=fs*(c.charCodeAt(0)>127?1:/[iIlj]/.test(c)?.32:.62);
  right+='<text class="glyph" '+(wide?'textLength="'+Math.min((u-l)*1.1,r.em*(r.pageScale||1)*r.stretch)+'" lengthAdjust="spacingAndGlyphs" ':targetWidth>(u-l)*(c.charCodeAt(0)>127?1.22:1.06)?'textLength="'+(u-l)+'" lengthAdjust="spacingAndGlyphs" ':'')+'style="font-family:'+esc(faceFor(r)).replaceAll('"','&quot;')+';fill:'+(heat===3?'white':'#111')+'" text-anchor="middle" x="'+(l+u)/2+'" y="'+((t+v)/2+fs*.34)+'" font-size="'+fs+'">'+esc(c)+'</text>';
  });
+ if(runs)for(const run of runs){
+  const {text,start,x,y,width,size}=run
+  const content=Array.from(text).map((c,i)=>highlight&&!r.checked.has(start+i)&&heatMap[start+i]===3?'<tspan fill="white">'+esc(c)+'</tspan>':esc(c)).join('')
+  right+='<text class="glyph" style="font-family:'+esc(faceFor(r)).replaceAll('"','&quot;')+';font-variant-numeric:normal" x="'+x+'" y="'+y+'" font-size="'+size+'" textLength="'+width+'" lengthAdjust="spacingAndGlyphs">'+content+'</text>'
+ }
  });
  panes[0].querySelector('svg').innerHTML=left;panes[1].querySelector('svg').innerHTML=right;
  if(!motion)paintMark(markTarget())

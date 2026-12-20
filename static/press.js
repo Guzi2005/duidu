@@ -1,3 +1,5 @@
+import './vendor/polygon.js'
+import {combine} from './selection.mjs'
 import {paperLayout,outlinePath} from './paper-layout.mjs'
 import {protectedRects,maskKey} from './ocr-mask.mjs'
 import {kinds,inside,clampBox,parseRegions,annotations} from './regions.mjs'
@@ -53,7 +55,87 @@ export function mountPress({getPage,save}){
   if(!from.length||busy||drag)return
   to.push(copy());const h=from.pop();regions=h.regions;selected=h.selected;$('pressKeep').checked=h.keep;refresh()
  }
+ let path=[],pencil=null,cursor=null,shaping='rect',op='new'
+ function resetPath(){
+  path=[];pencil=cursor=null
+  $('pathDone').disabled=true
+ }
+ function modeUI(){
+  const column=regions[selected]?.kind==='column'
+  if(!column)op='new'
+  for(const b of $('shapeMode').children){
+   const {shape,combine}=b.dataset
+   if(combine)b.disabled=combine!=='new'&&!column
+   b.setAttribute('aria-pressed',String(shape===shaping||combine===op))
+  }
+  $('pathDone').hidden=shaping==='rect'
+  $('pathDone').disabled=path.length<3
+ }
+ function trace(){
+  if(!path.length)return
+  g.save()
+  const d=1/scale
+  g.beginPath()
+  for(const pt of path)g.lineTo(...pt)
+  if(cursor)g.lineTo(...cursor)
+  g.strokeStyle=op==='subtract'?'#b43524':'#007d75'
+  g.lineWidth=d*2;g.fillStyle=g.strokeStyle+'24';g.fill();g.stroke()
+  g.beginPath();g.arc(...path[0],5*d,0,Math.PI*2);g.fillStyle='white';g.fill();g.stroke()
+  g.restore()
+ }
+ function finishShape(){
+  if(path.length<3)return say('至少需要三个点。')
+  const a=regions[selected]
+  try{
+   const shape=combine(globalThis.polygonClipping,a,path,op)
+   remember()
+   if(op==='new'){
+    selected=regions.length
+    regions.push({...shape,kind:'column',rows:[],label:'',dir:$('pressDir').value})
+   }else{
+    Object.assign(a,shape,{rows:[],auto:false})
+    delete a.mask;delete a.outline;delete a.rules;delete a.imported
+   }
+   resetPath();refresh();say('已更新文字区。可继续增减选区，或查看 OCR 预览。')
+  }catch(e){say(e.message);resetPath();paint()}
+ }
+ for(const b of $('shapeMode').children)b.onclick=()=>{
+  if(b.id==='pathDone')return finishShape()
+  if(path.length)return say('请先闭合选区，或按 Esc 放弃。')
+  if(b.dataset.shape)shaping=b.dataset.shape
+  if(b.dataset.combine)op=b.dataset.combine
+  tool('column');action='';modeUI()
+  say(shaping==='lasso'?'点按画折线，按住拖动手绘。点起点、双击或回车闭合。退格撤点，Esc 取消。':op==='new'?'拖出新的矩形文字区。':'拖出矩形，修改当前文字区。')
+ }
+ function pathStart(e){
+  const pt=point(e)
+  if(shaping==='lasso'&&path.length>=3&&(e.detail>1||Math.hypot(pt[0]-path[0][0],pt[1]-path[0][1])*scale<8))return finishShape()
+  if(e.detail>1)return
+  pencil={id:e.pointerId,start:pt}
+  canvas.setPointerCapture(e.pointerId)
+  path.push(pt);cursor=null;paint();modeUI()
+ }
+ function pathMove(e){
+  const pt=point(e)
+  if(!pencil){cursor=pt;paint();return}
+  if(shaping==='rect'){
+   const [a,b]=pencil.start
+   path=[[a,b],[pt[0],b],pt,[a,pt[1]]]
+  }else if(Math.hypot(pt[0]-path.at(-1)[0],pt[1]-path.at(-1)[1])*scale>=2.5)path.push(pt)
+  cursor=null;paint();modeUI()
+ }
+ function pathKey(e){
+  if(!path.length)return false
+  if(e.key==='Escape'){resetPath();refresh();return true}
+  if(e.key==='Enter'){finishShape();return true}
+  if(e.key==='Backspace'||((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z')){
+   path.pop();cursor=null;modeUI();paint();return true
+  }
+  return true
+ }
+
  function refresh(){
+  modeUI()
   action=''
   const a=regions[selected]
   $('pressOrder').replaceChildren(...regions.map((r,i)=>{
@@ -90,13 +172,14 @@ export function mountPress({getPage,save}){
   const unit=1/scale
   regions.forEach(({box:[x,y,r,b],kind:k},i)=>{
    const color=i===selected?'#ae3820':k==='column'?'#156969':'#875914'
-   g.fillStyle=color+(i===selected?'25':'12');g.fill(outlinePath(regions[i]))
+   g.fillStyle=color+(i===selected?'25':'12');g.fill(outlinePath(regions[i]),'evenodd')
    g.strokeStyle=color;g.lineWidth=(i===selected?2:1)*unit;g.stroke(outlinePath(regions[i]))
    if(k==='rule'&&i!==selected)return
    g.fillStyle=color;g.fillRect(x,y,22*unit,18*unit)
    g.font=12*unit+'px sans-serif';g.fillStyle='white';g.fillText(i+1,x+4*unit,y+13*unit)
    if(i===selected){g.fillStyle=color;g.fillRect(r-5*unit,b-5*unit,10*unit,10*unit)}
   })
+  trace()
  }
  function zoom(amount){
   const fit=Math.min((scroll.clientWidth-22)/p.w,(scroll.clientHeight-22)/p.h)
@@ -109,14 +192,17 @@ export function mountPress({getPage,save}){
  }
  for(const [k,name] of Object.entries(kinds)){
   $('pressType').add(new Option(name,k))
-  const b=document.createElement('button');b.dataset.kind=k;b.textContent=name;b.onclick=()=>{selected=-1;tool(k);refresh();say('拖动框选'+name+'。选中框右下角可调整尺寸。')}
+  const b=document.createElement('button');b.dataset.kind=k;b.textContent=name;b.onclick=()=>{resetPath();shaping='rect';op='new';selected=-1;tool(k);refresh();say('拖动框选'+name+'。选中框右下角可调整尺寸。')}
   $('pressKinds').append(b)
  }
  $('layoutBtn').onclick=async()=>{
+  resetPath();shaping='rect';op='new'
   preview=false;$('pressPreview').setAttribute('aria-pressed','false')
   p=getPage();img=new Image();img.src=p.url;await img.decode()
   regions=structuredClone(p.press?.regions||[]);selected=-1;past=[];future=[];busy=false;drag=null
   $('pressKeep').checked=p.press?.keep??true;$('pressDir').value=p.press?.dir||'v';$('pressLang').value=p.press?.lang||p.lang||'chi_tra'
+  if(!$('pressLang').value)$('pressLang').value='chi_sim'
+  if(!p.press&&!$('pressLang').value.startsWith('chi'))$('pressDir').value='h'
   $('pressSave').textContent=p.engine==='报刊'?'识别并应用':'应用版面'
   $('pressOCR').textContent=p.engine==='报刊'?'重新识别':'识别栏目'
   canvas.width=p.w;canvas.height=p.h;tool('column')
@@ -139,26 +225,38 @@ export function mountPress({getPage,save}){
  $('pressMore').onclick=()=>zoom(1.3);$('pressLess').onclick=()=>zoom(.77);$('pressFit').onclick=()=>zoom()
  const point=e=>{
   const rect=canvas.getBoundingClientRect()
-  return [Math.round((e.clientX-rect.left)*p.w/rect.width),Math.round((e.clientY-rect.top)*p.h/rect.height)]
+  return [Math.round((e.clientX-rect.left)*p.w/rect.width),Math.round((e.clientY-rect.top)*p.h/rect.height)].map((v,i)=>Math.min(i?p.h:p.w,Math.max(0,v)))
  }
  for(const [id,hint] of [['splitX','在选区内点击左右分栏的位置。'],['splitY','在选区内点击上下分栏的位置。'],['mergeBox','点击要合并的相邻区域。']]){
   $(id).onclick=()=>{action=id;say(hint)}
  }
- const hit=([x,y])=>regions.findLastIndex(({box:[l,t,r,b]})=>x>=l&&y>=t&&x<=r&&y<=b)
- canvas.ondblclick=e=>{if(preview||busy)return;selected=hit(point(e));refresh()}
+ const hit=([x,y])=>regions.findLastIndex(a=>g.isPointInPath(outlinePath(a),x,y,'evenodd'))
+ canvas.ondblclick=e=>{
+  if(preview||busy)return
+  if(shaping==='lasso'){
+   if(path.length>=3)finishShape()
+   else{resetPath();refresh()}
+   return
+  }
+  selected=hit(point(e));refresh()
+ }
  canvas.onpointerdown=e=>{
-  if(preview||drag||busy||e.button!==0||e.detail>1)return
+  if(preview||drag||busy||e.button!==0)return
+  if(!action&&(shaping==='lasso'||op!=='new'))return pathStart(e)
+  if(e.detail>1)return
   const [x,y]=point(e),a=regions[selected],box=a?.box
   if(action&&a){
+   if(a.polygons||a.outline){action='';say('不规则文字区请用叠加或减去调整边界。');return}
    const op=action;action=''
    const [l,t,r,b]=box
    if(op==='mergeBox'){
     const index=hit([x,y]),other=regions[index]
+    if(other?.polygons||other?.outline){say('不规则文字区请用叠加调整边界。');return}
     if(!other||index===selected||other.kind==='rule'){say('请选择另一个区块。');return}
     const [u,v,m,n]=other.box
     const joined=[Math.min(l,u),Math.min(t,v),Math.max(r,m),Math.max(b,n)]
     if(regions.some(z=>z!==a&&z!==other&&z.kind!=='rule'&&inside(z.box,joined))){say('合并范围内还有其他板块，请先调整边界。');return}
-    remember();delete a.outline;a.box=joined;a.auto=false;a.rows=[]
+    remember();delete a.polygons;delete a.outline;a.box=joined;a.auto=false;a.rows=[]
     regions.splice(index,1);selected=regions.indexOf(a)
    }else{
     const along=op==='splitX'
@@ -166,16 +264,17 @@ export function mountPress({getPage,save}){
     const parts=along?[[l,t,x,b],[x,t,r,b]]:[[l,t,r,y],[l,y,r,b]]
     if(along&&a.dir==='v')parts.reverse()
     remember()
-    regions.splice(selected,1,...parts.map(box=>({...a,uid:undefined,outline:undefined,auto:false,box,rows:[]})))
+    regions.splice(selected,1,...parts.map(box=>({...a,uid:undefined,polygons:undefined,outline:undefined,auto:false,box,rows:[]})))
    }
    refresh();say('范围已调整，请重新识别栏目。');return
   }
   const resize=box&&Math.hypot(x-box[2],y-box[3])*scale<13
-  const move=!resize&&box&&inside([x,y,x,y],box)&&!e.shiftKey
+  const move=!resize&&box&&g.isPointInPath(outlinePath(a),x,y,'evenodd')&&!e.shiftKey
   drag={before:copy(),start:[x,y],resize,move,box,id:e.pointerId}
   canvas.setPointerCapture(e.pointerId)
  }
  canvas.onpointermove=e=>{
+  if(pencil||path.length)return pathMove(e)
   if(!drag||drag.id!==e.pointerId)return
   const [x,y]=point(e),[a,b]=drag.start,[l,t,r,v]=drag.box||[]
   if(!drag.changed&&Math.hypot(x-a,y-b)*scale<4)return
@@ -188,6 +287,12 @@ export function mountPress({getPage,save}){
   drag.changed=true;regions[selected].box=box;paint()
  }
  canvas.onpointerup=e=>{
+  if(pencil){
+   pencil=null
+   if(shaping==='rect'){if(path.length>=3)finishShape();else{resetPath();paint()}}
+   else if(path.length>=3&&Math.hypot(path.at(-1)[0]-path[0][0],path.at(-1)[1]-path[0][1])*scale<5)finishShape()
+   return
+  }
   if(!drag||drag.id!==e.pointerId)return
   if(drag.changed){
    regions[selected].auto=false
@@ -197,6 +302,7 @@ export function mountPress({getPage,save}){
   drag=null;refresh()
  }
  canvas.onpointercancel=canvas.onlostpointercapture=()=>{
+  if(pencil){resetPath();paint()}
   if(drag){regions=drag.before.regions;selected=drag.before.selected;drag=null;refresh()}
  }
  $('pressUndo').onclick=()=>history(past,future);$('pressRedo').onclick=()=>history(future,past)
@@ -225,12 +331,21 @@ export function mountPress({getPage,save}){
   finally{busy=false;controls.forEach(el=>el.disabled=false);refresh()}
  }
  $('pressLabel').onchange=e=>{if(regions[selected]){remember();regions[selected].auto=false;regions[selected].label=e.target.value;refresh()}}
+ $('pressLang').onchange=()=>{
+  if(!$('pressLang').value.startsWith('chi')&&!regions.some(a=>a.kind==='column'))$('pressDir').value='h'
+ }
  $('pressDir').onchange=e=>{if(regions[selected]?.kind==='column'){remember();regions[selected].auto=false;regions[selected].dir=e.target.value;refresh()}}
  for(const [id,shift] of [['pressUp',-1],['pressDown',1]])$(id).onclick=()=>{
   remember();const a=regions.splice(selected,1)[0];a.auto=false;selected+=shift;regions.splice(selected,0,a);refresh()
  }
  $('pressRemove').onclick=()=>{if(selected>=0){remember();regions.splice(selected,1);selected=-1;refresh()}}
+ dlg.addEventListener('click',e=>{
+  if(path.length&&!['pressCanvas','pathDone','pressCancel','pressMore','pressLess','pressFit'].includes(e.target.id)){
+   e.stopImmediatePropagation();e.preventDefault();say('先闭合当前选区，或按 Esc 取消。')
+  }
+ },true)
  dlg.onkeydown=e=>{
+  if(pathKey(e)){e.preventDefault();return}
   if(e.target.matches('input,select')||busy)return
   if(action&&e.key==='Escape'){e.preventDefault();action='';say('已取消。');return}
   if((e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase())){e.preventDefault();$(e.shiftKey||e.key.toLowerCase()==='y'?'pressRedo':'pressUndo').click()}
@@ -271,7 +386,7 @@ export function mountPress({getPage,save}){
   try{
    const a=parseRegions(await file.text(),p.w,p.h,Number(p.page||p.id)-1)
    for(const item of a)if(item.rows.length)item.imported=true
-   remember();regions.push(...a);selected=-1;refresh();say('已导入 '+a.length+' 个框。多边形取外接矩形。')
+   remember();regions.push(...a);selected=-1;refresh();say('已导入 '+a.length+' 个框。')
   }catch(err){say(err.message)}
  }
  $('pressExport').onclick=()=>download(new Blob([JSON.stringify(annotations(regions,p.w,p.h,p.key),null,2)],{type:'application/json'}),p.name+'-'+p.id+'-版面.json')
@@ -304,7 +419,7 @@ export function mountPress({getPage,save}){
   finally{$('pressSave').textContent=news?'识别并应用':'应用版面';busy=false;controls.forEach(el=>el.disabled=false);refresh()}
  }
  $('pressOCR').onclick=()=>applyLayout(false)
- dlg.oncancel=e=>{if(busy)e.preventDefault()}
+ dlg.oncancel=e=>{if(busy||path.length){e.preventDefault();resetPath();paint()}}
  $('pressCancel').onclick=()=>dlg.close()
  $('pressSave').onclick=()=>applyLayout(true)
 }

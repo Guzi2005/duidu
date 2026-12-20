@@ -169,7 +169,7 @@ function editTiles(base,img,target,source){
     const box=area?area.map((v,i)=>Math.round(v*(i%2?c.height:c.width))):[0,0,first.box[2]-first.box[0],first.box[3]-first.box[1]]
     const part=plan(model).parts.find(p=>inside(box,[p.x,p.y,p.x+p.box[2]-p.box[0],p.y+p.box[3]-p.box[1]]))
     const [result]=await recognize(c,[{kind:'column',box,dir:part?.dir||first.dir}],base.press.lang||base.lang||'chi_tra',tip)
-    title=result.rows.slice(0,area?5:1).map(r=>r.text).join(base.press.lang==='eng'?' ':'')
+    title=result.rows.slice(0,area?5:1).map(r=>r.text).join(!(base.press.lang||base.lang||'chi').startsWith('chi')?' ':'')
    }
    if(!title?.trim())return tip('未识别到标题，请重新框选或直接输入。')
    name.value=Array.from(title.trim()).slice(0,100).join('');name.oninput();tip('请核对识别出的栏目名。')
@@ -246,10 +246,17 @@ $('pressPrint').onclick=async()=>{
  await document.fonts.ready
  for(const glyph of source.querySelectorAll('text')){
   const font=getComputedStyle(glyph)
-  ctx.fillStyle='#111';ctx.textAlign='center';ctx.font=font.fontSize+' '+font.fontFamily
+  ctx.fillStyle='#111';ctx.textAlign=glyph.getAttribute('text-anchor')==='middle'?'center':'left';ctx.font=font.fontSize+' '+font.fontFamily
   const args=[glyph.textContent,+glyph.getAttribute('x'),+glyph.getAttribute('y')]
-  if(glyph.hasAttribute('textLength'))args.push(+glyph.getAttribute('textLength'))
+  ctx.save()
+  const m=glyph.transform.baseVal.consolidate()?.matrix
+  if(m)ctx.transform(m.a,m.b,m.c,m.d,m.e,m.f)
+  if(glyph.hasAttribute('textLength')){
+   ctx.translate(args[1],0);args[1]=0
+   ctx.scale(+glyph.getAttribute('textLength')/Math.max(.01,ctx.measureText(args[0]).width),1)
+  }
   ctx.fillText(...args)
+  ctx.restore()
  }
  const label=activeClip?.label||page.name
  cut(out,sectionBox?.map(Math.round)||[0,0,page.w,page.h]).toBlob(blob=>download(blob,label+'-图文稿.png'))

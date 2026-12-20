@@ -1,3 +1,5 @@
+import {validShape} from './selection.mjs'
+import {spacing} from './typeset.mjs'
 // The editor uses original pixel edges [left,top,right,bottom].
 export const kinds={column:'栏目',image:'插图',rule:'分隔线',heading:'装饰题头',frame:'装饰框',keep:'原图'}
 export const inside=([x,y,r,b],[l,t,u,v])=>(x+r)/2>=l&&(x+r)/2<=u&&(y+b)/2>=t&&(y+b)/2<=v
@@ -94,7 +96,11 @@ export function parseRegions(raw,w,h,index=0){
    const frag=String(sel.value||sel.id||target).match(/xywh=(percent:|pixel:)?([\d.,+-]+)/)
    const label=a.label?.none?.[0]||a.label?.zh?.[0]||a.label||a.body?.value||a.name
    const kind=a.kind||a.category||a.type
-   if(frag)add(rect(frag[2].split(',').map(Number)),kind,label,a.dir,[],frag[1]==='percent:')
+   if(frag){
+    const count=out.length
+    add(rect(frag[2].split(',').map(Number)),kind,label,a.dir,[],frag[1]==='percent:')
+    if(out.length>count&&validShape(a.polygons))out.at(-1).polygons=a.polygons
+   }
    else if(Array.isArray(a.points)&&a.points.length>=2){
     const xs=a.points.map(p=>p[0]),ys=a.points.map(p=>p[1])
     add([Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],kind,label,a.dir)
@@ -114,7 +120,8 @@ export function makeRow(text,box,cells,confidence=100){
 export function annotations(regions,w,h,id){
  const source='urn:duidu:'+id
  return {'@context':'http://www.w3.org/ns/anno.jsonld',type:'AnnotationPage',id:source+':layout',width:w,height:h,
- items:regions.map(({box:[x,y,r,b],label,kind,dir},i)=>({
+ items:regions.map(({box:[x,y,r,b],label,kind,dir,polygons,outline},i)=>({
+  ...(polygons||outline?{polygons:polygons||[[outline]]}:{}),
   id:source+':region:'+i,type:'Annotation',motivation:'describing',kind,dir,
   body:{type:'TextualBody',value:label||kinds[kind]},target:source+'#xywh='+[x,y,r-x,b-y].join(',')
  }))}
@@ -123,7 +130,7 @@ export function annotations(regions,w,h,id){
 // OCR words omit inter-word spaces. Map them to gaps, never divide a whole
 // proportional line evenly just because the character counts differ.
 export function horizontal(line,map=b=>[b.x0,b.y0,b.x1,b.y1]){
- const text=line.text.trim().replace(/\s+/g,' ').replace(/(?<=\p{Script=Han}) (?=\p{Script=Han})/gu,'')
+ const text=spacing(line.text.trim().replace(/\s+/g,' ').replace(/(?<=\p{Script=Han}) (?=\p{Script=Han})/gu,''))
  const chars=Array.from(text),syms=line.words.flatMap(w=>w.symbols||[]).filter(s=>s.text.trim())
  const box=map(line.bbox),r=makeRow(text,box,null,line.confidence)
  r.variants={Tesseract:text}

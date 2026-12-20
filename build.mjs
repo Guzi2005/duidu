@@ -7,6 +7,7 @@ writeFileSync('dist/press.html',read('static/index.html')
  .replace('<title>对读　文献校勘台</title>','<title>报刊　对读</title>')
  .replace('href="/" aria-current="page"','href="/"')
  .replace('href="/press"','href="/press" aria-current="page"')
+ .replace(/<select id="ocrLanguage".*?<\/select>/,'')
  .replace('打开一页文献','打开一版报刊')
  .replace('将扫描页与识别稿并排对读。遇到疑字，右键查看异读，或沿原字描红、拆字查找。','选一页报刊试读，或拖入自己的扫描件。对读会先分析版面，标出文字栏、标题和插图。')
  .replace(/<button disabled id="sample"[\s\S]*?<\/button>/,read('src/papers.html'))
@@ -24,20 +25,25 @@ for(const file of ['worker.min.js','tesseract.min.js']){
  vendor('tesseract.js/dist/'+file+'.LICENSE.txt')
 }
 for(const type of ['','-simd','-relaxedsimd'])vendor('tesseract.js-core/tesseract-core'+type+'-lstm.wasm.js')
-for(const lang of ['eng','chi_sim','chi_tra','chi_sim_vert','chi_tra_vert'])vendor('@tesseract.js-data/'+lang+'/4.0.0_best_int/'+lang+'.traineddata.gz')
+for(const lang of ['eng','rus','deu','fra','spa','chi_sim','chi_tra','chi_sim_vert','chi_tra_vert'])vendor('@tesseract.js-data/'+lang+'/4.0.0_best_int/'+lang+'.traineddata.gz')
 for(const file of ['pdf.min.mjs','pdf.worker.min.mjs'])vendor('pdfjs-dist/build/'+file)
 for(const dir of ['cmaps','standard_fonts','wasm'])vendor('pdfjs-dist/'+dir)
 writeFileSync('dist/LGPL.txt',JSON.parse(read('node_modules/spdx-license-list/licenses/LGPL-3.0-only.json')).licenseText)
 
 
+import {printFonts} from './static/print-fonts.mjs'
+vendor('polygon-clipping/dist/polygon-clipping.umd.min.js','polygon.js')
+vendor('polygon-clipping/LICENSE.md','polygon-license.txt')
 let sheet=''
 const catalog=['sc','tc','hk','jp'].map(tag=>[tag,'noto-serif-'+tag])
 catalog.push(['zen','zen-old-mincho'],['ship','shippori-mincho'],['wen','lxgw-wenkai-tc'],['sans','noto-sans-sc'],['thin','noto-serif-sc',300],['bold','noto-serif-sc',700])
 catalog.push(['latin-serif','noto-serif',400,true],['baskerville','libre-baskerville',400,true],['roboto','roboto',400,true])
-for(const [tag,name,weight=400,latin] of catalog){
+for(const {pkg,weight,font} of printFonts)catalog.push([pkg,pkg,weight,true,font[2]])
+for(const [tag,name,weight=400,latin,alias] of catalog){
  const pkg='node_modules/@fontsource/'+name+'/'
- let css=read(pkg+(latin?"latin-":"")+weight+'.css').replace(/, url\([^)]*\.woff\) format\('woff'\)/g,'')
- if(weight!==400)css=css.replaceAll("'Noto Serif SC'","'Duidu Serif "+weight+"'").replaceAll('font-weight: '+weight,'font-weight: 400')
+ let css=read(pkg+(weight==='italic'?'400-italic':weight)+'.css').replace(/, url\([^)]*\.woff\) format\('woff'\)/g,'')
+ if(alias)css=css.replace(/font-family:[^;]+;/g,"font-family:'"+alias+"';").replace(/font-weight: \d+/g,'font-weight: 400').replaceAll('font-style: italic','font-style: normal')
+ else if(weight!==400)css=css.replaceAll("'Noto Serif SC'","'Duidu Serif "+weight+"'").replaceAll('font-weight: '+weight,'font-weight: 400')
  for(const [,file] of css.matchAll(/url\(\.\/(files\/[^)]+\.woff2)\)/g))
   cpSync(pkg+file,'dist/'+file)
  cpSync(pkg+'LICENSE','dist/files/LICENSE-'+tag+'.txt')

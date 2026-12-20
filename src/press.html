@@ -4,8 +4,9 @@
 <section id="pressTools">
 <h3>框选区域</h3>
 <div id="pressKinds"></div>
+<div id="shapeMode" aria-label="文字区选取"><button data-shape="rect">矩形</button><button data-shape="lasso">套索</button><button data-combine="new">新建</button><button data-combine="add">叠加</button><button data-combine="subtract">减去</button><button id="pathDone">闭合</button></div>
 <label id="keepRest"><input type="checkbox" id="pressKeep"> 保留文字框以外的原图</label>
-<div class="pressLine"><select id="pressLang" aria-label="识别字库"><option value="chi_tra">繁体中文</option><option value="chi_sim">简体中文</option><option value="eng">英文</option></select><select id="pressDir" aria-label="阅读方向"><option value="v">竖排　右起</option><option value="vl">竖排　左起</option><option value="h">横排</option></select></div>
+<div class="pressLine"><select id="pressLang" aria-label="识别字库"><option value="chi_tra">繁体中文</option><option value="chi_sim">简体中文</option><option value="eng">英语</option><option value="rus">俄语</option><option value="deu">德语</option><option value="fra">法语</option><option value="spa">西班牙语</option></select><select id="pressDir" aria-label="阅读方向"><option value="v">竖排　右起</option><option value="vl">竖排　左起</option><option value="h">横排</option></select></div>
 <div class="pressLine"><button id="pressAuto">智能分区</button><button id="pressOCR">重新识别</button></div>
 <small id="pressMsg" role="status">在原稿上拖出选框。双击已有区域可选中。</small>
 <div id="pressOrder"></div>

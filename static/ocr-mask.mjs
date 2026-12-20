@@ -59,5 +59,5 @@ export function ruleRects(pixels,w,h){
  return boxes
 }
 export function maskKey(column,rects,lang){
- return JSON.stringify([lang,column.dir,column.box,column.outline||null,!!column.darkOverprint,rects.filter(b=>intersects(b,column.box))])
+ return JSON.stringify([lang,column.dir,column.box,column.polygons||column.outline||null,!!column.darkOverprint,rects.filter(b=>intersects(b,column.box))])
 }

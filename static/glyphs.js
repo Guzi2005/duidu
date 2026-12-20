@@ -79,7 +79,7 @@ export function segment(image,text){
  // inside a radical, and wide gaps over tiny holes inside a stroke.
  // Proportional Latin text often has one isolated ink run per
  // character. Preserve I, W and inter-word gaps at their actual widths.
- if(/^[A-Za-z0-9 :,.!?-]+$/.test(text)){
+ if(/^[\p{Script=Latin}\p{Script=Cyrillic}\p{N}\p{P}\p{M}\s]+$/u.test(text)){
   const runs=[]
   for(let x=l;x<r;x++)if(ink[x]>.04){
    if(runs.at(-1)?.[1]===x)runs.at(-1)[1]++
