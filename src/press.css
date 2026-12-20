@@ -5,7 +5,7 @@
 #clippings .clip{display:block;text-align:center;width:100%;padding:12px 5px;white-space:normal;overflow-wrap:anywhere;font-size:14px}
 .clip canvas{display:block;margin:0 auto 6px;max-height:145px;max-width:96%;box-shadow:0 1px 4px #0002;background:white}
 .clip[aria-current=true] canvas{outline:2px solid var(--ink)}
-#clipToggle[aria-expanded=true],#pressKinds button[aria-pressed=true],#pressOrder button[aria-current=true]{background:var(--ink);color:white}
+#pressPreview[aria-pressed=true],#clipToggle[aria-expanded=true],#pressKinds button[aria-pressed=true],#pressOrder button[aria-current=true]{background:var(--ink);color:white}
 #facsimile{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #pressEdit{width:96vw;height:94dvh;max-width:1460px;max-height:96dvh;background:var(--paper,#fff)}
 #pressEdit[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}

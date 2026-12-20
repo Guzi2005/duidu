@@ -1,3 +1,4 @@
+import {protectedRects,intersects,ruleRects} from './ocr-mask.mjs'
 import {makeRow,horizontal} from './regions.mjs'
 export function cut(image,[x,y,r,b],limit=Infinity){
  const c=document.createElement('canvas'),scale=Math.min(1,limit/Math.max(r-x,b-y))
@@ -32,12 +33,24 @@ function verticalCells(g,line,n,x,y,right){
   return [right-y1,y+x0+mid-half,right-y0,y+x0+mid+half]
  })
 }
-export async function recognize(image,regions,language,status){
+export function maskedColumn(image,column,rects){
+ const [x,y]=column.box,c=cut(image,column.box),g=c.getContext('2d')
+ g.fillStyle='white'
+ for(const box of rects){
+  if(!intersects(box,column.box))continue
+  const [l,t,r,b]=box
+  g.fillRect(l-x,t-y,r-l,b-t)
+ }
+ const lines=ruleRects(g.getImageData(0,0,c.width,c.height).data,c.width,c.height)
+ for(const [l,t,r,b] of lines)g.fillRect(l,t,r-l,b-t)
+ return {c,lines:lines.map(([l,t,r,b])=>[x+l,y+t,x+r,y+b])}
+}
+export async function recognize(image,regions,language,status,jobs=regions.filter(r=>r.kind==='column')){
  if(!window.Tesseract)await new Promise((ok,fail)=>{
   const s=document.createElement('script');s.src='/vendor/tesseract.min.js';s.onload=ok
   s.onerror=()=>fail(Error('载入识别引擎失败'));document.head.append(s)
  })
- const jobs=regions.filter(r=>r.kind==='column'),results=[]
+ const rects=protectedRects(regions),results=[]
  let worker,lang
  try{
   for(const [i,region] of jobs.entries()){
@@ -48,14 +61,7 @@ export async function recognize(image,regions,language,status){
     worker=await Tesseract.createWorker(key,1,{workerPath:'/vendor/worker.min.js',workerBlobURL:false,langPath:location.origin+'/vendor',corePath:location.origin+'/vendor'})
     lang=key
    }
-   const [x,y,r,b]=region.box,c=cut(image,region.box),g=c.getContext('2d')
-   g.fillStyle='white'
-   for(const a of regions){
-    if(a.kind==='column')continue
-    const [l,t,u,v]=a.box
-    if(a.kind==='frame'){g.strokeStyle='white';g.lineWidth=8;g.strokeRect(l-x,t-y,u-l,v-t)}
-    else g.fillRect(l-x,t-y,u-l,v-t)
-   }
+   const [x,y,r]=region.box,{c,lines:rules}=maskedColumn(image,region,rects),g=c.getContext('2d')
    // Vertical traineddata reads a counterclockwise rotated column as a horizontal line.
    let input=c
    if(vertical){
@@ -75,7 +81,7 @@ export async function recognize(image,regions,language,status){
     lines.push(row)
    }
    if(vertical)lines.sort((a,b)=>region.dir==='vl'?a.box[0]-b.box[0]:b.box[0]-a.box[0])
-   results.push(lines)
+   results.push({rows:lines,rules})
   }
  }finally{await worker?.terminate()}
  return results

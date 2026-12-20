@@ -1,6 +1,7 @@
+import {protectedRects,maskKey} from './ocr-mask.mjs'
 import {kinds,inside,clampBox,parseRegions,annotations} from './regions.mjs'
 import {blocks} from './news.mjs'
-import {cut,detect,recognize} from './press-ocr.js'
+import {cut,detect,recognize,maskedColumn} from './press-ocr.js'
 const $=id=>document.getElementById(id)
 export function download(blob,name){
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()
@@ -11,7 +12,7 @@ export function arrange(p){
  if(!p.press)return
  const order=columns(p),protectedBoxes=p.press.regions.filter(a=>!['column','frame'].includes(a.kind))
  let next=p.proof.length+1
- const base=p.rows.filter(t=>!order.some(a=>a.rows.length&&inside(t.box,a.box)))
+ const base=p.rows.filter(t=>!order.some(a=>(a.rows.length||a.mask)&&inside(t.box,a.box)))
  const result=[]
  for(const a of order){
   const list=a.rows.length?a.rows.map(r=>{const row={...r,at:next};next+=r.text.length+1;return row}):base.filter(t=>inside(t.box,a.box)&&!result.includes(t))
@@ -20,7 +21,7 @@ export function arrange(p){
   result.push(...list)
  }
  const active=[...result,...base.filter(t=>!result.includes(t))]
- p.rows=active.filter(t=>!protectedBoxes.some(a=>inside(t.box,a.box)))
+ p.rows=active.filter(t=>!(t.cells?.length?t.cells:[t.box]).every(box=>protectedBoxes.some(a=>inside(box,a.box))))
 }
 export function pageLayer(p,photo,canvas,project){
  if(!p.press){canvas.width=1;canvas.hidden=true;return}
@@ -33,21 +34,17 @@ export function pageLayer(p,photo,canvas,project){
   ctx.drawImage(photo,0,0)
   for(const r of p.rows)for(const [x,y,u,v] of r.projected||[r.box])ctx.fillRect(x,y,u-x,v-y)
  }
- for(const a of p.press.regions){
-  if(a.kind==='column')continue
-  const [x,y,u,v]=project(a.box)
-  ctx.save();ctx.beginPath();ctx.rect(x,y,u-x,v-y)
-  if(a.kind==='frame'){
-   const t=Math.min((u-x)/3,(v-y)/3,Math.max(5,Math.min(u-x,v-y)*.06))
-   ctx.rect(x+t,y+t,u-x-2*t,v-y-2*t)
-  }
-  ctx.clip('evenodd');ctx.drawImage(photo,0,0);ctx.restore()
+ const protectedAreas=protectedRects(p.press.regions)
+ const lines=columns(p).flatMap(a=>a.mask===maskKey(a,protectedAreas,p.press.lang)?a.rules||[]:[])
+ for(const box of [...protectedAreas,...lines]){
+  const [x,y,u,v]=project(box)
+  ctx.drawImage(photo,x,y,u-x,v-y,x,y,u-x,v-y)
  }
 }
 export function mountPress({getPage,save}){
  const dlg=$('pressEdit'),canvas=$('pressCanvas'),g=canvas.getContext('2d'),scroll=$('pressScroll')
  let p,img,regions,selected,kind,scale,drag,busy,past,future
- let action=''
+ let action='',preview=false
  const say=t=>$('pressMsg').textContent=t
  const copy=()=>structuredClone({regions,selected,keep:$('pressKeep').checked})
  function remember(){past.push(copy());if(past.length>32)past.shift();future=[]}
@@ -78,6 +75,17 @@ export function mountPress({getPage,save}){
  function paint(){
   const d=canvas.width/p.w
   g.setTransform(d,0,0,d,0,0);g.drawImage(img,0,0)
+  if(preview){
+   const rects=protectedRects(regions)
+   g.fillStyle='white';g.fillRect(0,0,p.w,p.h)
+   for(const column of regions){
+    if(column.kind!=='column')continue
+    const {c}=maskedColumn(img,column,rects)
+    g.drawImage(c,column.box[0],column.box[1])
+    c.width=0
+   }
+   return
+  }
   const unit=1/scale
   regions.forEach(({box:[x,y,r,b],kind:k},i)=>{
    const color=i===selected?'#ae3820':k==='column'?'#156969':'#875914'
@@ -104,13 +112,21 @@ export function mountPress({getPage,save}){
   $('pressKinds').append(b)
  }
  $('layoutBtn').onclick=async()=>{
+  preview=false;$('pressPreview').setAttribute('aria-pressed','false')
   p=getPage();img=new Image();img.src=p.url;await img.decode()
   regions=structuredClone(p.press?.regions||[]);selected=-1;past=[];future=[];busy=false;drag=null
   $('pressKeep').checked=p.press?.keep??true;$('pressDir').value=p.press?.dir||'v';$('pressLang').value=p.press?.lang||p.lang||'chi_tra'
+  $('pressSave').textContent=p.engine==='报刊'?'识别并应用':'应用版面'
+  $('pressOCR').textContent=p.engine==='报刊'?'重新识别':'识别栏目'
   canvas.width=p.w;canvas.height=p.h;tool('column')
   dlg.showModal();zoom();refresh()
   if(p.engine==='报刊'&&!p.press&&!regions.length)analyse()
   else say('拖动框选，单击选中。可导入 ALTO、PAGE、hOCR、IIIF、网页热点或矩形 JSON。')
+ }
+ $('pressPreview').onclick=()=>{
+  preview=!preview;$('pressPreview').setAttribute('aria-pressed',String(preview))
+  say(preview?'仅显示送入 OCR 的文字区。再次点击返回分区。':'单击调整分区。')
+  paint()
  }
  $('pressMore').onclick=()=>zoom(1.3);$('pressLess').onclick=()=>zoom(.77);$('pressFit').onclick=()=>zoom()
  const point=e=>{
@@ -121,9 +137,9 @@ export function mountPress({getPage,save}){
   $(id).onclick=()=>{action=id;say(hint)}
  }
  const hit=([x,y])=>regions.findLastIndex(({box:[l,t,r,b]})=>x>=l&&y>=t&&x<=r&&y<=b)
- canvas.ondblclick=e=>{selected=hit(point(e));refresh()}
+ canvas.ondblclick=e=>{if(preview||busy)return;selected=hit(point(e));refresh()}
  canvas.onpointerdown=e=>{
-  if(drag||busy||e.button!==0||e.detail>1)return
+  if(preview||drag||busy||e.button!==0||e.detail>1)return
   const [x,y]=point(e),a=regions[selected],box=a?.box
   if(action&&a){
    const op=action;action=''
@@ -231,27 +247,41 @@ export function mountPress({getPage,save}){
   const file=e.target.files[0];e.target.value='';if(!file)return
   try{
    const a=parseRegions(await file.text(),p.w,p.h,Number(p.page||p.id)-1)
+   for(const item of a)if(item.rows.length)item.imported=true
    remember();regions.push(...a);selected=-1;refresh();say('已导入 '+a.length+' 个框。多边形取外接矩形。')
   }catch(err){say(err.message)}
  }
  $('pressExport').onclick=()=>download(new Blob([JSON.stringify(annotations(regions,p.w,p.h,p.key),null,2)],{type:'application/json'}),p.name+'-'+p.id+'-版面.json')
- $('pressOCR').onclick=async()=>{
-  if(!regions.some(a=>a.kind==='column')){remember();regions.push({kind:'column',box:[0,0,p.w,p.h],dir:$('pressDir').value,label:'',rows:[]})}
-  busy=true;dlg.querySelectorAll('button,select,input').forEach(b=>b.disabled=true)
+ async function applyLayout(apply){
+  if(busy)return
+  const lang=$('pressLang').value,rects=protectedRects(regions)
+  const text=regions.filter(a=>a.kind==='column')
+  const news=p.engine==='报刊'
+  if(!text.length&&(!apply||news&&!regions.length)){
+   say('请先框选要识别的栏目。');return
+  }
+  const jobs=text.filter(a=>!apply||news&&(!a.rows.length||!a.imported&&a.mask!==maskKey(a,rects,lang)))
+  busy=true
+  const controls=Array.from(dlg.querySelectorAll('button,select,input')).filter(el=>!el.disabled)
+  controls.forEach(el=>el.disabled=true)
   try{
-   const results=await recognize(img,regions,$('pressLang').value,say)
-   remember();let total=0
-   regions.filter(a=>a.kind==='column').forEach((a,i)=>{if(results[i].length){a.rows=results[i];total+=a.rows.length}})
-   say('识别出 '+total+' 行。未识别出文字的栏目保留已有结果。')
-  }catch(err){say('识别失败　'+err.message)}
-  finally{busy=false;dlg.querySelectorAll('button,select,input').forEach(b=>b.disabled=false);refresh()}
+   if(jobs.length){
+    const results=await recognize(img,regions,lang,msg=>{say(msg);$('pressSave').textContent=msg},jobs)
+    remember()
+    let total=0
+    jobs.forEach((a,i)=>{
+     const {rows,rules}=results[i]
+     delete a.imported;a.rows=rows;a.rules=rules;a.mask=maskKey(a,rects,lang)
+     total+=rows.length
+    })
+    say('已识别 '+jobs.length+' 栏，共 '+total+' 行。')
+   }
+   if(apply)await save({regions,keep:$('pressKeep').checked,dir:$('pressDir').value,lang})
+  }catch(err){say('处理失败　'+err.message)}
+  finally{$('pressSave').textContent=news?'识别并应用':'应用版面';busy=false;controls.forEach(el=>el.disabled=false);refresh()}
  }
+ $('pressOCR').onclick=()=>applyLayout(false)
  dlg.oncancel=e=>{if(busy)e.preventDefault()}
  $('pressCancel').onclick=()=>dlg.close()
- $('pressSave').onclick=async()=>{
-  $('pressSave').disabled=true
-  try{await save({regions,keep:$('pressKeep').checked,dir:$('pressDir').value,lang:$('pressLang').value})}
-  catch(err){say(err.message)}
-  finally{$('pressSave').disabled=false}
- }
+ $('pressSave').onclick=()=>applyLayout(true)
 }
