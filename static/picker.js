@@ -2,7 +2,7 @@ import {paintGlyph,sample} from './glyphs.js'
 import {fonts,rank,family,load} from './match.js'
 const dialog=document.createElement('dialog')
 dialog.id='faceDialog';dialog.setAttribute('aria-label','字体识别与试排')
-dialog.innerHTML='<div class="faceBar"><strong>字体识别</strong><small id="matchStatus" role="status"></small><label id="traceLabel"><input type="checkbox" id="typeTrace">描红</label><input id="typeOpacity" hidden type="range" min="15" max="95" value="65" aria-label="描红浓淡"><button id="fontFile">添加字体</button><input type="file" hidden accept=".otf,.ttf,.woff,.woff2" id="pickFont"><button id="faceClose">关闭</button></div>'+
+dialog.innerHTML='<div class="faceBar"><strong>字体识别</strong><small id="matchStatus" role="status"></small><label id="traceLabel"><input type="checkbox" id="typeTrace">描红</label><input id="typeOpacity" hidden type="range" min="15" max="95" value="48" aria-label="描红浓淡"><button id="fontFile">添加字体</button><input type="file" hidden accept=".otf,.ttf,.woff,.woff2" id="pickFont"><button id="faceClose">关闭</button></div>'+
  '<div class="faceGrid"><div id="fontList" aria-label="字体列表"></div><div class="proofPair"><figure><figcaption>原稿</figcaption><canvas></canvas></figure><figure><figcaption>OCR 试排 <span id="trialName"></span></figcaption><canvas></canvas></figure></div></div>'+
  '<div class="faceBar"><small id="rankNote">填色越长，字形越接近</small><button id="byRank">按相似度排列</button><button class="solid" id="useFace">应用字体</button></div>'
 document.body.append(dialog)
@@ -29,7 +29,8 @@ export function showPicker({image,text,boxes,auto,current,apply,register,recomme
  const w=Math.max(...boxes.map(b=>b[2]))-left,h=Math.max(...boxes.map(b=>b[3]))-top
  const z=Math.min(1400/Math.max(1,w),380/Math.max(1,h))
  for(const c of [scan,trial]){c.width=Math.ceil(w*z)+24;c.height=Math.ceil(h*z)+24}
- scan.getContext('2d').drawImage(image,left,top,w,h,12,12,w*z,h*z)
+ const paper=scan.cloneNode(),overlay=scan.cloneNode()
+ paper.getContext('2d').drawImage(image,left,top,w,h,12,12,w*z,h*z)
  const fontFor=id=>fonts.find(f=>f[0]===id)
  const inkBoxes=boxes.map(box=>{
   const [x,y,r,b]=box,ref=sample(image,box)
@@ -38,8 +39,19 @@ export function showPicker({image,text,boxes,auto,current,apply,register,recomme
   return ref.box.map((v,j)=>(j%2?(y+b)/2:(x+r)/2)+(v-56)*f)
  })
  const trace=get('typeTrace'),opacity=get('typeOpacity')
- trace.onchange=()=>{opacity.hidden=!trace.checked;choose(key)}
- opacity.oninput=()=>choose(key)
+ function composite(){
+  const ctx=scan.getContext('2d')
+  ctx.clearRect(0,0,scan.width,scan.height)
+  ctx.drawImage(paper,0,0)
+  if(trace.checked){
+   ctx.globalAlpha=Number(opacity.value)/100
+   ctx.drawImage(overlay,0,0)
+   ctx.globalAlpha=1
+  }
+ }
+ trace.onchange=()=>{opacity.hidden=!trace.checked;composite()}
+ composite()
+ opacity.oninput=composite
  function choose(id){
   key=id
   for(const [k,button] of items)button.setAttribute('aria-pressed',String(id===k))
@@ -49,13 +61,17 @@ export function showPicker({image,text,boxes,auto,current,apply,register,recomme
    if(!active()||key!==id)return
    const ctx=trial.getContext('2d')
    ctx.clearRect(0,0,trial.width,trial.height);ctx.textAlign='center'
-   if(trace.checked)ctx.drawImage(scan,0,0)
-   ctx.fillStyle=trace.checked?'#d12822':'#151515'
-   ctx.globalAlpha=trace.checked?Number(opacity.value)/100:1
+   ctx.fillStyle='#151515'
    inkBoxes.forEach(([x,y,r,b],i)=>{
     if(chars[i]?.trim())paintGlyph(ctx,family(font),chars[i],[12+(x-left)*z,12+(y-top)*z,12+(r-left)*z,12+(b-top)*z])
    })
-   ctx.globalAlpha=1
+   const red=overlay.getContext('2d')
+   red.globalCompositeOperation='copy'
+   red.drawImage(trial,0,0)
+   red.globalCompositeOperation='source-in'
+   red.fillStyle='#d12822'
+   red.fillRect(0,0,overlay.width,overlay.height)
+   composite()
   }
   if(font[0].startsWith('local'))paint()
   document.fonts.load('36px '+family(font),text).then(paint).catch(()=>{})
