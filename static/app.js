@@ -1,0 +1,177 @@
+const $=id=>document.getElementById(id),bar=document.querySelector('progress')
+const sample=['古者庖犧氏之王天下也','仰則觀象於天，俯則觀法於地','視鳥獸之文與地之宜','近取諸身，遠取諸物','於是始作易八卦，以垂憲象']
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d')
+ctx.fillStyle='#fff';ctx.fillRect(0,0,1080,660)
+ctx.fillStyle='#201f1b';ctx.textAlign='center';ctx.font='56px KaiTi, STKaiti, serif'
+ctx.fillText('說 文 解 字 敘',540,128)
+ctx.font='48px SimSun,serif'
+const demoRows=[]
+function row(text,box,variants={Tesseract:text},level=0){
+ return {text,box,variants,heat:Array.from(text,()=>level)}
+}
+demoRows.push(row('說文解字敘',[300,73,780,142],{示例甲:'說文解字敘',示例乙:'說文解字敘'}))
+sample.forEach((line,i)=>{
+ const y=238+i*83
+ Array.from(line).forEach((c,j)=>ctx.fillText(c,122+j*53,y))
+ demoRows.push(row(line,[96,y-45,96+line.length*53,y+8],{示例甲:line,示例乙:line.replace('犧','羲').replace('鳥','烏').replace('憲','惠')}))
+})
+function page(name,image,w,h,rows,engine,n){
+ let proof=''
+ for(const r of rows){r.at=proof.length;proof+=r.text+'\n'}
+ return {name,image,w,h,rows,engine,page:n,proof,note:engine==='示例'?'示例采用模拟分歧。':''}
+}
+let busy=false
+async function run(job,id=crypto.randomUUID()){
+ if(busy)return
+ busy=true;bar.hidden=false;bar.removeAttribute('value')
+ $('message').textContent='正在读取文献…'
+ try{
+  const book=await job()
+  if(!book.length)throw Error('没有可导入的页面')
+  book.forEach((p,i)=>{p.id=String(i+1).padStart(3,'0');p.key=id+'-'+p.id})
+  await shelf('put',id,book)
+  location.href='/read#'+id
+ }catch(e){
+  $('message').textContent=e.message
+  busy=false;bar.hidden=true
+ }
+}
+$('sample').onclick=()=>run(async()=>[page('說文解字敘',await new Promise(r=>canvas.toBlob(r)),1080,660,demoRows,'示例')],'sample')
+async function refresh(){
+ const items=await shelf('get')
+ $('books').replaceChildren()
+ if(!items.length)$('books').textContent='尚无文献，可先试读示例。'
+ for(const item of items.sort((a,b)=>b.time-a.time)){
+  const div=document.createElement('div'),link=document.createElement('a'),info=document.createElement('small'),del=document.createElement('button')
+  div.className='book';link.href='/read#'+item.id;link.textContent=item.name
+  info.textContent=item.engine+'　'+item.count+' 页'
+  del.textContent='移除';del.onclick=async()=>{
+   if(confirm('从此浏览器删除《'+item.name+'》和校勘草稿？')){await shelf('delete',item.id);refresh()}
+  }
+  div.append(link,info,del);$('books').append(div)
+ }
+}
+window.onpageshow=()=>{busy=false;bar.hidden=true;$('message').textContent='';refresh().catch(()=>{$('books').textContent='请允许浏览器使用本地存储。'})}
+$('pick').onclick=()=>$('files').click()
+$('batch').onclick=()=>$('folder').click()
+for(const key of ['files','folder'])$(key).onchange=e=>{
+ const files=[...e.target.files];e.target.value=''
+ if(files.length)run(()=>key==='folder'?localBatch(files):readFiles(files))
+}
+document.ondragover=e=>{e.preventDefault();document.body.classList.add('drag')}
+document.ondragleave=()=>document.body.classList.remove('drag')
+if(location.hash==='#import')$('message').textContent='将本机选中的批次文件夹拖到此处，或点击「导入 OvisOCR3 批次」。'
+document.ondrop=e=>{
+ e.preventDefault();document.ondragleave()
+ const files=[...e.dataTransfer.files]
+ const entry=e.dataTransfer.items[0]?.getAsFileSystemHandle?.()
+ run(async()=>{
+  const dir=await entry
+  if(dir?.kind!=='directory')return readFiles(files)
+  const index=await (await dir.getFileHandle('index.html')).getFile()
+  return parseBatch(index,async id=>{
+   check(/^\d+$/.test(id))
+   const folder=await dir.getDirectoryHandle(id)
+   return (await folder.getFileHandle('source.png')).getFile()
+  })
+ })
+}
+function check(ok){if(!ok)throw Error('批次格式不匹配。请选择含 index.html 和各页 source.png 的对读批次目录。')}
+const box=b=>Array.isArray(b)&&b.length===4&&b.every(Number.isFinite)
+async function localBatch(files){
+ const map=new Map(files.map(f=>[f.webkitRelativePath.split('/').slice(1).join('/'),f]))
+ return parseBatch(map.get('index.html'),id=>map.get(id+'/source.png'))
+}
+async function parseBatch(index,getImage){
+ check(index&&index.size<50000000)
+ const html=await index.text()
+ const prefix='const batch=',a=html.indexOf(prefix),b=html.indexOf(', $=id=>document.getElementById',a)
+ check(a>=0&&b>a)
+ const pages=JSON.parse(html.slice(a+prefix.length,b))
+ check(Array.isArray(pages))
+ return Promise.all(pages.map(async p=>{
+  const image=await getImage(p.id)
+  check(/^\d+$/.test(p.id)&&image?.type==='image/png'&&typeof p.name==='string'&&typeof p.proof==='string'&&Number.isFinite(p.w)&&Number.isFinite(p.h)&&p.rows.length)
+  const rows=p.rows.map(r=>{
+   check(box(r.box)&&typeof r.text==='string'&&Number.isInteger(r.at)&&Array.isArray(r.heat)&&Object.values(r.variants).every(t=>typeof t==='string'))
+   const x=row(r.text,r.box,r.variants)
+   x.at=r.at;x.heat=r.heat.map(n=>[1,2,3].includes(n)?n:0)
+   if(r.cells?.length===Array.from(r.text).length&&r.cells.every(box))x.cells=r.cells
+   for(const k of ['em','titleEm','stretch','wrapFrom'])if(Number.isFinite(r[k]))x[k]=r[k]
+   if(/^[a-z]+$/.test(r.face))x.face=r.face
+   if(r.shape)x.shape=r.shape
+   return x
+  })
+  return {image,rows,engine:'OvisOCR3',name:p.name,w:p.w,h:p.h,proof:p.proof,note:String(p.note||''),page:Number(p.page),limited:!!p.limited,missing:Number(p.missing)}
+ }))
+}
+function selection(max){
+ const result=new Set()
+ for(const item of $('range').value.split(/[,，]/)){
+  const match=item.trim().match(/^(\d+)(?:-(\d+))?$/)
+  const start=Number(match?.[1]),end=Number(match?.[2]||start)
+  if(!start||start>end||end>max||end-start>=20)throw Error('请检查页码范围，本文件共 '+max+' 页，每批最多 20 页。')
+  for(let i=start;i<=end;i++)result.add(i)
+ }
+ return result
+}
+async function* inputs(files){
+ for(const file of files){
+  if(file.type==='application/pdf'||/\.pdf$/i.test(file.name)){
+   const pdf=await import('/vendor/pdf.min.mjs')
+   pdf.GlobalWorkerOptions.workerSrc='/vendor/pdf.worker.min.mjs'
+   const task=pdf.getDocument({data:await file.arrayBuffer(),cMapUrl:'/vendor/cmaps/',cMapPacked:true,standardFontDataUrl:'/vendor/standard_fonts/',wasmUrl:'/vendor/wasm/',isEvalSupported:false});const doc=await task.promise
+   try{
+    for(const n of selection(doc.numPages)){
+     const p=await doc.getPage(n),v=p.getViewport({scale:1}),viewport=p.getViewport({scale:2200/Math.max(v.width,v.height)})
+     const c=document.createElement('canvas');c.width=Math.ceil(viewport.width);c.height=Math.ceil(viewport.height)
+     await p.render({canvasContext:c.getContext('2d'),viewport}).promise
+     yield [file.name,await new Promise(r=>c.toBlob(r)),n]
+     p.cleanup()
+    }
+   }finally{await task.destroy()}
+  }else{
+   if(!/^image\/(png|jpeg|webp)$/.test(file.type))throw Error('请使用 PNG、JPEG、WebP 或 PDF。')
+   yield [file.name,file,null]
+  }
+ }
+}
+async function readFiles(files){
+ const pages=[]
+ let worker
+ try{
+  for await(const [name,image,n] of inputs(files)){
+   if(pages.length>=20)throw Error('每批最多 20 页，请缩小选取范围。')
+   const bitmap=await createImageBitmap(image),{width:w,height:h}=bitmap;bitmap.close()
+   if(w*h>24000000)throw Error('请缩小至 2400 万像素以内。')
+   $('message').textContent='载入本地识别引擎…'
+   if(!worker){
+    await new Promise((ok,fail)=>{
+     const s=document.createElement('script');s.src='/vendor/tesseract.min.js';s.onload=ok;s.onerror=()=>fail(Error('识别引擎加载失败'));document.head.append(s)
+    })
+    worker=await Tesseract.createWorker(['chi_sim','eng'],1,{
+     workerPath:'/vendor/worker.min.js',workerBlobURL:false,langPath:location.origin+'/vendor',corePath:location.origin+'/vendor',
+     logger:m=>{if(m.status==='loading language traineddata')$('message').textContent='加载中英文字库，首次使用需要下载…';if(m.status==='recognizing text'){bar.value=m.progress;$('message').textContent='识别第 '+(pages.length+1)+' 页　'+Math.round(m.progress*100)+'%'}}
+    })
+   }
+   const {data}=await worker.recognize(image,{},{blocks:true})
+   const rows=[]
+   for(const block of data.blocks||[])for(const para of block.paragraphs)for(const line of para.lines){
+    const text=line.text.trim(),{x0,y0,x1,y1}=line.bbox
+    if(!text)continue
+    const r=row(text,[x0,y0,x1,y1],undefined,line.confidence<65?1:0)
+    const symbols=line.words.flatMap(w=>w.symbols||[])
+    if(symbols.map(s=>s.text).join('')===text&&symbols.length===Array.from(text).length){
+     r.cells=symbols.map(({bbox:b})=>[b.x0,y0,b.x1,y1])
+     r.heat=symbols.map(s=>s.confidence<65?2:0)
+    }
+    rows.push(r)
+   }
+   if(!rows.length)throw Error(name+' 第 '+(n||1)+' 页未识别到文字，请换用更清晰的扫描件或导入本机批次。')
+   pages.push(page(name,image,w,h,rows,'Tesseract',n))
+  }
+ }finally{await worker?.terminate()}
+ return pages
+}
+
+

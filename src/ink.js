@@ -1,0 +1,179 @@
+const manual=$('manual'),pad=$('inkPad'),pen=pad.getContext('2d'),entry=$('inkInput');
+let inkIndex,inkPending,paths=[],pointer=null,inkTimer,composing=false;
+function loadInk(){
+ if(!inkPending)inkPending=new Promise((resolve,reject)=>{
+  const tag=document.createElement('script');tag.src='ink-data.js';
+  tag.onerror=reject;
+  tag.onload=()=>{
+   const raw=Uint8Array.from(atob(window.inkBytes),v=>v.charCodeAt(0)),view=new DataView(raw.buffer);
+   window.inkBytes=null;inkIndex=[];
+   for(let i=0;i<raw.length;){
+    const c=String.fromCodePoint(view.getUint32(i,true)),n=raw[i+4];i+=5;
+    (inkIndex[n]??=[]).push([c,raw.subarray(i,i+12*n)]);i+=12*n
+   }
+   resolve()
+  };document.head.append(tag)
+ });
+ return inkPending
+}
+function features(strokes){
+ const pts=strokes.flat(),xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+ const lo=Math.min(...xs),hi=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
+ const z=238/Math.max(hi-lo,bottom-top,1),out=[];
+ for(const line of strokes){
+  const lengths=[0];for(let j=1;j<line.length;j++)lengths.push(lengths[j-1]+Math.hypot(line[j][0]-line[j-1][0],line[j][1]-line[j-1][1]));
+  for(let i=0,j=1;i<6;i++){
+   const dist=lengths.at(-1)*i/5;
+   while(j<line.length-1&&lengths[j]<dist)j++;
+   const [x,y]=line[j-1],[a,b]=line[j]||line[0],u=(dist-lengths[j-1])/(lengths[j]-lengths[j-1]||1);
+   out.push(128+(x+(a-x)*u-(hi+lo)/2)*z,128+(y+(b-y)*u-(top+bottom)/2)*z)
+  }
+ }
+ return out
+}
+function matchInk(paths){
+ const v=features(paths),n=paths.length,ranks=[];
+ function cost(b,i,j){
+  let err=0;
+  for(let k=0;k<12;k++){const d=v[12*i+k]-b[12*j+k];err+=d*d}
+  return err/12
+ }
+ for(let m=Math.max(1,n-1);m<=n+1;m++)for(const [c,b] of inkIndex[m]||[]){
+  // Align strokes, allowing skipped or joined strokes and adjacent swaps.
+  let prev=Array.from({length:m+1},(_,j)=>j*4800),older;
+  for(let i=1;i<=n;i++){
+   const next=[4800*i];
+   for(let j=1;j<=m;j++){
+    let score=Math.min(prev[j-1]+cost(b,i-1,j-1),Math.min(prev[j],next[j-1])+4800);
+    if(i>1&&j>1&&Math.abs(i-j)<=1)score=Math.min(score,older[j-2]+cost(b,i-2,j-1)+cost(b,i-1,j-2)+420);
+    next.push(score)
+   }
+   older=prev;prev=next
+  }
+  ranks.push([c,prev[m]/Math.max(n,m)])
+ }
+ return ranks.sort((a,b)=>a[1]-b[1]).slice(0,14).map(x=>x[0])
+}
+function choicesInk(chars){
+ $('inkList').replaceChildren();
+ for(const c of chars){
+  const b=document.createElement('button');b.textContent=c;
+  b.onclick=()=>chooseTyped(c);$('inkList').append(b)
+ }
+}
+function validInk(){
+ const v=entry.value.trim(),ok=Array.from(v).length===1;
+ $('inkApply').disabled=!ok;
+ $('inkHint').textContent=ok?'':v?'请选择一个字，或只输入一个字。':'可输入部件，如 足+先';
+ return ok
+}
+function typedInk(){
+ clearTimeout(inkTimer);validInk();
+ const key=entry.value.trim().replace(/[+＋\s]/g,'');
+ if(Array.from(key).length>1)choicesInk(window.inkParts?.[key]||'');
+ else choicesInk([])
+}
+let referenceTask=null,underlay=null;
+const traceOn=$('traceOn'),traceAlpha=$('traceAlpha');
+async function updateGuide(){
+ const token=session;
+ $('traceLevel').hidden=!traceOn.checked;
+ paintInk();
+ if(!traceOn.checked||underlay)return;
+ try{
+  const src=await getReference();
+  if(token!==session||!manual.open||!traceOn.checked)return;
+  if(!src)throw Error();
+  const layer=getCanvas(600,600),ctx=layer.getContext('2d');
+  ctx.drawImage(src,0,0,600,600);
+  const im=ctx.getImageData(0,0,600,600),px=im.data;
+  for(let i=0;i<px.length;i+=4){
+   const gray=.299*px[i]+.587*px[i+1]+.114*px[i+2];
+   px[i+3]=(244-gray)*1.15;px[i]=203;px[i+1]=48;px[i+2]=42
+  }
+  ctx.putImageData(im,0,0);underlay=layer;paintInk()
+ }catch{
+  if(token!==session)return;
+  traceOn.checked=false;$('traceLevel').hidden=true;$('inkHint').textContent='无法读取原字，可继续手写。'
+ }
+}
+traceOn.onchange=()=>{
+ if(traceOn.checked&&manual.dataset.input!=='write')modeForm('write');
+ updateGuide()
+};
+traceAlpha.oninput=()=>paintInk();
+function paintInk(){
+ pen.clearRect(0,0,600,600);
+ if(underlay&&traceOn.checked){
+  pen.save();pen.globalAlpha=Number(traceAlpha.value)/100;pen.drawImage(underlay,0,0);pen.restore()
+ }
+ pen.strokeStyle='#171717';pen.lineWidth=14;pen.lineJoin=pen.lineCap='round';
+ for(const line of paths){
+  pen.beginPath();pen.moveTo(...line[0]);for(const pt of line)pen.lineTo(...pt);
+  pen.lineTo(line.at(-1)[0]+.01,line.at(-1)[1]);pen.stroke()
+ }
+ $('inkCount').textContent=paths.length?paths.length+' 笔':'在格内写一个字';
+ $('inkBack').disabled=$('inkClear').disabled=!paths.length
+}
+function suggestInk(){
+ clearTimeout(inkTimer);paintInk();choicesInk([]);
+ if(paths.length)inkTimer=setTimeout(()=>{
+  if(inkIndex&&manual.open&&pointer===null)choicesInk(matchInk(paths))
+ },180)
+}
+function inkPoint(e){
+ const b=pad.getBoundingClientRect();
+ return [(e.clientX-b.left)*600/b.width,(e.clientY-b.top)*600/b.height]
+}
+pad.onpointerdown=e=>{
+ if(pointer!==null||e.button!==0||paths.length>=40)return;
+ if(manual.dataset.input!=='write')modeForm('write');
+ pointer=e.pointerId;pad.setPointerCapture(pointer);clearTimeout(inkTimer);entry.blur();
+ entry.value='';validInk();paths.push([inkPoint(e)]);paintInk()
+};
+pad.onpointermove=e=>{if(pointer===e.pointerId){paths.at(-1).push(inkPoint(e));paintInk()}};
+pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{
+ if(pointer!==e.pointerId)return;
+ if(e.type==='pointerup')paths.at(-1).push(inkPoint(e));
+ pointer=null;suggestInk()
+};
+$('inkBack').onclick=()=>{paths.pop();suggestInk()};
+$('inkClear').onclick=()=>{paths=[];suggestInk()};
+entry.oncompositionstart=()=>composing=true;
+entry.oncompositionend=()=>{composing=false;typedInk()};
+entry.oninput=()=>{if(!composing)typedInk()};
+function manualEdit(){
+ closeChoices();stopMotion();paintMark(markTarget());
+ const r=rows[sel],box=bounds(r)[char];if(!box)return;
+ const list=$('reverseList'),hits=r.lookup?.[sourceMap(r)[char]]||[];
+ list.hidden=!hits.length;list.replaceChildren();
+ const label=document.createElement('small');label.textContent='字库反查';list.append(label);
+ hits.forEach(([c,score,font,pad,support],i)=>{
+  const btn=document.createElement('button');btn.textContent=c;
+  const name=$('typeSelect').querySelector('[value="'+font+'"]')?.textContent||font;
+  btn.title='第 '+(i+1)+' 名，'+name+'，相似度 '+score.toFixed(3)+'，'+support+' 款字体排入前三';
+  btn.onclick=()=>chooseTyped(c);list.append(btn)
+ });
+ const [x,y,a,b]=box,z=Math.min(.88/(b-y),.52/(a-x));
+ Object.assign($('inkPhoto').style,{width:page.w*z/1.75*100+'%',height:page.h*z*100+'%',left:50-(x+a)*z/3.5*100+'%',top:50-(y+b)*z*50+'%'});
+ $('inkPhoto').src=$('photo').src;
+ const w=(a-x)*z*100/1.75,h=(b-y)*z*100;
+ Object.assign($('inkOriginal').querySelector('i').style,{left:(100-w)/2+'%',top:(100-h)/2+'%',width:w+'%',height:h+'%'});
+ paths=[];pointer=null;composing=false;entry.value=Array.from(r.value)[char];validInk();suggestInk();
+ startForm();manual.showModal();updateGuide();entry.focus();entry.select();
+ loadInk().then(()=>{if(!manual.open)return;if(manual.dataset.input==='parts')$('firstPart').oninput({});else if(paths.length)suggestInk();else typedInk()}).catch(()=>$('inkHint').textContent='手写字库未载入，可直接打字。')
+}
+$('inkCancel').onclick=()=>manual.close();
+manual.onclose=()=>{endForm();clearTimeout(inkTimer);pointer=null};
+$('inkApply').onclick=()=>{
+ if(composing||!validInk())return;
+ const chars=Array.from(rows[sel].value);chars[char]=entry.value.trim();
+ manual.close();approveChar(chars.join(''))
+};
+entry.onkeydown=e=>{if(e.key==='Enter'&&!composing&&!e.isComposing&&e.keyCode!==229){e.preventDefault();e.stopPropagation();if(!e.repeat)$('inkApply').click()}};
+$('inkDelete').onclick=()=>{
+ const chars=Array.from(rows[sel].value);chars.splice(char,1);
+ const anchor=char-1;manual.close();change(chars.join(''),false);nextChar(1,anchor)
+};
+
+__SHAPE__

@@ -1,0 +1,23 @@
+{
+  "name": "duidu",
+  "version": "1.0.0",
+  "description": "对读 文献校勘台",
+  "scripts": {
+    "test": "node --test",
+    "build": "node build.mjs",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "dependencies": {
+    "@tesseract.js-data/chi_sim": "^1.0.0",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "pdfjs-dist": "^6.5.438",
+    "tesseract.js": "^7.0.0"
+  },
+  "devDependencies": {
+    "spdx-license-list": "^6.12.0",
+    "wrangler": "^4.176.0"
+  },
+  "private": true
+}

@@ -1,0 +1,9 @@
+对读　第三方组件与许可
+笔画数据改编自 Hanzi Writer Data 2.0.1 与 Make Me a Hanzi，取笔画中线、采样和拆字信息。
+https://github.com/chanind/hanzi-writer-data
+https://github.com/skishore/makemeahanzi
+许可见 /ink-ARPHICPL.txt、/ink-COPYING.txt 和 /LGPL.txt。
+PDF.js 与 Tesseract.js 及其核心库的许可见 /vendor/pdfjs-dist.txt、/vendor/tesseract.js.txt、/vendor/tesseract.js-core.txt。
+OCR 数据来自 @tesseract.js-data/chi_sim 和 @tesseract.js-data/eng 的 4.0.0_best_int。
+https://github.com/tesseract-ocr/tessdata_fast
+示例为许慎《说文解字叙》节选，电脑排印。示例中的识别分歧为演示用。

@@ -1,0 +1,34 @@
+<dialog id="manual" aria-labelledby="inkTitle">
+<div class="row"><h3 id="inkTitle">手改</h3><span class="grow"></span>
+<div id="inkModes" class="row" role="group" aria-label="输入方式"><button data-mode="type">打字</button><button data-mode="write">手写</button><button data-mode="shape">修形</button><button data-mode="parts">拆字</button></div>
+<span class="grow"></span><button id="inkCancel">取消</button></div>
+<section>
+<div class="inkCols">
+<div><div id="inkOriginal"><img alt="原稿局部" id="inkPhoto"><i></i></div>
+<div id="partsBox" hidden><label for="firstPart">按构字顺序填写</label>
+<div class="row"><input id="firstPart" aria-label="第一部件" placeholder="足"><span>+</span><input id="nextPart" aria-label="其余部件" placeholder="先"></div></div>
+<label for="inkInput" id="inputLabel">打字或拆字</label>
+<input id="inkInput" autocomplete="off" placeholder="足+先" spellcheck="false">
+<small id="inkHint" role="status"></small>
+<div id="shapeTools" hidden>
+<div class="row"><button id="shapeLoad">载入选字</button><button id="shapeTrace">原字提骨架</button><button id="shapeBlank">空白</button></div>
+<div class="row"><label for="shapeRad">偏旁</label><input id="shapeRad" placeholder="如 足" autocomplete="off"><button id="shapeLock" aria-pressed="false">锁定</button></div>
+<div class="row"><label for="shapeOpacity">底图</label><input id="shapeOpacity" type="range" min="0" max="100" value="32"></div>
+<small>单击空处加点，从点拖出新笔画。先点选再拖动可移点。点线插入锚点。选点后按 Delete 删点，Shift + Delete 删笔。</small>
+</div></div>
+<div id="inkWriting"><div class="row" id="traceBar">
+<label class="row"><input type="checkbox" id="traceOn">描红</label>
+<label class="row" id="traceLevel" hidden>浓淡<input type="range" id="traceAlpha" min="10" max="90" value="45" step="5"></label>
+</div><canvas id="inkPad" width="600" height="600" aria-label="单字手写板"></canvas>
+<div class="row"><small id="inkCount">在格内写一个字</small><span class="grow"></span><button id="inkBack">退笔</button><button id="inkClear">清空</button></div></div>
+<div id="shapeArea" hidden>
+<canvas id="shapePad" width="960" height="960" tabindex="0" aria-label="修形画板"></canvas>
+<div class="row"><small id="shapeState" role="status"></small><span class="grow"></span><button id="shapeUndo" title="Ctrl + Z">撤销</button><button id="shapeRemove">删点</button><button id="shapeCut">删笔</button></div>
+</div>
+</div>
+<div id="shapeHits" class="row" hidden></div>
+<div id="reverseList" class="row" hidden></div>
+<div id="inkList" aria-label="手写与拆字候选"></div>
+</section>
+<div class="row"><button id="inkDelete">删去此字</button><span class="grow"></span><button class="solid" id="inkApply">确认并继续</button></div>
+</dialog>

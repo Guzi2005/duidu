@@ -1,0 +1,73 @@
+#manual{width:min(560px,96vw);max-height:95dvh}
+#manual section{padding:16px 20px 8px}
+#manual>.row{padding:9px 18px}
+#manual>.row:last-child{border-top:1px solid var(--rule);border-bottom:0}
+.inkCols{display:grid;grid-template-columns: .9fr 1.1fr;gap:20px}
+#inkPad{width:100%;aspect-ratio:1;display:block;border:1px solid var(--rule);cursor:crosshair;touch-action:none;background:linear-gradient(transparent 49.8%,#0002 50%,transparent 50.3%),linear-gradient(90deg,transparent 49.8%,#0002 50%,transparent 50.3%),white}
+#inkOriginal{position:relative;overflow:hidden;width:100%;aspect-ratio:1.75;background:white;margin-bottom:15px}
+#inkPhoto{position:absolute;max-width:none}
+#inkOriginal i{position:absolute;outline:1px solid var(--inkAccent)}
+#inkInput{width:100%;font:28px/1.6 var(--proofFace);border-bottom:1px solid var(--inkAccent);outline-offset:2px}
+#manual small{display:block;color:var(--gray);font-size:13px;margin:5px 0}
+#inkList{display:flex;align-items:center;min-height:56px;overflow-x:auto;gap:4px;border-top:1px solid var(--rule)}
+#inkList button{font:27px var(--proofFace);padding:4px 8px}
+#inkDelete{color:var(--gray)}
+@media(max-width:500px){.inkCols{grid-template-columns:1fr;gap:8px}#manual section{padding:8px 14px}#inkOriginal{width:110px;float:left;margin:0 12px 0 0}#inkInput{width:calc(100% - 126px);font-size:22px}#inkPad{width:min(60vw,34dvh);margin:auto}}
+
+#reverseList{border-top:1px solid var(--rule);padding:6px 0;overflow:auto;gap:4px}
+#reverseList small{white-space:nowrap;margin-right:10px}
+#reverseList button{font:24px var(--proofFace);padding:4px 7px}
+#inkList:empty{display:none}
+#inkModes{gap:2px}
+#inkModes button[aria-pressed=true],#shapeLock[aria-pressed=true]{background:var(--inkAccent);color:white}
+#manual.shaping{width:min(790px,97vw)}
+.shaping .inkCols{grid-template-columns:minmax(220px,1fr) minmax(0,1.8fr);gap:22px}
+#shapePad{display:block;width:min(100%,55dvh);aspect-ratio:1;margin:auto;touch-action:none;cursor:crosshair;background:#fff;border:1px solid var(--rule)}
+#shapePad:focus-visible{outline:1px solid var(--inkAccent)}
+#shapeTools{margin-top:14px;border-top:1px solid var(--rule);padding-top:6px}
+#shapeTools .row{gap:4px;margin:5px 0}
+#shapeTools button,#shapeArea button{font-size:14px;padding:5px 7px}
+#shapeTools input{flex:1}
+#shapeRad{border-bottom:1px solid var(--rule);padding:4px;text-align:center}
+#shapeTools small{line-height:1.7}
+#shapeArea .row{gap:1px}
+#shapeHits{min-height:54px;border-top:1px solid var(--rule);overflow-x:auto;gap:3px}
+#shapeHits small{white-space:nowrap;margin-right:8px}
+#shapeHits button{font:25px var(--proofFace);padding:3px 7px}
+#manual.shaping #inkList{display:none}
+#manual>.row:last-child{position:sticky;bottom:0;background:var(--paper)}
+#manual.shaping #inkOriginal{margin-bottom:8px;max-height:120px}
+@media(max-width:655px){
+ #manual section{padding:8px 12px}#manual>.row{gap:1px;padding:6px 8px}#inkModes button{padding:5px}
+ .shaping .inkCols{grid-template-columns:minmax(0,1fr);gap:5px}
+ #shapeTools{display:grid;grid-template-columns:1fr 1fr;margin:4px 0;clear:both}
+ #shapeTools .row{margin:0}#shapeTools .row:first-child,#shapeTools small{grid-column:1/-1}
+ #shapeTools small{line-height:1.4}#shapePad{width:min(100%,40dvh)}
+ .shaping #inkOriginal{width:112px;float:left;margin-right:12px}#manual.shaping #inkInput{width:calc(100% - 128px);font-size:22px}
+}
+#shapeHits button,#reverseList button{flex:none}
+#shapeTools .row,#shapeTools input{min-width:0}
+#shapeTools input{width:0}
+@media(max-width:655px){
+ #shapeTools{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px}
+ #shapeTools label{white-space:nowrap}
+ #shapeTools .row:first-child{justify-content:space-between}
+ #shapeHits,#reverseList{min-height:42px}
+ #shapeHits button,#reverseList button{font-size:22px}
+ #shapeArea .row button{padding:4px}
+}
+
+#partsBox{margin-bottom:8px;clear:both}
+#partsBox input{border-bottom:1px solid var(--rule);width:0;flex:1;text-align:center;font-size:24px}
+#manual[data-input=parts] .inkCols{grid-template-columns:1fr 1fr}
+#manual[data-input=parts] #inkOriginal{width:100%;float:none;margin:0;max-height:135px}
+#manual[data-input=parts] #inkInput{width:100%}
+#manual[data-input=write] #inkPad{border-color:var(--inkAccent)}
+
+#traceBar{justify-content:space-between;min-height:28px;margin-bottom:5px;font-size:14px}
+#traceBar label{cursor:pointer;white-space:nowrap;gap:6px}
+#traceBar input{margin:0;cursor:pointer}
+#traceBar #traceLevel{color:var(--gray);min-width:0}
+#traceAlpha{width:clamp(76px,14vw,110px);accent-color:#b7433d}
+#traceOn:checked{background:#ba423e;border-color:#ba423e}
+@media(max-width:500px){#traceBar{width:min(100%,max(225px,60vw));margin-inline:auto}}
