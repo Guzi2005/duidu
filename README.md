@@ -23,3 +23,9 @@ Cloudflare 仅托管浏览器应用与识别资源。书架、原图和草稿按
 在首页打开[字体识别](https://duidu.fluorescentmice.fun/identify)，粘贴一行横排截图，输入对应原字。校勘页的「字体识别」会直接读取当前行。左边列出可比较的字体，右边固定显示原稿和试排结果。数值是归一化字形的相似度，与 OCR 置信度无关。
 
 简中、台湾、香港、日本四款 Noto Serif 由本站按需提供，其余系统字体依赖本机安装。选择字形差异大的样字有助于区分相近字体。
+
+## 画板快捷键
+
+- Ctrl+Z 撤销，Ctrl+Y 或 Ctrl+Shift+Z 重做。macOS 可使用 Command 代替 Ctrl。
+- 手写和描红时，Backspace 或 Delete 退笔，Shift+Delete 清空，Ctrl+Enter 确认选字。
+- 修形时，Delete 删选中点，Shift+Delete 删整笔。文字输入框保留系统编辑操作。

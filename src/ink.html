@@ -19,8 +19,8 @@
 <div id="inkWriting"><div class="row" id="traceBar">
 <label class="row"><input type="checkbox" id="traceOn">描红</label>
 <label class="row" id="traceLevel" hidden>浓淡<input type="range" id="traceAlpha" min="10" max="90" value="45" step="5"></label>
-</div><canvas id="inkPad" width="600" height="600" aria-label="单字手写板"></canvas>
-<div class="row"><small id="inkCount">在格内写一个字</small><span class="grow"></span><button id="inkBack">退笔</button><button id="inkClear">清空</button></div></div>
+</div><canvas id="inkPad" tabindex="0" width="600" height="600" aria-label="单字手写板"></canvas>
+<div class="row"><small id="inkCount">在格内写一个字</small><span class="grow"></span><button id="inkBack" title="退笔 Ctrl+Z" aria-keyshortcuts="Control+z Meta+z">退笔</button><button id="inkClear" title="清空 Shift+Delete" aria-keyshortcuts="Shift+Delete">清空</button></div></div>
 <div id="shapeArea" hidden>
 <canvas id="shapePad" width="960" height="960" tabindex="0" aria-label="修形画板"></canvas>
 <div class="row"><small id="shapeState" role="status"></small><span class="grow"></span><button id="shapeUndo" title="Ctrl + Z">撤销</button><button id="shapeRemove">删点</button><button id="shapeCut">删笔</button></div>
@@ -30,5 +30,5 @@
 <div id="reverseList" class="row" hidden></div>
 <div id="inkList" aria-label="手写与拆字候选"></div>
 </section>
-<div class="row"><button id="inkDelete">删去此字</button><span class="grow"></span><button class="solid" id="inkApply">确认并继续</button></div>
+<div class="row"><button id="inkDelete">删去此字</button><span class="grow"></span><button class="solid" id="inkApply" title="Ctrl+Enter">确认并继续</button></div>
 </dialog>

@@ -101,10 +101,10 @@ function thinScan(image){
  return lines
 }
 const board=$('shapePad'),brush=board.getContext('2d'),radical=$('shapeRad');
-let graph,selected,gesture,historyForm,reference,formWorker,loadForms,revision=0,session=0,formReady=false,queryTimer;
+let graph,selected,gesture,historyForm,futureForm,reference,formWorker,loadForms,revision=0,session=0,formReady=false,queryTimer;
 const shaping=()=>manual.classList.contains('shaping');
 function startForm(){
- session++;reference=null;referenceTask=null;underlay=null;formReady=false;graph={lines:[],fixed:[],rad:'',lock:'',label:''};historyForm=[];
+ session++;reference=null;referenceTask=null;underlay=null;formReady=false;graph={lines:[],fixed:[],rad:'',lock:'',label:''};historyForm=[];futureForm=[];
  radical.value='';selected=gesture=null;$('shapeHits').replaceChildren();modeForm('type')
 }
 function endForm(){session++;revision++;clearTimeout(queryTimer);gesture=null}
@@ -151,7 +151,7 @@ function frozen(){
  return new Set(graph.lock&&graph.lock===graph.rad?graph.fixed.flatMap(i=>graph.lines[i]||[]):[])
 }
 function remember(){
- historyForm.push(structuredClone(graph));if(historyForm.length>80)historyForm.shift()
+ futureForm=[];historyForm.push(structuredClone(graph));if(historyForm.length>80)historyForm.shift()
 }
 function paintForm(){
  const ctx=brush,locked=frozen(),active=selected?.node;
@@ -222,7 +222,7 @@ async function prepareForm(){
  const current=entry.value.trim();
  if(window.strokeLibrary[current])loadCandidate(current);
  else if(reference)traceForm();else replaceForm([],'空白');
- historyForm=[];paintForm()
+ historyForm=[];futureForm=[];paintForm()
 }
 function traceForm(){
  if(!reference)return;
@@ -283,9 +283,11 @@ $('shapeLock').onclick=()=>{
  }
  remember();graph.lock=graph.lock?'':value;radical.value=value;selected=null;paintForm();searchForm()
 };
-$('shapeUndo').onclick=()=>{
- if(gesture||!historyForm.length)return;
- graph=historyForm.pop();selected=null;radical.value=graph.lock||graph.rad;paintForm();searchForm()
+$('shapeUndo').onclick=()=>travelForm(false);
+function travelForm(redo){
+ const from=redo?futureForm:historyForm,to=redo?historyForm:futureForm;
+ if(gesture||!formReady||!from.length)return;
+ to.push(graph);graph=from.pop();selected=null;radical.value=graph.lock||graph.rad;paintForm();searchForm()
 };
 function deleteForm(stroke){
  if(!selected||gesture||$(stroke?'shapeCut':'shapeRemove').disabled)return;
@@ -374,6 +376,6 @@ board.onlostpointercapture=board.onpointercancel=()=>{
 };
 manual.addEventListener('keydown',e=>{
  if(!shaping()||e.target instanceof HTMLInputElement||e.isComposing)return;
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();$('shapeUndo').click()}
+ if(e.defaultPrevented)return;
  if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();deleteForm(e.shiftKey)}
 });

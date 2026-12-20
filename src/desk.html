@@ -145,7 +145,7 @@ __INK_STYLE__
 <footer>
 <button id="lens" title="放大原图当前行"><img id="crop" alt=""><strong id="magnification"></strong></button>
 <div id="editor">
-<div class="bar"><div class="row"><span id="position"></span><span id="charState"></span></div><div class="row"><button id="sources" data-i="note" title="查看各引擎原读">整行对照</button><button id="undo" data-i="undo" title="撤销编辑"></button><button id="reset" data-i="reset" title="还原本行"></button></div></div>
+<div class="bar"><div class="row"><span id="position"></span><span id="charState"></span></div><div class="row"><button id="sources" data-i="note" title="查看各引擎原读">整行对照</button><button id="undo" data-i="undo" title="撤销编辑 Ctrl+Z"></button><button id="reset" data-i="reset" title="还原本行"></button></div></div>
 <div class="line"><input id="field" aria-label="编辑当前行" autocomplete="off" spellcheck="false"></div>
 
 </div>
@@ -196,7 +196,7 @@ download:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',undo:'M9 5l-6 6 6 6M3 11h11q7 0 7 
 reset:'M4 5v6h6M4 11a8 8 0 1 1 2 7',help:'M12 3a9 9 0 1 1-.01 0M9 9q0-3 3-3t3 3q0 2-3 3v1M12 17v.3'};
 document.querySelectorAll('[data-i]').forEach(b=>{b.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="'+icons[b.dataset.i]+'"/></svg>');if(b.title)b.setAttribute('aria-label',b.title)});
 
-let page,index,rows,sel=-1,char=-1,linked=true,highlight=true,active=0,undo=[],timer,folder,mode='focus';
+let page,index,rows,sel=-1,char=-1,linked=true,highlight=true,active=0,undo=[],redoEdits=[],timer,folder,mode='focus';
 const panes=[$('left'),$('right')],views=[{},{}],field=$('field'),colors=['transparent','var(--low)','var(--mid)','var(--high)'];
 const storeKey=p=>'duidu/2/'+p.key+'/'+hash(p.proof), hash=s=>{let h=0;for(const c of s)h=(h*31+c.codePointAt(0))|0;return h};
 const normalize=s=>s.replace(/\r\n?/g,'\n').replace(/^\uFEFF/,'');
@@ -403,7 +403,7 @@ function openPage(i){
  stopMotion();
  if(i<0||i>=batch.length)return;
  if(document.activeElement===$('prev')||document.activeElement===$('next'))document.activeElement.blur();
- document.querySelectorAll('.hover').forEach(el=>el.hidden=true);index=i;page=batch[i];rows=page.rows;undo=[];active=0;
+ document.querySelectorAll('.hover').forEach(el=>el.hidden=true);index=i;page=batch[i];rows=page.rows;undo=[];redoEdits=[];active=0;
  $('name').textContent=pageTitle(page);$('name').title=$('name').textContent;
  $('number').textContent=(i+1)+' / '+batch.length;$('prev').disabled=!i;$('next').disabled=i===batch.length-1;
  restore(page);
@@ -759,7 +759,7 @@ function change(value,approve,reset=false){
  }
  if(approve&&now[char]?.trim())checked.add(char);
  if(value!==r.value||checked.size!==r.checked.size){
-  undo.push([sel,r.value,before,char]);r.value=value;r.checked=checked;persist()
+  redoEdits=[];undo.push([sel,r.value,before,char]);r.value=value;r.checked=checked;persist()
  }
  if(field.value!==value)field.value=value;
  char=Math.min(char,now.length-1);update();compare()
@@ -775,7 +775,14 @@ function approveChar(value=field.value){
  field.blur();change(value,true);nextChar(1)
 }
 field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();e.stopPropagation();if(!e.repeat)approveChar()}};
-$('undo').onclick=()=>{let entry=undo.pop();if(entry){let [i,v,checked,j]=entry;rows[i].value=v;rows[i].checked=new Set(checked);$('undo').blur();pick(i,j);persist()}};
+function travelEdits(redo){
+ const from=redo?redoEdits:undo,to=redo?undo:redoEdits;
+ if(!from.length)return;
+ const [i,v,checked,j]=from.pop(),r=rows[i];
+ to.push([i,r.value,new Set(r.checked),j]);
+ r.value=v;r.checked=new Set(checked);$('undo').blur();closeChoices();pick(i,j);persist()
+}
+$('undo').onclick=()=>travelEdits(false);
 $('reset').onclick=()=>change(rows[sel].text,false,true);
 $('prev').onclick=()=>openPage(index-1);$('next').onclick=()=>openPage(index+1);
 $('back').onclick=()=>nextChar(-1);$('forward').onclick=()=>nextChar(1);
@@ -829,7 +836,7 @@ panes.forEach((sheet,i)=>{
 function dialog(title,text){$('heading').textContent=title;$('memo').textContent=text;$('dialog').showModal()}
 $('close').onclick=()=>$('dialog').close();
 $('notes').onclick=()=>dialog('校记　'+page.id,page.note+(page.missing?'\n未定位 '+page.missing+' 字，仍保留在导出稿中。':'')+(page.limited?'\n识别长度超限，需分区重读。':'')+'\n\n本页全文\n'+output(page));
-$('help').onclick=()=>dialog('对读操作','单击原页或校勘稿上的字确认，右键查看该字候选。选择候选会替换并确认这一个字。触屏长按选字。原图按行框估算字位。拖动移动纸面，滚轮缩放，点击放大镜聚焦本行。\n\n灰底越深，分歧越大。缺字以深色提示。每个圆环表示该字的加权得票占比，来源见悬停提示。实线方框为当前选字。点击“异读”隐藏底色。\n\n点击候选只替换一个字。整行对照中可换整行。单击、选择候选或按回车确认后，自动滑到本页下一个疑字。左右键切换疑字，上下键选行，Page Up 和 Page Down 翻页。编辑时左右键移动光标，按 Esc 退出编辑。点击进度条选行，点击页码翻页。F 查看整页，G 聚焦文字块。\n\n浏览器自动暂存校改。点击左上角返回书架。导出全卷可保存全部校勘文本。');
+$('help').onclick=()=>dialog('对读操作','Ctrl+Z 撤销或退笔，Ctrl+Y 或 Ctrl+Shift+Z 重做。手写时按 Backspace 退笔，Shift+Delete 清空，Ctrl+Enter 确认。输入框内使用系统文字撤销。\n\n单击原页或校勘稿上的字确认，右键查看该字候选。选择候选会替换并确认这一个字。触屏长按选字。原图按行框估算字位。拖动移动纸面，滚轮缩放，点击放大镜聚焦本行。\n\n灰底越深，分歧越大。缺字以深色提示。每个圆环表示该字的加权得票占比，来源见悬停提示。实线方框为当前选字。点击“异读”隐藏底色。\n\n点击候选只替换一个字。整行对照中可换整行。单击、选择候选或按回车确认后，自动滑到本页下一个疑字。左右键切换疑字，上下键选行，Page Up 和 Page Down 翻页。编辑时左右键移动光标，按 Esc 退出编辑。点击进度条选行，点击页码翻页。F 查看整页，G 聚焦文字块。\n\n浏览器自动暂存校改。点击左上角返回书架。导出全卷可保存全部校勘文本。');
 $('export').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([output(page)],{type:'text/plain;charset=utf-8'}));a.download=page.name+'-'+page.id+'-校勘稿.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
 $('save').onclick=()=>{
  const a=document.createElement('a')
@@ -839,6 +846,10 @@ $('save').onclick=()=>{
 document.onkeydown=e=>{
  if($('faceDialog').open||manual.open||modal.open||$('dialog').open||$('optionsDialog').open||e.isComposing)return;
  if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();$('save').click();return}
+ const action=historyKey(e);
+ if(action&&!e.defaultPrevented&&!e.target.matches('input,textarea,[contenteditable]')){
+  e.preventDefault();travelEdits(action==='redo');return
+ }
  if(e.key==='Escape')field.blur();
  if(!menu.hidden||e.defaultPrevented)return;
  if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){e.preventDefault();contextForSelection();return}
