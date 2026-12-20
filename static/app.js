@@ -71,7 +71,7 @@ async function refresh(){
    retry.textContent='重新识别';retry.title='用原图另存一份，保留已有校勘稿'
    retry.onclick=()=>run(async()=>{
     const originals=await shelf('get',item.id)
-    const copy=await readFiles([],originals.map(p=>[p.name,p.image,p.page]))
+    const copy=await readFiles([],originals.map(p=>[p.name,p.image,p.page]),false,originals[0].ocrLanguage||originals[0].lang)
     copy[0].name=item.name.replace(/（重新识别）$/,'')+'（重新识别）'
     return copy
    })
@@ -238,21 +238,38 @@ async function* inputs(files){
   }
  }
 }
-async function readFiles(files,originals,asPress=press){
+function chooseLanguage(source,previous){
+ const dialog=$('ocrSetup'),select=$('ocrLanguage')
+ $('ocrSource').textContent=source
+ if(previous)select.value=previous
+ if(!select.value)select.value='chi_sim+eng'
+ dialog.returnValue=''
+ $('ocrCancel').onclick=()=>dialog.close('cancel')
+ return new Promise((resolve,reject)=>{
+  dialog.onclose=()=>dialog.returnValue==='start'?resolve(select.value):reject(new DOMException('取消','AbortError'))
+  dialog.showModal()
+ })
+}
+async function readFiles(files,originals,asPress=press,previous){
  const pages=[]
- let worker
+ let worker,language
  try{
   for await(const [name,image,n] of originals||inputs(files)){
    if(pages.length>=20)throw Error('每批最多 20 页，请缩小选取范围。')
    const bitmap=await createImageBitmap(image),{width:w,height:h}=bitmap;bitmap.close()
    if(w*h>24000000)throw Error('请缩小至 2400 万像素以内。')
    if(!originals&&asPress){pages.push(page(name,image,w,h,[],'报刊',n));continue}
-   $('message').textContent='载入本地识别引擎…'
    if(!worker){
+    const count=originals?.length||files.length
+    bar.hidden=true
+    $('message').textContent=''
+    language=await chooseLanguage(name+(count>1?' 等 '+count+(originals?' 页':' 个文件'):''),previous)
+    bar.hidden=false
+    $('message').textContent='载入本地识别引擎…'
     await new Promise((ok,fail)=>{
      const s=document.createElement('script');s.src='/vendor/tesseract.min.js';s.onload=ok;s.onerror=()=>fail(Error('识别引擎加载失败'));document.head.append(s)
     })
-    worker=await Tesseract.createWorker($('ocrLanguage').value.split('+'),1,{
+    worker=await Tesseract.createWorker(language.split('+'),1,{
      workerPath:'/vendor/worker.min.js',workerBlobURL:false,langPath:location.origin+'/vendor',corePath:location.origin+'/vendor',
      logger:m=>{if(m.status==='loading language traineddata')$('message').textContent='加载识别字库，首次使用需要下载…';if(m.status==='recognizing text'){bar.value=m.progress;$('message').textContent='识别第 '+(pages.length+1)+' 页　'+Math.round(m.progress*100)+'%'}}
     })
@@ -265,7 +282,7 @@ async function readFiles(files,originals,asPress=press){
     if(line.text.trim())rows.push(horizontal(line))
    }
    let marks
-   if($('ocrLanguage').value.includes("chi")&&rows.length<=45&&w*h<=6000000){
+   if(language.includes("chi")&&rows.length<=45&&w*h<=6000000){
     $('message').textContent='核对标题与字框…'
     const {displayLayout}=await import('./layout.js')
     const source=await createImageBitmap(image)
@@ -273,7 +290,8 @@ async function readFiles(files,originals,asPress=press){
    }
    if(!rows.length)throw Error(name+' 第 '+(n||1)+' 页未识别到文字，请换用更清晰的扫描件或导入本机批次。')
    const item=page(name,image,w,h,rows,'Tesseract',n)
-   item.lang=$('ocrLanguage').value.split('+')[0]
+   item.ocrLanguage=language
+   item.lang=language.split('+')[0]
    if(marks?.length)item.press={keep:false,regions:marks.map(box=>({kind:'image',dir:'h',label:'印章',box,rows:[]}))}
    pages.push(item)
   }

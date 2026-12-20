@@ -49,7 +49,7 @@ html{scrollbar-gutter:stable}
 #modeSwitch a[aria-current]{color:#fff}
 #modeSwitch a:focus-visible{outline:2px solid #39786e;outline-offset:3px}
 #workspace{overflow-anchor:none}
-html:not([data-press]) .pressOnly,html:not([data-press]) .papers,[data-press] .docOnly,[data-press] #sample,[data-press] #ocrLanguage,[data-press] .book:not(.paperBook){display:none}
+html:not([data-press]) .pressOnly,html:not([data-press]) .papers,[data-press] .docOnly,[data-press] #sample,[data-press] .book:not(.paperBook){display:none}
 #books:not(:empty) + #emptyShelf{display:none}
 [data-press] #books:not(:has(.paperBook)) + #emptyShelf{display:block}
 @media(max-width:410px){main{width:94%}#modeSwitch a{padding:4px 8px}header strong{gap:5px}header{gap:4px}}
@@ -63,7 +63,7 @@ html:not([data-press]) .pressOnly,html:not([data-press]) .papers,[data-press] .d
 <h1 class="docOnly">打开一页文献</h1><h1 class="pressOnly">打开一版报刊</h1>
 <p class="pressOnly">选一页报刊试读，或拖入自己的扫描件。对读会先分析版面，标出文字栏、标题和插图。</p>
 <p class="docOnly">将扫描页与识别稿并排对读。遇到疑字，右键查看异读，或沿原字描红、拆字查找。</p>
-<div class="actions"><select id="ocrLanguage" aria-label="识别语言" style="font:inherit;background:transparent;color:inherit;border:1px solid #999;padding:6px"><option value="chi_sim+eng">中英混排</option><option value="eng">英语</option><option value="rus">俄语</option><option value="deu">德语</option><option value="fra">法语</option><option value="spa">西班牙语</option></select><button disabled id="pick" class="primary">选择图片或 PDF</button><button disabled id="batch">导入 OvisOCR3 批次</button></div>
+<div class="actions"><button disabled id="pick" class="primary">选择图片或 PDF</button><button disabled id="batch">导入 OvisOCR3 批次</button></div>
 <input hidden multiple type="file" id="files" accept="image/png,image/jpeg,image/webp,application/pdf">
 <input hidden type="file" id="folder" webkitdirectory multiple>
 <dialog id="pdfPages" aria-labelledby="pdfTitle"><form>
@@ -81,4 +81,11 @@ html:not([data-press]) .pressOnly,html:not([data-press]) .papers,[data-press] .d
 <p>图片和 PDF 默认使用浏览器中的 Tesseract 识别简体中文和英文。导入本机批次可保留 OvisOCR3、RapidOCR 和字形投票。桌面版与网页端各自保存修改。</p></details>
 <footer>文献仅保存在当前浏览器。清除站点数据会删除书架和草稿，请及时导出。<a href="/credits.txt">字库与许可</a></footer></div>
 </main>
+<dialog id="ocrSetup" aria-labelledby="ocrHeading"><form method="dialog">
+<h2 id="ocrHeading">文字识别</h2>
+<small id="ocrSource"></small>
+<label for="ocrLanguage">识别语言</label>
+<select id="ocrLanguage" aria-label="识别语言" style="font:inherit;background:transparent;color:inherit;border:1px solid #999;padding:8px;width:100%;margin-top:5px"><option value="chi_sim+eng">中英混排</option><option value="eng">英语</option><option value="rus">俄语</option><option value="deu">德语</option><option value="fra">法语</option><option value="spa">西班牙语</option></select>
+<div class="actions"><button type="button" id="ocrCancel">取消</button><button value="start" class="primary">开始识别</button></div>
+</form></dialog>
 <script src="db.js"></script><script type="module" src="app.js"></script></html>
