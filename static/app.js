@@ -1,8 +1,8 @@
 const $=id=>document.getElementById(id),bar=document.querySelector('progress')
-const press=document.documentElement.hasAttribute('data-press')
+let press=document.documentElement.hasAttribute('data-press')
 const sample=['古者庖犧氏之王天下也','仰則觀象於天，俯則觀法於地','視鳥獸之文與地之宜','近取諸身，遠取諸物','於是始作易八卦，以垂憲象']
 const canvas=document.querySelector('canvas'),demoRows=[]
-if(!press){
+{
 const ctx=canvas.getContext('2d')
 ctx.fillStyle='#fff';ctx.fillRect(0,0,1080,660)
 ctx.fillStyle='#201f1b';ctx.textAlign='center';ctx.font='56px KaiTi, STKaiti, serif'
@@ -40,7 +40,7 @@ async function run(job,id=crypto.randomUUID()){
   busy=false;bar.hidden=true
  }
 }
-if(!press)$('sample').onclick=()=>run(async()=>[page('說文解字敘',await new Promise(r=>canvas.toBlob(r)),1080,660,demoRows,'示例')],'sample')
+$('sample').onclick=()=>run(async()=>[page('說文解字敘',await new Promise(r=>canvas.toBlob(r)),1080,660,demoRows,'示例')],'sample')
 for(const button of document.querySelectorAll('[data-paper]'))button.onclick=()=>run(async()=>{
  const key=button.dataset.paper
  $('message').textContent='正在载入报刊原版…'
@@ -56,12 +56,11 @@ for(const button of document.querySelectorAll('[data-paper]'))button.onclick=()=
  return [item]
 })
 async function refresh(){
- const items=(await shelf('get')).filter(item=>!press||item.engine==='报刊')
+ const items=await shelf('get')
  $('books').replaceChildren()
- if(!items.length)$('books').textContent=press?'尚无报刊，可先试用报刊示例。':'尚无文献，可先试读示例。'
  for(const item of items.sort((a,b)=>b.time-a.time)){
   const div=document.createElement('div'),link=document.createElement('a'),info=document.createElement('small'),del=document.createElement('button')
-  div.className='book';link.href='/read#'+item.id;link.textContent=item.name
+  div.className=item.engine==='报刊'?'book paperBook':'book';link.href='/read#'+item.id;link.textContent=item.name
   info.textContent=item.engine+'　'+item.count+' 页'
   del.textContent='移除';del.onclick=async()=>{
    if(confirm('从此浏览器删除《'+item.name+'》和校勘草稿？')){await shelf('delete',item.id);refresh()}
@@ -81,6 +80,56 @@ async function refresh(){
   div.append(del);$('books').append(div)
  }
 }
+const switcher=$('modeSwitch'),workspace=$('workspace')
+const modes=[...switcher.querySelectorAll('a')]
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+let fading,revision=0
+function fade(to,duration,easing){
+ const from=getComputedStyle(workspace).opacity
+ fading?.cancel()
+ if(reduced.matches||Number(from)===to||!workspace.animate){
+  workspace.style.opacity=to
+  return Promise.resolve()
+ }
+ workspace.style.opacity=to
+ fading=workspace.animate([{opacity:from},{opacity:to}],{duration,easing})
+ return fading.finished.catch(()=>{})
+}
+async function changeMode(next){
+ const id=++revision
+ switcher.toggleAttribute('data-right',next)
+ for(const [i,link] of modes.entries()){
+  if(Boolean(i)===next)link.setAttribute('aria-current','page')
+  else link.removeAttribute('aria-current')
+ }
+ if(next!==press){
+  workspace.inert=true
+  await fade(0,138,'cubic-bezier(.4,0,.85,.6)')
+  if(id!==revision)return
+  press=next
+  document.documentElement.toggleAttribute('data-press',press)
+  document.title=press?'报刊　对读':'对读　文献校勘台'
+  if(!busy)$('message').textContent=''
+ }
+ workspace.inert=false
+ await fade(1,220,'cubic-bezier(.18,.74,.27,1)')
+}
+for(const link of modes)link.onclick=e=>{
+ if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return
+ e.preventDefault()
+ if(location.pathname===link.pathname)return
+ history.pushState(null,'',link.pathname)
+ changeMode(link===modes[1])
+}
+switcher.onkeydown=e=>{
+ if(!['ArrowLeft','ArrowRight'].includes(e.key))return
+ e.preventDefault()
+ const link=modes[Number(e.key==='ArrowRight')]
+ link.focus();link.click()
+}
+window.addEventListener('popstate',()=>changeMode(/^\/press(?:\.html|\/)?$/.test(location.pathname)))
+
+
 window.onpageshow=()=>{busy=false;bar.hidden=true;$('message').textContent='';refresh().catch(()=>{$('books').textContent='请允许浏览器使用本地存储。'})}
 $('pick').onclick=()=>$('files').click()
 $('batch').onclick=()=>$('folder').click()
@@ -96,9 +145,10 @@ document.ondrop=e=>{
  const files=[...e.dataTransfer.files]
  const entry=e.dataTransfer.items[0]?.getAsFileSystemHandle?.()
  run(async()=>{
+  const asPress=press
   const dir=await entry
-  if(dir?.kind!=='directory')return readFiles(files)
-  if(press)throw Error('请拖入报刊原图或 PDF。')
+  if(dir?.kind!=='directory')return readFiles(files,null,asPress)
+  if(asPress)throw Error('请拖入报刊原图或 PDF。')
   const index=await (await dir.getFileHandle('index.html')).getFile()
   return parseBatch(index,async id=>{
    check(/^\d+$/.test(id))
@@ -188,7 +238,7 @@ async function* inputs(files){
   }
  }
 }
-async function readFiles(files,originals){
+async function readFiles(files,originals,asPress=press){
  const pages=[]
  let worker
  try{
@@ -196,7 +246,7 @@ async function readFiles(files,originals){
    if(pages.length>=20)throw Error('每批最多 20 页，请缩小选取范围。')
    const bitmap=await createImageBitmap(image),{width:w,height:h}=bitmap;bitmap.close()
    if(w*h>24000000)throw Error('请缩小至 2400 万像素以内。')
-   if(!originals&&press){pages.push(page(name,image,w,h,[],'报刊',n));continue}
+   if(!originals&&asPress){pages.push(page(name,image,w,h,[],'报刊',n));continue}
    $('message').textContent='载入本地识别引擎…'
    if(!worker){
     await new Promise((ok,fail)=>{

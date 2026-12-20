@@ -31,3 +31,14 @@ test('字体列表和分区字库',()=>{
  assert.doesNotMatch(desk,/<select id="typeSelect"/)
  assert.match(desk,/showPicker/)
 })
+
+test('文献与报刊直达链接共用切换内容，首屏选中状态对应地址',()=>{
+ for(const [file,href] of [['index.html','/'],['press.html','/press']]){
+  const html=readFileSync('dist/'+file,'utf8')
+  assert.ok(html.includes('href="'+href+'" aria-current="page"'))
+  assert.equal(html.includes('data-press>'),href==='/press')
+  assert.equal(html.includes('id="modeSwitch" data-right'),href==='/press')
+  assert.ok(html.includes('id="sample"')&&html.includes('data-paper="xplor"'))
+  assert.doesNotMatch(html,/__PAPERS__/)
+ }
+})

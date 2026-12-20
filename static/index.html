@@ -25,7 +25,7 @@ body.drag{outline:3px dashed #468477;outline-offset:-6px}progress{width:100%;acc
 @media(max-width:760px){article{grid-template-columns:1fr;padding:35px 0;gap:26px}header small{display:none}button{font-size:16px}.book small{max-width:110px}}
 nav{display:flex;margin-left:auto;gap:4px;align-items:center}
 nav a{text-decoration:none;padding:4px 12px;border-radius:5px}
-nav a:hover{background:#e8e7e1}nav a[aria-current]{background:#20201e;color:white}
+nav a:hover{background:#e8e7e1}
 [data-press] #batch,[data-press] #guide{display:none}
 dialog{background:#faf9f6;color:inherit;border:1px solid;padding:24px;width:min(410px,92vw)}
 dialog::backdrop{background:#17171655}dialog small{display:block;margin:12px 0;overflow-wrap:anywhere}
@@ -41,12 +41,28 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 .papers button:hover img{transform:translateY(-4px)}.papers strong,.papers span{display:block}
 .papers span,.papers a{font-size:14px;color:#54534e}.papers a{text-decoration:none;font-size:13px}.papers a:hover{text-decoration:underline}
 @media(max-width:750px){.papers{grid-template-columns:1fr 1fr;gap:18px}[data-press] article>section:first-child{display:block}[data-press] .actions{margin-top:14px}}
+html{scrollbar-gutter:stable}
+#modeSwitch{display:grid;grid-template-columns:1fr 1fr;position:relative;isolation:isolate;background:#eae9e4;border-radius:9px;padding:3px}
+#modeSwitch::before{content:"";position:absolute;inset:3px auto 3px 3px;width:calc(50% - 3px);border-radius:6px;background:#20201e;box-shadow:0 1px 3px #16161124;z-index:-1;transition:transform 360ms cubic-bezier(.22,.76,.2,1)}
+#modeSwitch[data-right]::before{transform:translateX(100%)}
+#modeSwitch a{padding:4px clamp(10px,1.45vw,21px);text-align:center;transition:color 175ms ease-in-out;background:none}
+#modeSwitch a[aria-current]{color:#fff}
+#modeSwitch a:focus-visible{outline:2px solid #39786e;outline-offset:3px}
+#workspace{overflow-anchor:none}
+html:not([data-press]) .pressOnly,html:not([data-press]) .papers,[data-press] .docOnly,[data-press] #sample,[data-press] #ocrLanguage,[data-press] .book:not(.paperBook){display:none}
+#books:not(:empty) + #emptyShelf{display:none}
+[data-press] #books:not(:has(.paperBook)) + #emptyShelf{display:block}
+@media(max-width:410px){main{width:94%}#modeSwitch a{padding:4px 8px}header strong{gap:5px}header{gap:4px}}
+@media(max-width:350px){header .tagline{display:none}}
+@media(prefers-reduced-motion:reduce){#modeSwitch::before,#modeSwitch a{transition:none}}
 </style>
 <main>
-<header><strong><svg viewBox="0 0 32 32" width="31"><path d="M1 1h13v30H1zM18 1h13v30H18z"/><path stroke="white" stroke-width="1.7" d="M5 6h5M5 11h5M5 16h5M22 6h5M22 11h5M22 16h5M22 21h5"/></svg>对读</strong>文献校勘台<nav aria-label="工作模式"><a href="/" aria-current="page">文献</a><a href="/press">报刊</a><a href="/identify">字体识别</a></nav></header>
+<header><strong><svg viewBox="0 0 32 32" width="31"><path d="M1 1h13v30H1zM18 1h13v30H18z"/><path stroke="white" stroke-width="1.7" d="M5 6h5M5 11h5M5 16h5M22 6h5M22 11h5M22 16h5M22 21h5"/></svg>对读</strong><span class="tagline">文献校勘台</span><nav aria-label="工作模式"><span id="modeSwitch"><a href="/" aria-current="page">文献</a><a href="/press">报刊</a></span><a href="/identify">字体识别</a></nav></header>
+<div id="workspace">
 <article><section>
-<h1>打开一页文献</h1>
-<p>将扫描页与识别稿并排对读。遇到疑字，右键查看异读，或沿原字描红、拆字查找。</p>
+<h1 class="docOnly">打开一页文献</h1><h1 class="pressOnly">打开一版报刊</h1>
+<p class="pressOnly">选一页报刊试读，或拖入自己的扫描件。对读会先分析版面，标出文字栏、标题和插图。</p>
+<p class="docOnly">将扫描页与识别稿并排对读。遇到疑字，右键查看异读，或沿原字描红、拆字查找。</p>
 <div class="actions"><select id="ocrLanguage" aria-label="识别语言" style="font:inherit;background:transparent;color:inherit;border:1px solid #999;padding:6px"><option value="chi_sim+eng">中英混排</option><option value="eng">英语</option><option value="rus">俄语</option><option value="deu">德语</option><option value="fra">法语</option><option value="spa">西班牙语</option></select><button disabled id="pick" class="primary">选择图片或 PDF</button><button disabled id="batch">导入 OvisOCR3 批次</button></div>
 <input hidden multiple type="file" id="files" accept="image/png,image/jpeg,image/webp,application/pdf">
 <input hidden type="file" id="folder" webkitdirectory multiple>
@@ -58,11 +74,11 @@ dialog .actions{justify-content:flex-end;margin-top:20px}
 <div class="actions"><button type="button" id="cancelPages">取消</button><button class="primary">导入</button></div>
 </form></dialog>
 <div id="message" role="status">正在加载…</div><progress hidden></progress>
-</section><button disabled id="sample"><canvas width="1080" height="660"></canvas><span>试读　《说文解字叙》节选 <b>进入示例 →</b></span></button></article>
-<h2>本机书架</h2><div id="books"></div>
+</section><button disabled id="sample"><canvas width="1080" height="660"></canvas><span>试读　《说文解字叙》节选 <b>进入示例 →</b></span></button>__PAPERS__</article>
+<h2 class="docOnly">本机书架</h2><h2 class="pressOnly">本机报刊</h2><div id="books"></div><div id="emptyShelf"><span class="docOnly">尚无文献，可先试读示例。</span><span class="pressOnly">尚无报刊，可先试用报刊示例。</span></div>
 <details id="guide"><summary>如何接入本机 OvisOCR3？</summary>
 <p>运行本机「对读校勘」完成双引擎识别，再点「导入 OvisOCR3 批次」，只选择含 index.html 和 001 等页目录的那一批。可直接导入已有批次。浏览器只读取批次数据和各页 source.png，不执行批次中的代码。</p>
 <p>图片和 PDF 默认使用浏览器中的 Tesseract 识别简体中文和英文。导入本机批次可保留 OvisOCR3、RapidOCR 和字形投票。桌面版与网页端各自保存修改。</p></details>
-<footer>文献仅保存在当前浏览器。清除站点数据会删除书架和草稿，请及时导出。<a href="/credits.txt">字库与许可</a></footer>
+<footer>文献仅保存在当前浏览器。清除站点数据会删除书架和草稿，请及时导出。<a href="/credits.txt">字库与许可</a></footer></div>
 </main>
 <script src="db.js"></script><script type="module" src="app.js"></script></html>
