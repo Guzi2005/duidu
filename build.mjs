@@ -21,3 +21,13 @@ for(const dir of ['cmaps','standard_fonts','wasm'])vendor('pdfjs-dist/'+dir)
 writeFileSync('dist/LGPL.txt',JSON.parse(read('node_modules/spdx-license-list/licenses/LGPL-3.0-only.json')).licenseText)
 
 
+let sheet=''
+for(const tag of ['sc','tc','hk','jp']){
+ const pkg='node_modules/@fontsource/noto-serif-'+tag+'/'
+ const css=read(pkg+'400.css').replace(/, url\([^)]*\.woff\) format\('woff'\)/g,'')
+ for(const [,file] of css.matchAll(/url\(\.\/(files\/[^)]+\.woff2)\)/g))
+  cpSync(pkg+file,'dist/'+file)
+ cpSync(pkg+'LICENSE','dist/files/LICENSE-'+tag+'.txt')
+ sheet+=css
+}
+writeFileSync('dist/fonts.css',sheet)

@@ -20,3 +20,14 @@ test('校勘、描红、PDF 和 OCR 资源齐备',()=>{
  assert.match(readFileSync('dist/read.html','utf8'),/id="traceOn"/)
 })
 
+test('字体列表和分区字库',()=>{
+ const sheet=readFileSync('dist/fonts.css','utf8')
+ for(const tag of ['sc','tc','hk','jp']){
+  assert.ok(sheet.includes('Noto Serif '+tag.toUpperCase()))
+  assert.ok(statSync('dist/files/LICENSE-'+tag+'.txt').size>0)
+ }
+ for(const [,path] of sheet.matchAll(/url\(\.\/([^)]+)\)/g))assert.ok(statSync('dist/'+path).size>0)
+ const desk=readFileSync('dist/read.html','utf8')
+ assert.doesNotMatch(desk,/<select id="typeSelect"/)
+ assert.match(desk,/showPicker/)
+})

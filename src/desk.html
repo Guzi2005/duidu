@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" href="/icon.svg"><title>对读　文献校勘台</title>
+<link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/fonts.css"><link rel="stylesheet" href="/match.css"><title>对读　文献校勘台</title>
 <style>
 *{box-sizing:border-box}
 @font-face{font-family:PrintLatin;src:local("Century"),local("Cambria"),local("Times New Roman");unicode-range:U+0020-007E,U+00C0-024F,U+1E00-1EFF}
@@ -113,19 +113,14 @@ footer{grid-template-columns:clamp(160px,18vw,285px) minmax(0,1fr) auto;gap:18px
 @media(max-width:600px){#review{display:contents}footer{grid-template-columns:minmax(0,1fr) 115px;position:relative}#counter{min-width:36px;padding:0}#review .actions{min-width:0;width:100%}.actions .row{margin-top:23px}#editor .bar{font-size:12px}#position{font-size:11px}.bar button{padding:3px}#sources svg{display:none}}
 __SKIN__
 #right .glyph,#field,#compare .choice strong,#fontSample{font-family:var(--proofFace,var(--serif))}
-.typePair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;text-align:center;color:var(--gray);font-size:12px}
-.typePair>div{min-width:0}
-#fontScan,#fontSample{display:block;width:100%;aspect-ratio:600/114;margin-top:3px;background:white;color:#111}
-#fontScan{position:relative;overflow:hidden}#sampleImage{position:absolute;max-width:none}
-#fontSample{font-size:min(32px,5.3vw);overflow:hidden;white-space:nowrap;display:grid;place-content:center;line-height:1}
 #optionsDialog section{padding-block:12px}
-#typeSelect{font:inherit;min-width:0;flex:1;background:var(--paper);color:inherit;border:1px solid var(--rule);padding:3px}
 #optionsDialog .fontRow h3{margin:0}
 #optionsDialog>div:last-child{position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--rule)}
 #compare .shapePick:after{content:"形";position:absolute;right:-3px;top:-3px;font:12px/18px var(--serif);width:18px;background:var(--inkAccent);color:white;border-radius:50%;box-shadow:0 0 0 2px var(--paper)}
 #optionsDialog .row:first-child{position:sticky;top:0;background:var(--paper);z-index:2}
 #optionsDialog label:not(.gray){margin:7px 0}
 __INK_STYLE__
+@media(max-width:720px){#faceQuick{display:none}}
 </style>
 <header>
 <a href="/" class="brand" style="color:inherit;text-decoration:none" title="返回书架"><svg viewBox="0 0 32 32"><path d="M1 1h13v30H1zM18 1h13v30H18z"/><path stroke="white" stroke-width="1.7" d="M5 6h5M5 11h5M5 16h5M22 6h5M22 11h5M22 16h5M22 21h5"/></svg>对读</a>
@@ -135,7 +130,7 @@ __INK_STYLE__
 <button id="notes" data-i="note" title="校记与全文"><span class="tiny">校记</span></button>
 <button id="export" data-i="download" title="导出本页"><span class="smallhide">导出</span></button>
 <button id="save" class="solid" data-i="save">导出全卷</button>
-<button id="settings" data-i="settings" title="设置"><span class="wide">设置</span></button><button id="help" data-i="help" title="操作说明"></button>
+<button id="faceQuick" title="字体识别">字体识别</button><button id="settings" data-i="settings" title="设置"><span class="wide">设置</span></button><button id="help" data-i="help" title="操作说明"></button>
 </header>
 <nav>
 <div class="row"><span class="roman">I</span><h3>原页</h3><button id="prepBtn" data-i="clean" title="对比并处理扫描页">预处理</button></div>
@@ -166,12 +161,7 @@ __INK_UI__
 </section>
 <section>
 <div class="row fontRow"><h3>校勘稿字体</h3>
-<select id="typeSelect" aria-label="校勘稿字体"><option value="auto">按原稿匹配</option><optgroup label="宋体"><option value="old">京華老宋体（61-1）</option><option value="press">老報宋</option><option value="song">宋体</option></optgroup>
-<optgroup label="标题与标宋"><option value="flat">方正粗雅宋扁</option><option value="biao">方正大标宋</option><option value="small">方正小标宋</option><option value="zhong">华文中宋</option></optgroup>
-<optgroup label="印刷楷体"><option value="kai">楷体</option><option value="stkai">华文楷体</option><option value="gbkai">楷体 GB2312</option></optgroup>
-<optgroup label="其他印刷体"><option value="fang">仿宋</option><option value="hei">黑体</option><option value="light">华文细黑</option><option value="li">隶书</option></optgroup></select>
-<button id="typeLoad">选文件</button><input id="typeFile" type="file" accept=".ttf,.otf,.woff,.woff2" hidden></div>
-<div class="typePair"><div>原稿<div id="fontScan"><img alt="" id="sampleImage"></div></div><div>试排<div id="fontSample"></div></div></div><small id="fontNote" aria-live="polite"></small>
+<button id="faceSettings"></button></div>
 </section>
 <section>
 <h3>投票权重</h3>
@@ -215,10 +205,11 @@ function notify(t){clearTimeout(timer);$('toast').textContent=t;$('toast').hidde
 function persist(){try{localStorage.setItem(storeKey(page),JSON.stringify({edits:rows.map(r=>[r.at,r.value,[...r.checked]]),saved:page.saved}));$('status').textContent=output(page)===page.saved?'已写入文件':output(page)===page.proof?'本机原稿':'浏览器草稿'}catch{$('status').textContent='仅在内存，请导出'}}
 
 const prefsKey='duidu/preferences-v1';
-const defaults={ovis:40,rapid:40,shapeWeight:20,contrast:100,gray:false,face:'old',skin:'mono'};
+const defaults={ovis:40,rapid:40,shapeWeight:20,contrast:100,gray:false,face:'auto',skin:'mono'};
 let prefs={...defaults};
 try{
  const v=JSON.parse(localStorage.getItem(prefsKey));
+ if(v?.face==='old'&&!v.faceChosen)v.face='auto';
  if(v&&Number.isInteger(v.ovis)&&v.ovis>=0&&v.ovis<=100&&v.contrast>=75&&v.contrast<=160){
    if(!Number.isInteger(v.shapeWeight)){
     v.ovis=Math.round(v.ovis*.8);v.rapid=80-v.ovis;v.shapeWeight=20
@@ -231,62 +222,48 @@ function skin(name){
  for(const b of document.querySelectorAll('[data-theme]'))b.setAttribute('aria-pressed',String(b.dataset.theme===document.documentElement.dataset.skin))
 }
 for(const b of document.querySelectorAll('[data-theme]'))b.onclick=()=>skin(b.dataset.theme);
-const faces=new Map([["auto","var(--serif)"],['old','var(--serif)'],['press','"老報宋","Old Newspapers Sung",var(--serif)']]);
-for(const [key,family] of Object.entries({
- flat:'"方正粗雅宋扁_GBK","FZYaSong-BC-GBK"',biao:'"方正大标宋_GBK","FZDaBiaoSong-B06"',
- small:'"方正小标宋简体","FZXiaoBiaoSong-B05S"',zhong:'"STZhongsong","华文中宋"',
- light:'"STXihei","华文细黑"',li:'"LiSu","隶书"',
- kai:'"KaiTi","楷体"',stkai:'"STKaiti","华文楷体"',gbkai:'"楷体_GB2312","KaiTi_GB2312"',
- song:'"SimSun","宋体"',fang:'"FangSong","仿宋"',hei:'"SimHei","黑体"'
-}))faces.set(key,family+',var(--serif)');
-function sampleLine(){
- const sample=$('fontSample'),scan=$('fontScan'),photo=$('photo'),r=rows?.[sel];
- const boxes=r?bounds(r):[];
- const n=Math.min(6,boxes.length),start=Math.max(0,Math.min(char-2,boxes.length-n));
- sample.textContent=n?Array.from(r.value).slice(start,start+n).join(''):field.value||'贵州人民出版社';
- scan.hidden=!n||!photo.src;
- if(scan.hidden)return;
- const [x,y]=boxes[start],[,,a,b]=boxes[start+n-1];
- const scale=Math.min(600/(a-x),114/(b-y));
- const image=$('sampleImage');
- image.src=photo.src;
- Object.assign(image.style,{width:page.w*scale/6+'%',height:page.h*scale/1.14+'%',
- left:50-(a+x)*scale/12+'%',top:50-(b+y)*scale/2.28+'%'})
+import {fonts,family} from './match.js'
+import {showPicker} from './picker.js'
+let chosen='auto'
+const faces=new Map()
+function register(font){
+ const fallback=font[0]==='kai'?',STKaiti,serif':',SimSun,"Noto Serif SC",serif'
+ faces.set(font[0],family(font)+fallback)
 }
-function faceFor(r){
- return $('typeSelect').value==='auto'?(faces.get(r?.face)||faces.get('old')):faces.get($('typeSelect').value)
+fonts.forEach(register)
+function inferred(r){
+ if(page?.engine==='示例')return r===rows[0]?'kai':'song'
+ if(faces.has(r?.face))return r.face
+ const t=r?.value||''
+ if(/[ぁ-ヿ]/.test(t))return 'jp'
+ if(/[國體學書臺灣語門見與為說]/.test(t))return 'tc'
+ return 'song'
 }
+function faceFor(r){return faces.get(chosen==='auto'?inferred(r):chosen)}
 function syncFace(){
- document.documentElement.style.setProperty('--proofFace',faceFor(rows?.[sel]));
+ document.documentElement.style.setProperty('--proofFace',faceFor(rows?.[sel]))
 }
 function previewFace(id){
- const key=faces.has(id)?id:'old';
- $('typeSelect').value=key;
- syncFace();
- if(rows)draw();
- sampleLine();
- $('fontNote').textContent=key==='auto'?(rows?.[sel]?.face?'当前行近似 '+$('typeSelect').querySelector('[value="'+rows[sel].face+'"]').textContent:'样本不足，沿用京華老宋体'):key.startsWith('local')?'本机文件仅本次打开有效。':'';
+ chosen=faces.has(id)?id:'auto'
+ $('faceSettings').textContent=(fonts.find(f=>f[0]===chosen)?.[1]||'按原稿匹配')+'　更换'
+ syncFace()
+ if(rows)draw()
 }
-$('typeSelect').onchange=e=>previewFace(e.target.value);
-$('typeLoad').onclick=()=>$('typeFile').click();
-$('typeFile').onchange=async e=>{
- const file=e.target.files[0];if(!file)return;
- e.target.value='';
- if(file.name==='C300-老报宋.ttf'&&await new FontFace('PressCheck','local("Old Newspapers Sung")').load().catch(()=>null)){
-  previewFace('press');return
- }
- const key='local'+faces.size;
- $('apply').disabled=true;
- try{
-  const face=await new FontFace(key,await file.arrayBuffer()).load();
-  if(!$('optionsDialog').open)return;
-  document.fonts.add(face);
-  faces.set(key,key+',var(--serif)');
-  $('typeSelect').add(new Option(file.name,key));
-  previewFace(key)
- }catch{$('fontNote').textContent='无法读取字体，请选择 TTF、OTF 或 WOFF 文件。'}
- finally{$('apply').disabled=false}
-};
+async function identify(){
+ const r=rows[sel],image=$('photo')
+ if(!r?.value?.trim())return notify('请先选择含文字的行')
+ await image.decode()
+ const start=Math.max(0,Math.min(char-3,Array.from(r.value).length-8))
+ const boxes=bounds(r).slice(start,start+8),text=Array.from(r.value).slice(start,start+8).join('')
+ showPicker({image,text,boxes,auto:inferred(r),current:chosen,register,apply:id=>{
+  previewFace(id)
+  if(!$('optionsDialog').open){
+   prefs.face=id;prefs.faceChosen=true
+   try{localStorage.setItem(prefsKey,JSON.stringify({...prefs,face:id.startsWith('local')?'auto':id}))}catch{notify('仅本次有效')}
+  }
+ }})
+}
+$('faceSettings').onclick=$('faceQuick').onclick=identify
 function paper(v){
  previewFace(v.face);
  skin(v.skin);
@@ -356,7 +333,7 @@ function controls(v){
  for(const id of ['ovis','rapid','shapeWeight','contrast'])$(id+'Out').textContent=$(id).value+'%';
  paper(v)
 }
-function pendingPrefs(){return {face:$('typeSelect').value,skin:document.documentElement.dataset.skin,ovis:+$('ovis').value,rapid:+$('rapid').value,shapeWeight:+$('shapeWeight').value,contrast:+$('contrast').value,gray:$('gray').checked}}
+function pendingPrefs(){return {faceChosen:true,face:chosen,skin:document.documentElement.dataset.skin,ovis:+$('ovis').value,rapid:+$('rapid').value,shapeWeight:+$('shapeWeight').value,contrast:+$('contrast').value,gray:$('gray').checked}}
 $('settings').onclick=()=>{controls(prefs);$('optionsDialog').showModal()};
 const weights=['ovis','rapid','shapeWeight'];
 for(const id of weights)$(id).oninput=()=>{
@@ -371,7 +348,7 @@ $('cancelSettings').onclick=()=>$('optionsDialog').close();
 $('optionsDialog').onclose=()=>paper(prefs);
 $('apply').onclick=()=>{
  prefs=pendingPrefs();
- try{localStorage.setItem(prefsKey,JSON.stringify({...prefs,face:prefs.face.startsWith('local')?'old':prefs.face}))}catch{notify('本次设置仅在当前页面生效')}
+ try{localStorage.setItem(prefsKey,JSON.stringify({...prefs,face:prefs.face.startsWith('local')?'auto':prefs.face}))}catch{notify('本次设置仅在当前页面生效')}
  reweight();compare();update();$('optionsDialog').close()
 };
 paper(prefs);
@@ -402,6 +379,11 @@ batch.forEach((p,i)=>{
   if(Array.isArray(b[2])&&last)b[2]=[...(checked?[0]:[]),...b[2].map(i=>i+1)]
  }
  p.rows.forEach((r,i)=>{
+ if(p.engine==='示例'){
+  r.em=i===0?56:48
+  const step=i===0?84:53,center=i===0?372:122,y=i===0?128:238+(i-1)*83
+  r.cells=Array.from(r.text,(_,k)=>[center+k*step-step/2,y-r.em*.84,center+k*step+step/2,y+r.em*.16])
+ }
  let e=draft?.edits.find(v=>v[0]===(restoreOld?prev.rows[i][0]:r.at));
  if(e&&restoreOld&&prev.rows[i][1]!==r.text){
   const old=Array.from(prev.rows[i][1]),now=Array.from(r.text),edit=Array.from(e[1]);
@@ -581,9 +563,9 @@ function draw(){
  const [l,t,u,v]=q,c=chars[j],heat=highlight&&!r.checked.has(j)?heatMap[j]:0;
  let pad=Math.max((v-t)*.08,((v-t)-(u-l)*(/^[0-9]$/.test(c)?2:1.3))/2);
  if(heat)right+=rect([l,t+pad,u,v-pad],colors[heat]);
- let fs=r.em?(($('typeSelect').value==='auto'&&r.titleEm)||r.em)*(r.pageScale||1):Math.min((v-t)*.8,(u-l)*(/[\x00-\x7f]/.test(c)?1.63:.96));
+ let fs=r.em?((chosen==='auto'&&r.titleEm)||r.em)*(r.pageScale||1):Math.min((v-t)*.8,(u-l)*(/[\x00-\x7f]/.test(c)?1.63:.96));
  if(!c.trim())return;
- const wide=r.stretch&&$('typeSelect').value==='auto';
+ const wide=r.stretch&&chosen==='auto';
  const targetWidth=fs*(c.charCodeAt(0)>127?1:/[iIlj]/.test(c)?.32:.62);
  right+='<text class="glyph" '+(wide?'textLength="'+Math.min((u-l)*1.1,r.em*(r.pageScale||1)*r.stretch)+'" lengthAdjust="spacingAndGlyphs" ':targetWidth>(u-l)*(c.charCodeAt(0)>127?1.22:1.06)?'textLength="'+(u-l)+'" lengthAdjust="spacingAndGlyphs" ':'')+'style="font-family:'+esc(faceFor(r)).replaceAll('"','&quot;')+';fill:'+(heat===3?'white':'#111')+'" text-anchor="middle" x="'+(l+u)/2+'" y="'+((t+v)/2+fs*.34)+'" font-size="'+fs+'">'+esc(c)+'</text>';
  });
@@ -855,7 +837,7 @@ $('save').onclick=()=>{
  a.download=batch[0].name+'-全卷.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 };
 document.onkeydown=e=>{
- if(manual.open||modal.open||$('dialog').open||$('optionsDialog').open||e.isComposing)return;
+ if($('faceDialog').open||manual.open||modal.open||$('dialog').open||$('optionsDialog').open||e.isComposing)return;
  if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();$('save').click();return}
  if(e.key==='Escape')field.blur();
  if(!menu.hidden||e.defaultPrevented)return;
