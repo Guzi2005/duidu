@@ -1,6 +1,5 @@
-import {horizontal} from './regions.mjs'
-import {displayLayout} from './layout.js'
 const $=id=>document.getElementById(id),bar=document.querySelector('progress')
+const press=document.documentElement.hasAttribute('data-press')
 const sample=['古者庖犧氏之王天下也','仰則觀象於天，俯則觀法於地','視鳥獸之文與地之宜','近取諸身，遠取諸物','於是始作易八卦，以垂憲象']
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d')
 ctx.fillStyle='#fff';ctx.fillRect(0,0,1080,660)
@@ -17,6 +16,17 @@ sample.forEach((line,i)=>{
  Array.from(line).forEach((c,j)=>ctx.fillText(c,122+j*53,y))
  demoRows.push(row(line,[96,y-45,96+line.length*53,y+8],{示例甲:line,示例乙:line.replace('犧','羲').replace('鳥','烏').replace('憲','惠')}))
 })
+if(press){
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,1080,660)
+ ctx.fillStyle='#201f1b';ctx.lineWidth=3
+ ctx.strokeRect(38,32,1004,596)
+ ctx.fillRect(870,32,3,596);ctx.fillRect(538,32,1,596)
+ ctx.font='68px KaiTi,serif'
+ Array.from('說文解字敘').forEach((ch,i)=>ctx.fillText(ch,954,166+i*96))
+ ctx.font='43px SimSun,serif'
+ const text=sample.join('').replace(/[，；。]/g,'')
+ Array.from(text).forEach((ch,i)=>ctx.fillText(ch,787-Math.floor(i/10)*166,111+i%10*52))
+}
 function page(name,image,w,h,rows,engine,n){
  let proof=''
  for(const r of rows){r.at=proof.length;proof+=r.text+'\n'}
@@ -35,15 +45,16 @@ async function run(job,id=crypto.randomUUID()){
   if(book[0].engine==='报刊')sessionStorage.setItem('pressNew/'+id,'1')
   location.href='/read#'+id
  }catch(e){
-  $('message').textContent=e.message
+  $('message').textContent=e.name==='AbortError'?'':e.message
   busy=false;bar.hidden=true
  }
 }
 $('sample').onclick=()=>run(async()=>[page('說文解字敘',await new Promise(r=>canvas.toBlob(r)),1080,660,demoRows,'示例')],'sample')
+if(press)$('sample').onclick=()=>run(async()=>[page('說文解字敘（竖排示例）',await new Promise(r=>canvas.toBlob(r)),1080,660,[],'报刊')])
 async function refresh(){
- const items=await shelf('get')
+ const items=(await shelf('get')).filter(item=>!press||item.engine==='报刊')
  $('books').replaceChildren()
- if(!items.length)$('books').textContent='尚无文献，可先试读示例。'
+ if(!items.length)$('books').textContent=press?'尚无报刊，可先试用竖排示例。':'尚无文献，可先试读示例。'
  for(const item of items.sort((a,b)=>b.time-a.time)){
   const div=document.createElement('div'),link=document.createElement('a'),info=document.createElement('small'),del=document.createElement('button')
   div.className='book';link.href='/read#'+item.id;link.textContent=item.name
@@ -83,6 +94,7 @@ document.ondrop=e=>{
  run(async()=>{
   const dir=await entry
   if(dir?.kind!=='directory')return readFiles(files)
+  if(press)throw Error('请拖入报刊原图或 PDF。')
   const index=await (await dir.getFileHandle('index.html')).getFile()
   return parseBatch(index,async id=>{
    check(/^\d+$/.test(id))
@@ -130,6 +142,27 @@ function selection(max){
  }
  return result
 }
+function pickPages(name,count){
+ if(count===1)return [1]
+ const dialog=$('pdfPages'),form=dialog.querySelector('form')
+ $('pdfName').textContent=name+'　共 '+count+' 页'
+ $('pdfHint').textContent='例如 1-3,5　每批最多 20 页'
+ $('range').value='1'
+ return new Promise((resolve,reject)=>{
+  let pages
+  dialog.onclose=()=>pages?resolve(pages):reject(new DOMException('取消','AbortError'))
+  $('cancelPages').onclick=()=>dialog.close()
+  form.onsubmit=e=>{
+   e.preventDefault()
+   try{
+    const result=selection(count)
+    if(result.size>20)throw Error('每批最多 20 页。')
+    pages=result;dialog.close()
+   }catch(error){$('pdfHint').textContent=error.message}
+  }
+  dialog.showModal();$('range').select()
+ })
+}
 async function* inputs(files){
  for(const file of files){
   if(file.type==='application/pdf'||/\.pdf$/i.test(file.name)){
@@ -137,7 +170,7 @@ async function* inputs(files){
    pdf.GlobalWorkerOptions.workerSrc='/vendor/pdf.worker.min.mjs'
    const task=pdf.getDocument({data:await file.arrayBuffer(),cMapUrl:'/vendor/cmaps/',cMapPacked:true,standardFontDataUrl:'/vendor/standard_fonts/',wasmUrl:'/vendor/wasm/',isEvalSupported:false});const doc=await task.promise
    try{
-    for(const n of selection(doc.numPages)){
+    for(const n of await pickPages(file.name,doc.numPages)){
      const p=await doc.getPage(n),v=p.getViewport({scale:1}),viewport=p.getViewport({scale:2200/Math.max(v.width,v.height)})
      const c=document.createElement('canvas');c.width=Math.ceil(viewport.width);c.height=Math.ceil(viewport.height)
      await p.render({canvasContext:c.getContext('2d'),viewport}).promise
@@ -159,7 +192,7 @@ async function readFiles(files,originals){
    if(pages.length>=20)throw Error('每批最多 20 页，请缩小选取范围。')
    const bitmap=await createImageBitmap(image),{width:w,height:h}=bitmap;bitmap.close()
    if(w*h>24000000)throw Error('请缩小至 2400 万像素以内。')
-   if(!originals&&$('newspaper').checked){pages.push(page(name,image,w,h,[],'报刊',n));continue}
+   if(!originals&&press){pages.push(page(name,image,w,h,[],'报刊',n));continue}
    $('message').textContent='载入本地识别引擎…'
    if(!worker){
     await new Promise((ok,fail)=>{
@@ -172,6 +205,7 @@ async function readFiles(files,originals){
    }
    let {data}=await worker.recognize(image,{tessedit_pageseg_mode:'3'},{blocks:true})
    if(!data.text.trim())({data}=await worker.recognize(image,{tessedit_pageseg_mode:'6'},{blocks:true}))
+   const {horizontal}=await import('./regions.mjs')
    let rows=[]
    for(const block of data.blocks||[])for(const para of block.paragraphs)for(const line of para.lines){
     if(line.text.trim())rows.push(horizontal(line))
@@ -179,6 +213,7 @@ async function readFiles(files,originals){
    let marks
    if(rows.length<=45&&w*h<=6000000){
     $('message').textContent='核对标题与字框…'
+    const {displayLayout}=await import('./layout.js')
     const source=await createImageBitmap(image)
     try{({rows,marks}=await displayLayout(source,rows,worker))}finally{source.close()}
    }
@@ -190,3 +225,5 @@ async function readFiles(files,originals){
  }finally{await worker?.terminate()}
  return pages
 }
+for(const id of ['pick','sample','batch'])$(id).disabled=false
+if(location.hash!=='#import')$('message').textContent=''

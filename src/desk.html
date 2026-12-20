@@ -187,6 +187,7 @@ __INK_UI__
 const bookId=location.hash.slice(1)
 const batch=bookId&&await shelf('get',bookId)
 if(!batch){location.replace('/');throw Error('请选择文献')}
+if(batch[0]?.engine==='报刊')document.querySelector('.brand').href='/press'
 for(const p of batch){p.url=URL.createObjectURL(p.image);arrange(p)}
 const  $=id=>document.getElementById(id), icons={clean:"M3 4q5-2 9 1 4-3 9-1v16q-5-2-9 1-4-3-9-1zM12 5v16M6 9h3M6 13h3M15 9h3M15 13h3",settings:'M3 6h3m4 0h11M3 12h10m4 0h4M3 18h5m4 0h9M10 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M12 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
 left:'M15 5l-7 7 7 7',right:'M9 5l7 7-7 7',up:'M5 15l7-7 7 7',down:'M5 9l7 7 7-7',
@@ -917,5 +918,5 @@ if(batch[0].engine!=='OvisOCR3'){
 }
 const resumePage=sessionStorage.getItem('layoutReturn/'+bookId);sessionStorage.removeItem('layoutReturn/'+bookId)
 openPage(resumePage!==null&&batch[+resumePage]?+resumePage:batch.reduce((a,p,i)=>Math.max(0,...p.rows.map(score))>Math.max(0,...batch[a].rows.map(score))?i:a,0));
-if(sessionStorage.getItem('pressNew/'+bookId)){sessionStorage.removeItem('pressNew/'+bookId);$('layoutBtn').click()}
+if(sessionStorage.getItem('pressNew/'+bookId)||(page.engine==='报刊'&&!page.press&&!page.rows.length)){sessionStorage.removeItem('pressNew/'+bookId);$('layoutBtn').click()}
 </script></html>
