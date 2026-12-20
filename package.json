@@ -15,6 +15,9 @@
     "@fontsource/noto-serif-sc": "^5.3.2",
     "@fontsource/noto-serif-tc": "^5.3.2",
     "@tesseract.js-data/chi_sim": "^1.0.0",
+    "@tesseract.js-data/chi_sim_vert": "^1.0.0",
+    "@tesseract.js-data/chi_tra": "^1.0.0",
+    "@tesseract.js-data/chi_tra_vert": "^1.0.0",
     "@tesseract.js-data/eng": "^1.0.0",
     "pdfjs-dist": "^6.5.438",
     "tesseract.js": "^7.0.0"

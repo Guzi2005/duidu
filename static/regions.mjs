@@ -1,0 +1,121 @@
+// The editor uses original pixel edges [left,top,right,bottom].
+export const kinds={column:'栏目',image:'插图',rule:'分隔线',heading:'装饰题头',frame:'装饰框',keep:'原图'}
+export const inside=([x,y,r,b],[l,t,u,v])=>(x+r)/2>=l&&(x+r)/2<=u&&(y+b)/2>=t&&(y+b)/2<=v
+export function clampBox(box,w,h){
+ if(box.length!==4||!box.every(Number.isFinite))return
+ const [x,y,r,b]=box.map((v,i)=>Math.round(Math.min(i%2?h:w,Math.max(0,v))))
+ if(r>x&&b>y)return [x,y,r,b]
+}
+const rect=([x,y,w,h])=>[x,y,x+w,y+h]
+function category(name){
+ if(Object.hasOwn(kinds,name))return name
+ if(/frame|border|框/i.test(name))return 'frame'
+ if(/heading|headline|题头/i.test(name))return 'heading'
+ if(/line|separator|rule|分隔|分割/i.test(name))return 'rule'
+ if(/illustration|image|graphic|photo|figure|图片|插图/i.test(name))return 'image'
+ return 'column'
+}
+function coords(el){
+ const points=el.querySelector(':scope > Coords')?.getAttribute('points')
+ if(points){
+  const pairs=points.trim().split(/\s+/).map(p=>p.split(',').map(Number))
+  const x=pairs.map(p=>p[0]),y=pairs.map(p=>p[1])
+  return [Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y)]
+ }
+ const bbox=el.getAttribute('title')?.match(/\bbbox\s+([\d. ]+)/)
+ if(bbox)return bbox[1].trim().split(/ +/).map(Number)
+ return rect(['HPOS','VPOS','WIDTH','HEIGHT'].map(k=>parseFloat(el.getAttribute(k))))
+}
+export function parseRegions(raw,w,h,index=0){
+ let W=w,H=h,out=[]
+ function add(box,kind,label,dir,lines=[],relative=false){
+  const scale=a=>Array.isArray(a)&&a.every(Number.isFinite)&&clampBox(a.map((v,i)=>v*(i%2?h/(relative?100:H):w/(relative?100:W))),w,h)
+  const bounded=scale(box)
+  if(!bounded)return
+  const rows=[]
+  for(const line of lines){
+   const b=scale(line.box)
+   if(b&&line.text)rows.push(makeRow(line.text,b))
+  }
+  out.push({box:bounded,kind:category(kind),label:String(label||'').slice(0,120),dir:dir==='vl'?'vl':/vertical|top-to-bottom|tb-rl|^v/.test(dir)||lines.some(r=>r.box[3]-r.box[1]>2*(r.box[2]-r.box[0]))?'v':'h',rows})
+ }
+ if(/^\s*</.test(raw)){
+  if(/<!ENTITY/i.test(raw))throw Error('不接受 XML 实体声明')
+  const hocr=/\bocr_page\b/.test(raw)
+  let doc
+  if(hocr||/<area\b/i.test(raw)){
+   // Parse into an inert template so source images and scripts are never requested.
+   doc=document.createElement('template');doc.innerHTML=raw;doc=doc.content
+  }else{
+   doc=new DOMParser().parseFromString(raw,'application/xml')
+   if(doc.querySelector('parsererror'))throw Error('XML 解析失败')
+   for(const el of [...doc.querySelectorAll('*')].reverse())if(el.prefix){
+    const copy=doc.createElement(el.localName)
+    for(const a of el.attributes)if(!a.prefix)copy.setAttribute(a.name,a.value)
+    copy.append(...el.childNodes);el.replaceWith(copy)
+   }
+  }
+  if(!hocr&&doc.querySelector('area[coords]')){
+   const maps=doc.querySelectorAll('map')
+   const group=maps.length?maps[maps.length===1?0:index]:doc
+   if(!group)throw Error('未找到对应版面')
+   const source=[...doc.querySelectorAll('img[usemap]')].find(s=>s.getAttribute('usemap')==='#'+group.getAttribute?.('name'))
+   W=+source?.getAttribute('width')||w;H=+source?.getAttribute('height')||h
+   for(const area of group.querySelectorAll('area[coords]')){
+    const nums=area.getAttribute('coords').trim().split(/[,\s]+/).map(Number)
+    const xs=nums.filter((_,i)=>i%2===0),ys=nums.filter((_,i)=>i%2)
+    if(nums.length>=4&&nums.length%2===0)add([Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],'column',area.getAttribute('title')||area.getAttribute('alt'))
+   }
+   if(out.length)return out
+  }
+  const all=doc.querySelectorAll('Page,.ocr_page'),p=all[all.length===1?0:index]
+  if(!p)throw Error('未找到对应页')
+  W=+(p.getAttribute('WIDTH')||p.getAttribute('imageWidth')||coords(p)[2])||w
+  H=+(p.getAttribute('HEIGHT')||p.getAttribute('imageHeight')||coords(p)[3])||h
+  for(const el of p.querySelectorAll('TextBlock,Illustration,GraphicalElement,TextRegion,ImageRegion,GraphicRegion,SeparatorRegion,.ocr_carea,.ocr_photo,.ocr_image,.ocr_separator')){
+   const box=coords(el)
+   const kind=el.localName==='TextRegion'?'column':el.getAttribute('TYPE')||el.getAttribute('type')||el.getAttribute('class')||el.localName
+   let type=category(kind)
+   if(el.localName==='SeparatorRegion')type='rule'
+   if(el.localName==='GraphicalElement'&&!el.hasAttribute('TYPE'))type=(box[2]-box[0])>10*(box[3]-box[1])||(box[3]-box[1])>10*(box[2]-box[0])?'rule':'keep'
+   const lines=[...el.querySelectorAll('TextLine,.ocr_line,.ocrx_line')].map(line=>{
+    const text=line.querySelector('Unicode')?.textContent||[...line.querySelectorAll('String,SP')].map(a=>a.getAttribute('CONTENT')||' ').join('')||(hocr?line.textContent:'')
+    return {box:coords(line),text:text.trim()}
+   })
+   add(box,type,el.getAttribute('LABEL')||el.id,el.getAttribute('readingDirection')||el.getAttribute('DIRECTION')||'',lines)
+  }
+ }else{
+  let data=JSON.parse(raw)
+  if(data.type==='Manifest')data=data.items[data.items.length===1?0:index]
+  if(data.items||data.regions||data.annotations||data.resources||data.shapes){W=+data.width||+data.imageWidth||w;H=+data.height||+data.imageHeight||h}
+  const items=data.type==='Canvas'?data.annotations?.flatMap(a=>a.items||[]):data.regions||data.items||data.annotations||data.resources||data.shapes||(Array.isArray(data)?data:[data])
+  for(const a of items||[]){
+   const target=a.target||a.on||'',sel=target.selector||target
+   const frag=String(sel.value||sel.id||target).match(/xywh=(percent:|pixel:)?([\d.,+-]+)/)
+   const label=a.label?.none?.[0]||a.label?.zh?.[0]||a.label||a.body?.value||a.name
+   const kind=a.kind||a.category||a.type
+   if(frag)add(rect(frag[2].split(',').map(Number)),kind,label,a.dir,[],frag[1]==='percent:')
+   else if(Array.isArray(a.points)&&a.points.length>=2){
+    const xs=a.points.map(p=>p[0]),ys=a.points.map(p=>p[1])
+    add([Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],kind,label,a.dir)
+   }
+   else if(Array.isArray(a.box))add(a.box,kind,label,a.dir)
+   else if(Array.isArray(a.bbox))add(rect(a.bbox),kind,label,a.dir)
+   else add(rect([a.x??a.left,a.y??a.top,a.width??a.w,a.height??a.h].map(Number)),kind,label,a.dir)
+  }
+ }
+ if(!out.length)throw Error('未找到有效区域，请检查文件格式和页码')
+ return out
+}
+export function makeRow(text,box,cells,confidence=100){
+ const chars=Array.from(text)
+ return {box,text,variants:{'版面识别':text.replace(/\s/g,'')},heat:chars.map(()=>confidence<65?1:0),...(cells?.length===chars.length?{cells}:{})}
+}
+export function annotations(regions,w,h,id){
+ const source='urn:duidu:'+id
+ return {'@context':'http://www.w3.org/ns/anno.jsonld',type:'AnnotationPage',id:source+':layout',width:w,height:h,
+ items:regions.map(({box:[x,y,r,b],label,kind,dir},i)=>({
+  id:source+':region:'+i,type:'Annotation',motivation:'describing',kind,dir,
+  body:{type:'TextualBody',value:label||kinds[kind]},target:source+'#xywh='+[x,y,r-x,b-y].join(',')
+ }))}
+}

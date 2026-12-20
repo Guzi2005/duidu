@@ -30,6 +30,7 @@ async function run(job,id=crypto.randomUUID()){
   if(!book.length)throw Error('没有可导入的页面')
   book.forEach((p,i)=>{p.id=String(i+1).padStart(3,'0');p.key=id+'-'+p.id})
   await shelf('put',id,book)
+  if(book[0].engine==='报刊')sessionStorage.setItem('pressNew/'+id,'1')
   location.href='/read#'+id
  }catch(e){
   $('message').textContent=e.message
@@ -144,6 +145,7 @@ async function readFiles(files){
    if(pages.length>=20)throw Error('每批最多 20 页，请缩小选取范围。')
    const bitmap=await createImageBitmap(image),{width:w,height:h}=bitmap;bitmap.close()
    if(w*h>24000000)throw Error('请缩小至 2400 万像素以内。')
+   if($('newspaper').checked){pages.push(page(name,image,w,h,[],'报刊',n));continue}
    $('message').textContent='载入本地识别引擎…'
    if(!worker){
     await new Promise((ok,fail)=>{

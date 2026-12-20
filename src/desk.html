@@ -121,6 +121,7 @@ __SKIN__
 #optionsDialog label:not(.gray){margin:7px 0}
 __INK_STYLE__
 @media(max-width:720px){#faceQuick{display:none}}
+__PRESS_STYLE__
 </style>
 <header>
 <a href="/" class="brand" style="color:inherit;text-decoration:none" title="返回书架"><svg viewBox="0 0 32 32"><path d="M1 1h13v30H1zM18 1h13v30H18z"/><path stroke="white" stroke-width="1.7" d="M5 6h5M5 11h5M5 16h5M22 6h5M22 11h5M22 16h5M22 21h5"/></svg>对读</a>
@@ -133,7 +134,7 @@ __INK_STYLE__
 <button id="faceQuick" title="字体识别">字体识别</button><button id="settings" data-i="settings" title="设置"><span class="wide">设置</span></button><button id="help" data-i="help" title="操作说明"></button>
 </header>
 <nav>
-<div class="row"><span class="roman">I</span><h3>原页</h3><button id="prepBtn" data-i="clean" title="对比并处理扫描页">预处理</button></div>
+<div class="row"><button id="clipToggle" aria-expanded="false" aria-controls="clippings" title="展开或折叠栏目"><svg class="icon" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="1"/><path d="M9 3v18M5 8h1m-1 4h1m-1 4h1"/></svg>栏目</button><button id="layoutBtn">版面</button><button id="prepBtn" data-i="clean" title="对比并处理扫描页">预处理</button></div>
 <div class="tools">
 <button id="minus" data-i="minus" title="缩小"></button><button id="zoom" title="原始大小"></button><button id="plus" data-i="plus" title="放大"></button>
 <div class="sep"></div><button id="fit" data-i="fit" title="完整页面　F"><span class="smallhide">整页</span></button><button id="focusArea" data-i="focus" title="聚焦文字块　G"><span class="smallhide">聚焦</span></button>
@@ -141,7 +142,8 @@ __INK_STYLE__
 </div>
 <div class="row"><span class="roman">II</span><h3>校勘稿</h3><button id="legend" title="分歧由浅至深，点击显隐">异读　<i style="background:var(--low)"></i><i style="background:var(--mid)"></i><i style="background:var(--high)"></i></button></div>
 </nav>
-<main id="pages"><div class="pane"><div class="sheet" id="left"><img draggable="false" id="photo"><svg></svg></div></div><div class="pane"><div class="sheet" id="right"><svg></svg></div></div></main>
+<div id="deskSpace"><aside id="clippings" hidden><div class="row"><strong>栏目</strong><button id="clipDownload" title="下载本栏原图">存图</button><button id="clipClose" aria-label="折叠栏目">‹</button></div><button id="pressPrint">导出图文稿</button><div id="clipList"></div></aside><main id="pages"><div class="pane"><div class="sheet" id="left"><img draggable="false" id="photo"><svg></svg></div></div><div class="pane"><div class="sheet" id="right"><canvas id="facsimile" hidden></canvas><svg></svg></div></div></main></div>
+__PRESS_UI__
 <footer>
 <button id="lens" title="放大原图当前行"><img id="crop" alt=""><strong id="magnification"></strong></button>
 <div id="editor">
@@ -185,7 +187,7 @@ __INK_UI__
 const bookId=location.hash.slice(1)
 const batch=bookId&&await shelf('get',bookId)
 if(!batch){location.replace('/');throw Error('请选择文献')}
-for(const p of batch)p.url=URL.createObjectURL(p.image)
+for(const p of batch){p.url=URL.createObjectURL(p.image);arrange(p)}
 const  $=id=>document.getElementById(id), icons={clean:"M3 4q5-2 9 1 4-3 9-1v16q-5-2-9 1-4-3-9-1zM12 5v16M6 9h3M6 13h3M15 9h3M15 13h3",settings:'M3 6h3m4 0h11M3 12h10m4 0h4M3 18h5m4 0h9M10 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M12 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
 left:'M15 5l-7 7 7 7',right:'M9 5l7 7-7 7',up:'M5 15l7-7 7 7',down:'M5 9l7 7 7-7',
 minus:'M5 12h14',plus:'M5 12h14M12 5v14',check:'M4 12l5 5L20 6',close:'M6 6l12 12M18 6L6 18',
@@ -198,11 +200,11 @@ document.querySelectorAll('[data-i]').forEach(b=>{b.insertAdjacentHTML('afterbeg
 
 let page,index,rows,sel=-1,char=-1,linked=true,highlight=true,active=0,undo=[],redoEdits=[],timer,folder,mode='focus';
 const panes=[$('left'),$('right')],views=[{},{}],field=$('field'),colors=['transparent','var(--low)','var(--mid)','var(--high)'];
-const storeKey=p=>'duidu/2/'+p.key+'/'+hash(p.proof), hash=s=>{let h=0;for(const c of s)h=(h*31+c.codePointAt(0))|0;return h};
+const storeKey=p=>'duidu/2/'+p.key+'/'+hash(p.proof)+(p.press?'/layout-'+hash(JSON.stringify(p.rows.map(r=>[r.orig||r.box,r.text]))):''), hash=s=>{let h=0;for(const c of s)h=(h*31+c.codePointAt(0))|0;return h};
 const normalize=s=>s.replace(/\r\n?/g,'\n').replace(/^\uFEFF/,'');
-function output(p){let s=p.proof;for(const r of [...p.rows].sort((a,b)=>b.at-a.at))s=s.slice(0,r.at)+r.value+s.slice(r.at+r.text.length);return s}
+function output(p){if(p.press&&(p.press.regions.some(a=>a.rows.length)||!p.missing))return p.rows.map(r=>r.value).join('\n');let s=p.proof;for(const r of [...p.rows].sort((a,b)=>b.at-a.at))s=s.slice(0,r.at)+r.value+s.slice(r.at+r.text.length);return s}
 function notify(t){clearTimeout(timer);$('toast').textContent=t;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,3000)}
-function persist(){try{localStorage.setItem(storeKey(page),JSON.stringify({edits:rows.map(r=>[r.at,r.value,[...r.checked]]),saved:page.saved}));$('status').textContent=output(page)===page.saved?'已写入文件':output(page)===page.proof?'本机原稿':'浏览器草稿'}catch{$('status').textContent='仅在内存，请导出'}}
+function persist(){try{localStorage.setItem(storeKey(page),JSON.stringify({edits:page.rows.map(r=>[r.at,r.value,[...r.checked]]),saved:page.saved}));$('status').textContent=output(page)===page.saved?'已写入文件':output(page)===page.proof?'本机原稿':'浏览器草稿'}catch{$('status').textContent='仅在内存，请导出'}}
 
 const prefsKey='duidu/preferences-v1';
 const defaults={ovis:40,rapid:40,shapeWeight:20,contrast:100,gray:false,face:'auto',skin:'mono'};
@@ -379,7 +381,7 @@ batch.forEach((p,i)=>{
   if(Array.isArray(b[2])&&last)b[2]=[...(checked?[0]:[]),...b[2].map(i=>i+1)]
  }
  p.rows.forEach((r,i)=>{
- if(p.engine==='示例'){
+ if(p.engine==='示例'&&r.at<p.proof.length){
   r.em=i===0?56:48
   const step=i===0?84:53,center=i===0?372:122,y=i===0?128:238+(i-1)*83
   r.cells=Array.from(r.text,(_,k)=>[center+k*step-step/2,y-r.em*.84,center+k*step+step/2,y+r.em*.16])
@@ -403,14 +405,15 @@ function openPage(i){
  stopMotion();
  if(i<0||i>=batch.length)return;
  if(document.activeElement===$('prev')||document.activeElement===$('next'))document.activeElement.blur();
- document.querySelectorAll('.hover').forEach(el=>el.hidden=true);index=i;page=batch[i];rows=page.rows;undo=[];redoEdits=[];active=0;
+ document.querySelectorAll('.hover').forEach(el=>el.hidden=true);index=i;page=batch[i];activeClip=null;clipSheets();$('facsimile').hidden=true;rows=page.rows;undo=[];redoEdits=[];active=0;
  $('name').textContent=pageTitle(page);$('name').title=$('name').textContent;
+ thumbnails();
  $('number').textContent=(i+1)+' / '+batch.length;$('prev').disabled=!i;$('next').disabled=i===batch.length-1;
  restore(page);
  panes.forEach(p=>{p.style.width=page.w+'px';p.style.height=page.h+'px';p.querySelector('svg').setAttribute('viewBox','0 0 '+page.w+' '+page.h)});
  $('rail').children[i].scrollIntoView({block:'nearest'});
  const first=rows.reduce((a,r,k)=>a<0||score(r)>score(rows[a])?k:a,-1);
- pick(first,-1,false);if(rows.some(r=>r.box[3]-r.box[1]>page.h*.14))fit();else focusBlock();
+ pick(first,-1,false);if(page.press||rows.some(r=>r.box[3]-r.box[1]>page.h*.14))fit();else focusBlock();
  persist();
  if(page.missing||page.limited)notify('请查看校记，有未定位文字或识别截断');
 }
@@ -424,7 +427,7 @@ const marks=panes.map(p=>['row','char'].map(type=>{
 function markTarget(){
  const r=rows[sel];if(!r)return null;
  const [x,y,a,b]=r.box,[l,t,u,v]=bounds(r)[char]||r.box;
- return [0,y,page.w,b,l,t+(v-t)*.04,u,v-(v-t)*.04]
+ return [page.press?x:0,y,page.press?a:page.w,b,l,t+(v-t)*.04,u,v-(v-t)*.04]
 }
 function paintMark(mark){
  displayMark=mark;
@@ -483,9 +486,9 @@ function frame(x,y,r,b){
  let [w,h]=size(),z=Math.max(.02,Math.min((w-30)/(r-x),(h-30)/(b-y),8));
  for(let v of views)Object.assign(v,{x:(x+r)/2,y:(y+b)/2,z});apply()
 }
-function fit(){mode='fit';frame(0,0,page.w,page.h)}
+function fit(){mode='fit';frame(...(sectionBox||[0,0,page.w,page.h]))}
 function focusBlock(){
- if(!rows.length)return fit();
+ if(!rows.length||activeClip)return fit();
  mode='focus';let box=rows[sel].box,lo=box[1],hi=box[3],gap=page.h*.16;
  for(let n=0;n<rows.length;n++)for(let {box:b} of rows)if(b[1]<hi+gap&&b[3]>lo-gap){lo=Math.min(lo,b[1]);hi=Math.max(hi,b[3])}
  let blocks=rows.filter(r=>r.box[1]>=lo&&r.box[3]<=hi),x=Math.min(...blocks.map(r=>r.box[0])),right=Math.max(...blocks.map(r=>r.box[2]));
@@ -693,7 +696,7 @@ function nextChar(dir,anchor=char){
  const list=[];
  rows.forEach((r,i)=>{pendingHeat(r).forEach((v,k)=>{if(v)list.push([i,k])})});
  if(!list.length){notify('本页异读已全部确认');return}
- const order=([i,j],[k,l])=>rows[i].at-rows[k].at||j-l;
+ const order=([i,j],[k,l])=>(page.press?i-k:rows[i].at-rows[k].at)||j-l;
  list.sort(order);
  if(dir<0)list.reverse();
  const [i,j]=list.find(pair=>dir*order(pair,[sel,anchor])>0)||list[0];
@@ -722,7 +725,7 @@ $('sources').onclick=()=>{
  for(let [s,t] of [['初始稿',r.text],...Object.entries(r.variants)])item(s,t||'未检出',()=>{change(t,false);char=0;focusChar()}).disabled=!t
 };
 $('lens').onclick=()=>{
- if(mode==='detail')return focusBlock();
+ if(!rows[sel])return;if(mode==='detail')return focusBlock();
  const [x,y,a,b]=rows[sel].box,box=bounds(rows[sel])[char]||rows[sel].box;
  let mid=(box[0]+box[2])/2,half=Math.min((a-x)/2+6,7*(b-y));
  mode='detail';frame(mid-half,y-2*(b-y),mid+half,b+2*(b-y))
@@ -737,7 +740,7 @@ function pick(i,j=-1,reveal=true){
  char=j<0&&r?(Math.max(0,pendingHeat(r).indexOf(peak(r)||-1))):j;field.value=r?.value??'';
  compare();update();
  if(r&&reveal&&from)glide(from);
- if(document.activeElement===field)focusChar()
+ if(r&&document.activeElement===field)focusChar()
 }
 function change(value,approve,reset=false){
  stopMotion();
@@ -822,7 +825,7 @@ panes.forEach((sheet,i)=>{
  let hover=rows.find(r=>x>=r.box[0]&&x<=r.box[2]&&y>=r.box[1]&&y<=r.box[3]);
  panel.style.cursor=hover?'pointer':'grab';
  for(let p of panes){let el=p.querySelector('.hover');if(!el){el=document.createElement('div');el.className='hover';el.style.cssText='pointer-events:none;position:absolute;background:var(--wash)';p.append(el)}
- el.hidden=!hover||hover===rows[sel];if(!el.hidden){const [,t,,b]=hover.box;Object.assign(el.style,{left:'0',top:t+'px',width:'100%',height:(b-t)+'px'})}}
+ el.hidden=!hover||hover===rows[sel];if(!el.hidden){const [l,t,r,b]=hover.box;Object.assign(el.style,{left:page.press?l+'px':'0',top:t+'px',width:page.press?(r-l)+'px':'100%',height:(b-t)+'px'})}}
  return}let dx=e.clientX-start[0],dy=e.clientY-start[1],v=views[i];if(Math.hypot(dx,dy)<4)return;clearTimeout(hold);start[4]=true;mode='manual';v.x=start[2]-dx/v.z;v.y=start[3]-dy/v.z;sync()};
  panel.onpointerleave=()=>document.querySelectorAll('.hover').forEach(el=>el.hidden=true);
  panel.onpointercancel=()=>{start=null;clearTimeout(hold)};
@@ -837,14 +840,14 @@ function dialog(title,text){$('heading').textContent=title;$('memo').textContent
 $('close').onclick=()=>$('dialog').close();
 $('notes').onclick=()=>dialog('校记　'+page.id,page.note+(page.missing?'\n未定位 '+page.missing+' 字，仍保留在导出稿中。':'')+(page.limited?'\n识别长度超限，需分区重读。':'')+'\n\n本页全文\n'+output(page));
 $('help').onclick=()=>dialog('对读操作','Ctrl+Z 撤销或退笔，Ctrl+Y 或 Ctrl+Shift+Z 重做。手写时按 Backspace 退笔，Shift+Delete 清空，Ctrl+Enter 确认。输入框内使用系统文字撤销。\n\n单击原页或校勘稿上的字确认，右键查看该字候选。选择候选会替换并确认这一个字。触屏长按选字。原图按行框估算字位。拖动移动纸面，滚轮缩放，点击放大镜聚焦本行。\n\n灰底越深，分歧越大。缺字以深色提示。每个圆环表示该字的加权得票占比，来源见悬停提示。实线方框为当前选字。点击“异读”隐藏底色。\n\n点击候选只替换一个字。整行对照中可换整行。单击、选择候选或按回车确认后，自动滑到本页下一个疑字。左右键切换疑字，上下键选行，Page Up 和 Page Down 翻页。编辑时左右键移动光标，按 Esc 退出编辑。点击进度条选行，点击页码翻页。F 查看整页，G 聚焦文字块。\n\n浏览器自动暂存校改。点击左上角返回书架。导出全卷可保存全部校勘文本。');
-$('export').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([output(page)],{type:'text/plain;charset=utf-8'}));a.download=page.name+'-'+page.id+'-校勘稿.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+$('export').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([activeClip?rows.map(r=>r.value).join('\n'):output(page)],{type:'text/plain;charset=utf-8'}));a.download=page.name+'-'+page.id+'-校勘稿.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
 $('save').onclick=()=>{
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob([batch.map(output).join('\n\n')],{type:'text/plain;charset=utf-8'}))
  a.download=batch[0].name+'-全卷.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 };
 document.onkeydown=e=>{
- if($('faceDialog').open||manual.open||modal.open||$('dialog').open||$('optionsDialog').open||e.isComposing)return;
+ if($('pressEdit').open||$('faceDialog').open||manual.open||modal.open||$('dialog').open||$('optionsDialog').open||e.isComposing)return;
  if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();$('save').click();return}
  const action=historyKey(e);
  if(action&&!e.defaultPrevented&&!e.target.matches('input,textarea,[contenteditable]')){
@@ -864,10 +867,11 @@ document.onkeydown=e=>{
 new ResizeObserver(()=>{inspect();if(mode==='fit')fit();else if(mode==='focus')focusBlock();else apply()}).observe($('pages'));
 __INK_SCRIPT__
 __PROCESSING__
+__CLIPS__
 if(batch[0].engine!=='OvisOCR3'){
  $('rapid').closest('section').hidden=true
 }
-openPage(batch.reduce((a,p,i)=>Math.max(0,...p.rows.map(score))>Math.max(0,...batch[a].rows.map(score))?i:a,0));
+const resumePage=sessionStorage.getItem('layoutReturn/'+bookId);sessionStorage.removeItem('layoutReturn/'+bookId)
+openPage(resumePage!==null&&batch[+resumePage]?+resumePage:batch.reduce((a,p,i)=>Math.max(0,...p.rows.map(score))>Math.max(0,...batch[a].rows.map(score))?i:a,0));
+if(sessionStorage.getItem('pressNew/'+bookId)){sessionStorage.removeItem('pressNew/'+bookId);$('layoutBtn').click()}
 </script></html>
-
-

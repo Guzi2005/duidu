@@ -9,3 +9,4 @@ https://github.com/tesseract-ocr/tessdata_fast
 示例为许慎《说文解字叙》节选，电脑排印。示例中的识别分歧为演示用。
 Noto Serif SC / TC / HK / JP · SIL Open Font License 1.1
 许可文件见 /files/LICENSE-sc.txt、/files/LICENSE-tc.txt、/files/LICENSE-hk.txt、/files/LICENSE-jp.txt
+报刊识别字库来自 @tesseract.js-data/chi_tra、chi_tra_vert、chi_sim_vert 的 4.0.0_best_int。

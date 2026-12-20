@@ -1,0 +1,155 @@
+import {makeRow} from './regions.mjs'
+export function cut(image,[x,y,r,b],limit=Infinity){
+ const c=document.createElement('canvas'),scale=Math.min(1,limit/Math.max(r-x,b-y))
+ c.width=Math.max(1,Math.round((r-x)*scale));c.height=Math.max(1,Math.round((b-y)*scale))
+ c.getContext('2d').drawImage(image,x,y,r-x,b-y,0,0,c.width,c.height)
+ return c
+}
+// Re-segment an upright CJK column using valleys in its horizontal ink projection.
+// The rotated recognizer can put adjacent characters into overlapping boxes.
+function verticalCells(g,line,n,x,y,right){
+ const {x0,x1,y0,y1}=line,span=x1-x0,width=y1-y0
+ if(!n||span<n||width<1)return
+ const data=g.getImageData(right-x-y1,x0,width,span).data
+ const profile=new Float32Array(span)
+ for(let i=0;i<span*width;i++)if(data[i*4+1]<162)profile[Math.floor(i/width)]++
+ const cuts=[0],pitch=span/n
+ for(let j=1;j<n;j++){
+  const target=pitch*j
+  let min=Infinity,best=Math.round(target)
+  for(let k=Math.max(cuts.at(-1)+1,Math.ceil(target-pitch*.32));k<=target+pitch*.32&&k<span;k++){
+   const score=(profile[k]+.5*(profile[k-1]+(profile[k+1]||0)))/width+Math.abs(k-target)/pitch*.3
+   if(score<min){best=k;min=score}
+  }
+  cuts.push(best)
+ }
+ cuts.push(span)
+ return cuts.slice(1).map((end,j)=>{
+  let a=cuts[j],b=end
+  while(a<b-1&&!profile[a])a++
+  while(b>a+1&&!profile[b-1])b--
+  const mid=(a+b)/2,half=Math.min(width*.55,mid-cuts[j],end-mid)
+  return [right-y1,y+x0+mid-half,right-y0,y+x0+mid+half]
+ })
+}
+export async function recognize(image,regions,language,status){
+ if(!window.Tesseract)await new Promise((ok,fail)=>{
+  const s=document.createElement('script');s.src='/vendor/tesseract.min.js';s.onload=ok
+  s.onerror=()=>fail(Error('载入识别引擎失败'));document.head.append(s)
+ })
+ const jobs=regions.filter(r=>r.kind==='column'),results=[]
+ let worker,lang
+ try{
+  for(const [i,region] of jobs.entries()){
+   const vertical=region.dir!=='h',key=language+(vertical?'_vert':'')
+   status('载入字库　'+(i+1)+' / '+jobs.length)
+   if(lang!==key){
+    await worker?.terminate();worker=null
+    worker=await Tesseract.createWorker(key,1,{workerPath:'/vendor/worker.min.js',workerBlobURL:false,langPath:location.origin+'/vendor',corePath:location.origin+'/vendor'})
+    lang=key
+   }
+   const [x,y,r,b]=region.box,c=cut(image,region.box),g=c.getContext('2d')
+   g.fillStyle='white'
+   for(const a of regions){
+    if(a.kind==='column')continue
+    const [l,t,u,v]=a.box
+    if(a.kind==='frame'){g.strokeStyle='white';g.lineWidth=8;g.strokeRect(l-x,t-y,u-l,v-t)}
+    else g.fillRect(l-x,t-y,u-l,v-t)
+   }
+   // Vertical traineddata reads a counterclockwise rotated column as a horizontal line.
+   let input=c
+   if(vertical){
+    input=document.createElement('canvas');input.width=c.height;input.height=c.width
+    const ctx=input.getContext('2d');ctx.translate(0,c.width);ctx.rotate(-Math.PI/2);ctx.drawImage(c,0,0)
+   }
+   status('识别栏目　'+(i+1)+' / '+jobs.length)
+   const {data}=await worker.recognize(input,{tessedit_pageseg_mode:'6'},{blocks:true})
+   const map=({x0,y0,x1,y1})=>vertical?[r-y1,y+x0,r-y0,y+x1]:[x+x0,y+y0,x+x1,y+y1]
+   const lines=[]
+   for(const block of data.blocks||[])for(const para of block.paragraphs)for(const line of para.lines){
+    const text=line.text.replace(/\s+/g,'')
+    if(!text)continue
+    const symbols=line.words.flatMap(w=>w.symbols||[])
+    const cells=symbols.map(s=>map(s.bbox))
+    const row=makeRow(text,map(line.bbox),vertical?verticalCells(g,line.bbox,Array.from(text).length,x,y,r):symbols.map(s=>s.text).join('')===text?cells:null,line.confidence)
+    if(vertical)row.em=Math.min(row.box[2]-row.box[0],(row.box[3]-row.box[1])/Array.from(text).length)*1.07
+    lines.push(row)
+   }
+   if(vertical)lines.sort((a,b)=>region.dir==='vl'?a.box[0]-b.box[0]:b.box[0]-a.box[0])
+   results.push(lines)
+  }
+ }finally{await worker?.terminate()}
+ return results
+}
+// Long dark runs find rules independently of the OCR result. Overlapping runs
+// merge into a single strip. Connected ink tiles outside text suggest artwork.
+export function detect(image,rows,vertical){
+ const W=image.naturalWidth,H=image.naturalHeight
+ const c=cut(image,[0,0,W,H],1600),w=c.width,h=c.height
+ const rgba=c.getContext('2d').getImageData(0,0,w,h).data
+ const ink=new Uint8Array(w*h)
+ for(let i=0;i<ink.length;i++)ink[i]=rgba[i*4+3]>80&&rgba[i*4+1]<155?1:0
+ const found=[],toPage=([x,y,r,b])=>[x*W/w,y*H/h,r*W/w,b*H/h].map(Math.round)
+ function runs(flip){
+  const a=flip?h:w,b=flip?w:h,lines=[]
+  for(let j=0;j<b;j++){
+   let start=-1,end=-1
+   for(let i=0;i<=a;i++){
+    if(i<a&&ink[flip?i*w+j:j*w+i]){if(start<0)start=i;end=i}
+    if(start<0||i<a&&i-end<3)continue
+    if(end-start>a*.16){
+     const last=lines.find(l=>j-l[3]<4&&Math.min(l[2],end)-Math.max(l[0],start)>.75*(end-start))
+     if(last){last[0]=Math.min(last[0],start);last[2]=Math.max(last[2],end);last[3]=j}
+     else lines.push([start,j,end,j])
+    }
+    start=-1
+   }
+  }
+  return lines.filter(([x,y,r,t])=>t-y<Math.max(6,b*.009)).map(([x,y,r,t])=>{
+   y=Math.max(0,y-2);t=Math.min(b,t+3)
+   return flip?[y,x,t,r+1]:[x,y,r+1,t]
+  })
+ }
+ const rules=[...runs(true),...runs(false)]
+ function erase([x,y,r,b]){for(let j=Math.max(y,0);j<Math.min(h,b);j++)ink.fill(0,j*w+Math.max(x,0),j*w+Math.min(w,r))}
+ for(const box of rules){erase(box);found.push({kind:'rule',box:toPage(box)})}
+ for(const r of rows){
+  const [x,y,u,v]=r.orig||r.box
+  erase([Math.floor(x*w/W),Math.floor(y*h/H),Math.ceil(u*w/W),Math.ceil(v*h/H)])
+ }
+ const step=Math.max(5,Math.round(Math.max(w,h)/130)),nx=Math.ceil(w/step),ny=Math.ceil(h/step)
+ const grid=new Uint16Array(nx*ny)
+ for(let i=0;i<ink.length;i++)if(ink[i])grid[Math.floor(i%w/step)+Math.floor(i/w/step)*nx]++
+ const min=step*step*.06
+ for(let i=0;i<grid.length;i++)if(grid[i]>min){
+  const q=[i];let x=w,y=h,r=0,b=0,total=0
+  for(let k=0;k<q.length;k++){
+   const n=q[k];if(grid[n]<=min)continue
+   total+=grid[n];grid[n]=0
+   const u=n%nx*step,v=Math.floor(n/nx)*step
+   x=Math.min(x,u);y=Math.min(y,v);r=Math.max(r,u+step);b=Math.max(b,v+step)
+   for(const m of [n-1,n+1,n-nx,n+nx])if(grid[m]>min&&Math.abs(n%nx-m%nx)<=1)q.push(m)
+  }
+  const area=(r-x)*(b-y)
+  if(area<w*h*.004||area>w*h*.65||Math.min(r-x,b-y)<step*3||total/area<.11)continue
+  const box=toPage([x,y,Math.min(w,r),Math.min(h,b)])
+  if(rows.some(t=>{const [l,a,u,v]=t.orig||t.box;return (l+u)/2>box[0]&&(l+u)/2<box[2]&&(a+v)/2>box[1]&&(a+v)/2<box[3]}))continue
+  found.push({box,kind:(r-x)>3*(b-y)?'heading':'image'})
+ }
+ // Four aligned rules form a border. Preserve only its rim, keeping inner text editable.
+ const edges=rules.filter(([x,y,u,v])=>u-x>v-y),sides=rules.filter(([x,y,u,v])=>u-x<v-y)
+ for(const [x,y,r] of edges){
+  const side=sides.find(a=>Math.abs(a[0]-x)<6&&Math.abs(a[1]-y)<6)
+  if(!side)continue
+  const b=side[3]
+  if(edges.some(a=>Math.abs(a[1]-b)<7&&Math.abs(a[0]-x)<7&&Math.abs(a[2]-r)<7)&&
+     sides.some(a=>Math.abs(a[0]-r)<7&&Math.abs(a[1]-y)<7&&Math.abs(a[3]-b)<7))
+    found.push({kind:'frame',box:toPage([x,y,r,b])})
+ }
+ const cols=rules.filter(([x,y,r,b])=>b-y>h*.42&&x>w*.05&&x<w*.95).sort((a,b)=>a[0]-b[0])
+ const cuts=[0,...cols.map(a=>a[0]),w]
+ const articles=[]
+ for(let i=1;i<cuts.length;i++)if(cuts[i]-cuts[i-1]>w*.06)
+  articles.push({box:toPage([cuts[i-1],0,cuts[i],h]),kind:'column',dir:vertical?'v':'h'})
+ return [...(vertical?articles.reverse():articles),...found].map(a=>({label:'',dir:'h',rows:[],...a}))
+}

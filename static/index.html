@@ -30,6 +30,7 @@ body.drag{outline:3px dashed #468477;outline-offset:-6px}progress{width:100%;acc
 <h1>打开一页文献</h1>
 <p>将扫描页与识别稿并排对读。遇到疑字，右键查看异读，或沿原字描红、拆字查找。</p>
 <div class="actions"><button id="pick" class="primary">选择图片或 PDF</button><button id="batch">导入 OvisOCR3 批次</button></div>
+<label><input type="checkbox" id="newspaper"> 报刊分栏或竖排　先划版面，再识别</label>
 <input hidden multiple type="file" id="files" accept="image/png,image/jpeg,image/webp,application/pdf">
 <input hidden type="file" id="folder" webkitdirectory multiple>
 <label>PDF 页码　<input id="range" type="text" value="1" placeholder="示例 1-3,5">　每次最多 20 页</label>
