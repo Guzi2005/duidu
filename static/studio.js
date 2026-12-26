@@ -57,7 +57,9 @@ export async function openStudio({photo,press,rows=[],box,name,download,proofInk
  el('Font').value='ma-shan-zheng';el('Text').value='';el('Undo').disabled=true
  el('Lang').value=press?.lang==='chi_tra'?'chi_tra':'chi_sim'
  el('Tone').value='dark';el('Span').value=96
+ let fitted=true
  function zoom(f){
+  fitted=!f
   scale=f?Math.max(.025,Math.min(10,scale*f)):Math.min((view.clientWidth-20)/w,(view.clientHeight-20)/h)
   canvas.style.width=w*scale+'px';canvas.style.height=h*scale+'px'
  }
@@ -261,9 +263,11 @@ export async function openStudio({photo,press,rows=[],box,name,download,proofInk
  el('Undo').onclick=()=>{original=previous;previous=null;el('Undo').disabled=true;invalidate();render('Orig')}
  el('Less').onclick=()=>zoom(.8);el('Fit').onclick=()=>zoom();el('More').onclick=()=>zoom(1.25)
  el('Exit').onclick=()=>dlg.close()
+ const resize=new ResizeObserver(()=>{if(fitted&&dlg.open)zoom()})
+ resize.observe(view)
  dlg.onclose=closeSession
  function closeSession(){
-  version++;canvas.width=el('Strip').width=0
+  resize.disconnect();version++;canvas.width=el('Strip').width=0
   for(const item of dlg.querySelectorAll('*'))for(const event of ['onclick','oninput','onpointerdown','onpointermove','onpointerup','onpointercancel'])if(item[event])item[event]=null
   dlg.onclose=null
  }

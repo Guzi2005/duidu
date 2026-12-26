@@ -252,6 +252,9 @@ export function mountPress({getPage,save}){
   })
  }
  $('pressMore').onclick=()=>zoom(1.3);$('pressLess').onclick=()=>zoom(.77);$('pressFit').onclick=()=>zoom()
+ window.addEventListener('resize',()=>{
+  if(dlg.open&&p&&!drag&&!path.length)zoom()
+ })
  const point=e=>{
   const rect=canvas.getBoundingClientRect()
   return [Math.round((e.clientX-rect.left)*p.w/rect.width),Math.round((e.clientY-rect.top)*p.h/rect.height)].map((v,i)=>Math.min(i?p.h:p.w,Math.max(0,v)))
