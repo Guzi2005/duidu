@@ -99,3 +99,9 @@
 #artPanel #artHits button{display:block;max-width:none;width:100%;text-align:left;border:0;color:var(--ink);font-size:15px}
 #artPanel #artHits button:is(:hover,[aria-pressed=true]){background:#58cfea40;color:var(--ink)}
 #artPanel #artGroup{flex:1 1 105px}
+#stickerDialog{padding:0;width:min(920px,96vw);max-height:94dvh;border:1px solid var(--ink)}
+#stickerDialog select{max-width:100%}
+#cutSheet{display:grid;place-items:center;padding:18px;height:60dvh;background:repeating-conic-gradient(#eee 0 25%,white 0 50%) 0 0/22px 22px}
+#cutSheet.dark{background:#476373}
+#cutSheet canvas{max-width:100%;max-height:calc(60dvh - 36px);min-width:0;object-fit:contain}
+#stickerDialog .pressTop:last-child{border:0;border-top:1px solid var(--rule);font-size:14px}

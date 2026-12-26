@@ -121,3 +121,17 @@ test('自动倾斜估计兼顾竖排报刊与横排',()=>{
  close(ha,2.4,.35,'horizontal line skew correction')
  assert.equal(estimate(sheet(320,320,()=>false),320,320),null)
 })
+
+test('留白去点只填孤立黑点，保留邻近字迹、长线、彩墨和纸色',()=>{
+ const w=120,h=80,src=new Uint8ClampedArray(w*h*4)
+ for(let i=0;i<w*h;i++)src.set([248,240,233,255],4*i)
+ const dot=(x,y,c=[0,0,0,255])=>src.set(c,4*(y*w+x))
+ for(let y=19;y<=21;y++)for(let x=15;x<18;x++)dot(x,y)
+ dot(40,40);dot(44,40);dot(60,50,[150,5,0,255])
+ for(let x=80;x<=90;x++)dot(x,38)
+ const expected=src.slice()
+ for(let y=19;y<=21;y++)for(let x=15;x<18;x++)expected.set([248,240,233,255],4*(y*w+x))
+ assert.deepEqual(processPage(src.slice(),w,h,base({dust:true,diameter:4})),expected)
+ assert.deepEqual(processPage(src.slice(),w,h,base({dust:true,diameter:2})),src)
+ assert.deepEqual(processPage(src.slice(),w,h,base({dust:true,diameter:4,reserved:[[14,15,20,26]]})),src)
+})

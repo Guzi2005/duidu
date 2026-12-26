@@ -141,6 +141,51 @@ function processPage(src,w,h,p){
    for(let ch=0;ch<3;ch++)src[k+ch]=(src[k+ch]+lift)*gain
   }
  }
+ if(p.dust){
+  // Bounded 8-connected components. Reject strokes, neighbouring type,
+  // tinted marks and non-paper backgrounds before sampling the paper rim.
+  const size=Math.max(1,Math.min(10,Math.round(p.diameter)||4))
+  const gap=Math.max(5,Math.min(18,Math.round(Math.min(w,h)/240)))
+  const seen=new Uint8Array(w*h),queue=new Int32Array(size*size+1)
+  for(const [x,y,r,b] of p.reserved||[]){
+   const left=Math.max(0,Math.floor(x)-1),right=Math.min(w,Math.ceil(r)+1)
+   for(let j=Math.max(0,Math.floor(y)-1);j<Math.min(h,b+1);j++)seen.fill(2,j*w+left,j*w+right)
+  }
+  for(let i=0;i<lum.length;i++){
+   if(lum[i]>170||seen[i])continue
+   let l=i%w,r=l,t=Math.floor(i/w),b=t,n=1
+   if(l<=gap||t<=gap||l>=w-gap-1||t>=h-gap-1)continue
+   const paper=bg[Math.floor(t/unit)*cols+Math.floor(l/unit)]
+   if(paper<190||paper-lum[i]<65)continue
+   const threshold=paper-34
+   queue[0]=i;seen[i]=1
+   let ok=true
+   search:for(let j=0;j<n;j++){
+    const k=queue[j],x=k%w,y=Math.floor(k/w),z=k*4
+    l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)
+    if(r-l>=size||b-t>=size||x<=gap||x>=w-gap-1||y<=gap||y>=h-gap-1||
+     Math.max(src[z],src[z+1],src[z+2])-Math.min(src[z],src[z+1],src[z+2])>42){ok=false;break}
+    for(let v=k-w;v<=k+w;v+=w)for(let m=v-1;m<=v+1;m++){
+     if(lum[m]>=threshold)continue
+     if(seen[m]===2||n>=queue.length){ok=false;break search}
+     if(!seen[m]){seen[m]=1;queue[n++]=m}
+    }
+   }
+   if(ok&&(r-l>2*(b-t+1)||b-t>2*(r-l+1)))ok=false
+   if(ok){
+    rim:for(let y=t-gap;y<=b+gap;y++)for(let x=l-gap;x<=r+gap;x++){
+     const k=y*w+x
+     if(seen[k]!==1&&lum[k]<threshold){ok=false;break rim}
+    }
+   }
+   for(let j=0;j<n;j++)seen[queue[j]]=2
+   if(!ok)continue
+   for(let y=t-1;y<=b+1;y++)for(let x=l-1;x<=r+1;x++){
+    const k=4*(y*w+x),a=4*(y*w+l-2),z=4*(y*w+r+2),u=(x-l+2)/(r-l+4)
+    for(let c=0;c<3;c++)src[k+c]=src[a+c]*(1-u)+src[z+c]*u
+   }
+  }
+ }
  if(!(p.flat&&p.bend||p.tilt&&p.angle||quad))return src;
  dst.fill(255);
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -164,14 +209,14 @@ function processPage(src,w,h,p){
  return dst
 }
 
-const blank={flat:false,bend:30,tilt:false,angle:0,shadow:false,width:30,strength:80,bleed:false,suppress:60,side:'left',perspective:false,quad:null};
+const blank={flat:false,bend:30,tilt:false,angle:0,shadow:false,width:30,strength:80,dust:false,diameter:4,bleed:false,suppress:60,side:'left',perspective:false,quad:null};
 const cleanupKey=p=>'duidu/clean/1/'+p.key;
 const hasQuad=p=>{
  if(!p||p.perspective===false)return false;
  const q=normalizeQuad(p.quad||p.corners);
  return !!(q&&homography(q))
 };
-const hasEffect=p=>!!((p.tilt&&p.angle)||(p.flat&&p.bend)||(p.shadow&&p.strength)||(p.bleed&&p.suppress)||hasQuad(p));
+const hasEffect=p=>!!((p.tilt&&p.angle)||(p.flat&&p.bend)||(p.shadow&&p.strength)||p.dust||(p.bleed&&p.suppress)||hasQuad(p));
 function loadSettings(saved,p=page){
  const s={...blank,...saved};
  if(saved&&(saved.quad||saved.corners)&&saved.perspective===undefined)s.perspective=true;
@@ -182,7 +227,7 @@ function loadSettings(saved,p=page){
 function copySettings(s=prep){return {...s,quad:s.quad?s.quad.map(v=>v.slice()):null}}
 let resultSettings=null,prep={},camera={},split=.5,pair=false,rawImage,processed,task=0,worker,queued,displayURL,displayPage,auto=false;
 let picking=false,quadDraft=[],quadError='';
-const zone=$('deskView'),modal=$('prep'),controlsMap={bend:'flat',angle:'tilt',width:'shadow',strength:'shadow',suppress:'bleed'};
+const zone=$('deskView'),modal=$('prep'),controlsMap={bend:'flat',angle:'tilt',width:'shadow',strength:'shadow',suppress:'bleed',diameter:'dust'};
 const code=[normalizeQuad,homography,project,geometry,estimate,processPage].map(fn=>fn.toString()).join('\n')+
   '\nlet image; onmessage=({data:d})=>{if(d.image)image=d.image;let {width:w,height:h,data:src}=image;let a=d.auto?estimate(src,w,h):null;if(d.auto)d.p.angle=a??0;const pixels=processPage(src.slice(),w,h,d.p);postMessage({id:d.id,a,pixels},[pixels.buffer])}';
 const workerURL=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
@@ -192,12 +237,12 @@ function ready(ok,msg){
  $('prepStatus').textContent=msg
 }
 function recolor(){
- for(const id of ['flat','tilt','shadow','bleed']){
+ for(const id of ['flat','tilt','shadow','bleed','dust']){
   $(id).checked=prep[id];$(id).closest('article').classList.toggle('off',!prep[id])
  }
  const on=hasQuad(prep);$('perspective').checked=on;$('perspective').closest('article').classList.toggle('off',!on);
  for(const id in controlsMap){
-  $(id).value=prep[id];$(id+'Label').textContent=id==='angle'?Number(prep[id]).toFixed(2)+'°':prep[id]+'%'
+  $(id).value=prep[id];$(id+'Label').textContent=id==='angle'?Number(prep[id]).toFixed(2)+'°':prep[id]+(id==='diameter'?' px':'%')
  }
  $('west').classList.toggle('on',prep.side==='left');$('east').classList.toggle('on',prep.side==='right');
  updateQuadUI()
@@ -244,7 +289,9 @@ function startJob(){
   if(auto){prep.angle=data.a??0;auto=false;recolor();if(data.a===null)msg='文字不足，请手动调节角度。'}
   ctx.putImageData(new ImageData(data.pixels,page.w,page.h),0,0);processed=buffer;finish(msg)
  };
- worker.postMessage({id,image,p:prep,auto},[image.data.buffer])
+ const reserved=prep.dust?(page.press?.regions??scanLayout(page.paperSample,page.w,page.h))
+  .filter(a=>a.preserve||a.kind==='image'||a.kind==='keep').map(a=>a.box):[]
+ worker.postMessage({id,image,p:{...prep,reserved},auto},[image.data.buffer])
 }
 function finish(msg){
  resultSettings=copySettings();
@@ -468,7 +515,7 @@ $('perspective').onchange=()=>{
   else{prep.perspective=false;recolor();beginPick()}
  }else{picking=false;quadDraft=[];quadError='';prep.perspective=false;request()}
 };
-for(const id of ['flat','tilt','shadow','bleed'])$(id).onchange=()=>{auto=false;prep[id]=$(id).checked;request()};
+for(const id of ['flat','tilt','shadow','bleed','dust'])$(id).onchange=()=>{auto=false;prep[id]=$(id).checked;request()};
 for(const [id,group] of Object.entries(controlsMap))$(id).oninput=()=>{auto=false;prep[group]=true;prep[id]=+$(id).value;request()};
 $('west').onclick=()=>{prep.side='left';request()};$('east').onclick=()=>{prep.side='right';request()};
 $('downloadPrep').onclick=()=>{

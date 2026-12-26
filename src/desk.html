@@ -227,6 +227,7 @@ function skin(name){
 }
 for(const b of document.querySelectorAll('[data-theme]'))b.onclick=()=>skin(b.dataset.theme);
 import {lineSizes,printLine} from './typeset.mjs'
+import {paperLayout as scanLayout} from './paper-layout.mjs'
 import {scriptOf} from './print-fonts.mjs'
 import {fonts,family,rank,latinText,preferred,fontStack} from './match.js'
 import {showPicker} from './picker.js'
