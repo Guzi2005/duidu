@@ -29,7 +29,7 @@ for(const file of ['worker.min.js','tesseract.min.js']){
  vendor('tesseract.js/dist/'+file+'.LICENSE.txt')
 }
 for(const type of ['','-simd','-relaxedsimd'])vendor('tesseract.js-core/tesseract-core'+type+'-lstm.wasm.js')
-for(const lang of ['eng','rus','deu','fra','spa','chi_sim','chi_tra','chi_sim_vert','chi_tra_vert'])vendor('@tesseract.js-data/'+lang+'/4.0.0_best_int/'+lang+'.traineddata.gz')
+for(const lang of ['eng','rus','deu','fra','spa','chi_sim','chi_tra','chi_sim_vert','chi_tra_vert','jpn','jpn_vert'])vendor('@tesseract.js-data/'+lang+'/4.0.0_best_int/'+lang+'.traineddata.gz')
 for(const file of ['pdf.min.mjs','pdf.worker.min.mjs'])vendor('pdfjs-dist/build/'+file)
 for(const dir of ['cmaps','standard_fonts','wasm'])vendor('pdfjs-dist/'+dir)
 writeFileSync('dist/LGPL.txt',JSON.parse(read('node_modules/spdx-license-list/licenses/LGPL-3.0-only.json')).licenseText)

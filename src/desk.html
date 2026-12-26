@@ -141,7 +141,7 @@ __PRESS_STYLE__
 <div class="sep"></div><button id="fit" data-i="fit" title="完整页面　F"><span class="smallhide">整页</span></button><button id="focusArea" data-i="focus" title="聚焦文字块　G"><span class="smallhide">聚焦</span></button>
 <button id="toggle" data-i="link" title="同步缩放与拖动" class="on"></button>
 </div>
-<div class="row"><span class="roman">II</span><h3>校勘稿</h3><button id="legend" title="分歧由浅至深，点击显隐">异读　<i style="background:var(--low)"></i><i style="background:var(--mid)"></i><i style="background:var(--high)"></i></button></div>
+<div class="row"><span class="roman">II</span><h3>校勘稿</h3><button id="rubyNotes" title="独立核对读音、假名和拼音">注音</button><button id="legend" title="分歧由浅至深，点击显隐">异读　<i style="background:var(--low)"></i><i style="background:var(--mid)"></i><i style="background:var(--high)"></i></button></div>
 </nav>
 <div id="deskSpace"><aside id="clippings" hidden><div class="row"><strong>栏目</strong><button id="clipDownload" title="下载本栏原图">存图</button><button id="clipClose" aria-label="折叠栏目">‹</button></div><button id="pressPrint">导出图文稿</button><div id="clipActions"><button id="clipName">改名</button><button id="clipPair">拼接</button></div><div id="clipList"></div></aside><main id="pages"><div class="pane"><div class="sheet" id="left"><img draggable="false" id="photo"><svg></svg></div></div><div class="pane"><div class="sheet" id="right"><canvas id="facsimile" hidden></canvas><svg></svg></div></div></main></div>
 __PRESS_UI__
@@ -905,7 +905,11 @@ $('save').onclick=()=>{
  a.href=URL.createObjectURL(new Blob([batch.map(output).join('\n\n')],{type:'text/plain;charset=utf-8'}))
  a.download=batch[0].name+'-全卷.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 };
+import {openRubyDesk} from './ruby.mjs'
+$('rubyNotes').onclick=()=>openRubyDesk({page,rows,index:sel,at:char,image:$('photo'),bounds,
+ key:storeKey(page)+(activeClip?'/clip/'+hash(JSON.stringify(rows.map(r=>r.box))):''),proof:page.press||activeClip?null:page.proof,notify})
 document.onkeydown=e=>{
+ if(document.getElementById('rubyDesk')?.open)return;
  if($('studio').open||$('stitch').open||$('pressEdit').open||$('faceDialog').open||manual.open||modal.open||$('dialog').open||$('optionsDialog').open||e.isComposing)return;
  if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();$('save').click();return}
  const action=historyKey(e);

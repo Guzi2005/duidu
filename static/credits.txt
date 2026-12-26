@@ -4,7 +4,7 @@ https://github.com/chanind/hanzi-writer-data
 https://github.com/skishore/makemeahanzi
 许可见 /ink-ARPHICPL.txt、/ink-COPYING.txt 和 /LGPL.txt。
 PDF.js 与 Tesseract.js 及其核心库的许可见 /vendor/pdfjs-dist.txt、/vendor/tesseract.js.txt、/vendor/tesseract.js-core.txt。
-OCR 数据来自 @tesseract.js-data/chi_sim 和 @tesseract.js-data/eng 的 4.0.0_best_int。
+OCR 数据来自 @tesseract.js-data 下的 chi_sim、chi_tra、chi_sim_vert、chi_tra_vert、eng、rus、deu、fra、spa、jpn、jpn_vert 的 4.0.0_best_int。
 https://github.com/tesseract-ocr/tessdata_fast
 示例为许慎《说文解字叙》节选，电脑排印。示例中的识别分歧为演示用。
 Noto Serif SC / TC / HK / JP · SIL Open Font License 1.1
