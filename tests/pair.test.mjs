@@ -41,3 +41,11 @@ test('离线核对稿将 OCR 内容作为文本保存',()=>{
  const html=reviewHTML('</script><b>','',[])
  assert(!html.includes('</script><b>'))
 })
+test('复核层保留空缺、待核和估位，不覆盖原始双稿',()=>{
+ const original=[{cells:[{a:'甲',b:'甲',same:true},{a:'乙',b:''}]}]
+ const html=reviewHTML('报','',original,{0:null,1:''},{0:'</script><b>'},{0:[1,2,3,4]})
+ assert(!html.includes('</script><b>'))
+ assert(html.includes('"verified":{"0":null,"1":""}'))
+ assert(html.includes('"positions":{"0":[1,2,3,4]}'))
+ assert.equal(original[0].cells[0].a,'甲')
+})

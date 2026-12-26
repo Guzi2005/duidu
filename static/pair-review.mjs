@@ -1,6 +1,6 @@
 // The same reviewer runs in the desk and as a portable, offline HTML file.
-export function reviewHTML(name,photo,sections){
- const payload=JSON.stringify({name,photo,sections}).replaceAll('<','\\u003c')
+export function reviewHTML(name,photo,sections,verified={},suggestions={},positions={}){
+ const payload=JSON.stringify({name,photo,sections,verified,suggestions,positions}).replaceAll('<','\\u003c')
  return `<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>对读　逐字核对</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#20201e;background:#fff;font:16px/1.5 "Songti SC",SimSun,serif;height:100dvh;display:flex;flex-direction:column;--blue:#007e9a;--line:#d9d9d4}
@@ -35,20 +35,41 @@ article{background:#eeefed;border-right:1px solid var(--line)}nav,.bar,footer{pa
 <script type="application/json" id="payload">${payload}</script><script>(${reviewApp.toString()})()</script></html>`
 }
 function reviewApp(){
- const $=id=>document.getElementById(id),{name,photo,sections}=JSON.parse($('payload').textContent)
+ const $=id=>document.getElementById(id),{name,photo,sections,verified,suggestions,positions}=JSON.parse($('payload').textContent)
  $('name').textContent=name
  const img=new Image(),items=$('items'),filter=$('filter'),zone=$('zone'),status=t=>$('status').textContent=t
  const entries=[]
  sections.forEach((s,i)=>s.cells.forEach((c,j)=>entries.push({...c,i,j,id:entries.length})))
+ function applyPositions(boxes){
+  for(const [id,box] of Object.entries(boxes)){
+   if(!/^\d+$/.test(id)||!entries[id]||!Array.isArray(box)||box.length!==4||!box.every(Number.isFinite)||box[2]<=box[0]||box[3]<=box[1])continue
+   entries[id].box=box;entries[id].estimated=true
+  }
+ }
+ applyPositions(positions)
  const total=entries.length,auto=entries.filter(e=>e.same).length
  let hash=2166136261
  for(const ch of JSON.stringify(sections))hash=Math.imul(hash^ch.charCodeAt(0),16777619)
  const key='duidu-pair-v1/'+name+'/'+(hash>>>0)
  let choices={},history=[],active,visible=[],cursor=0,editor=null,scale=1,manual=false,paintToken=0
- const has=e=>Object.hasOwn(choices,e.id),value=e=>has(e)?choices[e.id]:e.same?e.a:null,open=e=>value(e)===null
+ const has=e=>Object.hasOwn(choices,e.id),value=e=>has(e)?choices[e.id]:Object.hasOwn(verified,e.id)?verified[e.id]:e.same?e.a:null,open=e=>value(e)===null
  const rect=$('paper'),canvas=$('source'),mini=$('mini'),center=[0,0]
  function valid(a){return a&&typeof a==='object'&&Object.entries(a).every(([k,v])=>/^\d+$/.test(k)&&entries[k]&&typeof v==='string'&&v.length<500)}
- try{const a=JSON.parse(localStorage.getItem(key));if(valid(a))choices=a}catch{}
+ function importReview(data){
+  if(!data?.verified||!Object.keys(data.verified).length)return
+  if(!Object.entries(data.verified).every(([k,v])=>/^\d+$/.test(k)&&entries[k]&&(v===null||typeof v==='string'&&v.length<500)))throw Error()
+  if(data.suggestions&&!valid(data.suggestions))throw Error()
+  if(data.positions&&Object.keys(data.positions).some(k=>!/^\d+$/.test(k)||!entries[k]))throw Error()
+  Object.assign(verified,data.verified)
+  Object.assign(suggestions,data.suggestions)
+  if(data.positions){applyPositions(data.positions);Object.assign(positions,data.positions)}
+ }
+ const reviewKey=key+'/review'
+ try{
+  const a=JSON.parse(localStorage.getItem(key))
+  if(valid(a))choices=a
+  if(!Object.keys(verified).length)importReview(JSON.parse(localStorage.getItem(reviewKey)))
+ }catch{}
  function persist(){
   try{localStorage.setItem(key,JSON.stringify(choices));status('已在此浏览器保存。跨设备请导出进度。')}
   catch{status('浏览器无法保存，请点击「保存进度」下载。')}
@@ -57,7 +78,7 @@ function reviewApp(){
   const left=sections.map(()=>0)
   entries.forEach(e=>{if(open(e))left[e.i]++})
   const n=left.reduce((a,b)=>a+b,0)
-  $('count').textContent='一致 '+auto+'　已核 '+(total-n-auto)+'　待核 '+n+' / '+total
+  $('count').textContent=Object.keys(verified).length?'已核 '+(total-n)+'　待核 '+n+' / '+total:'一致 '+auto+'　已核 '+(total-n-auto)+'　待核 '+n+' / '+total
   $('meter').firstElementChild.style.width=100*(total-n)/Math.max(1,total)+'%'
   $('undo').disabled=!history.length
   zone.options[0].text='整版 · '+sections.length+' 框'
@@ -109,9 +130,9 @@ function reviewApp(){
   info.textContent=sections[e.i].label+' · '+(e.line+1)+(e.estimated?' 估位':'')
   const span=document.createElement('div');span.className='context';span.append(info)
   const mark=document.createElement('mark')
-  mark.textContent=value(e)??(e.b||e.a||'□')
+  mark.textContent=value(e)??(suggestions[e.id]||e.b||e.a||'□')
   if(!mark.textContent)mark.textContent='∅'
-  const text=(s,t)=>cells.slice(s,t).map(c=>c.b||c.a||'□').join('')
+  const text=(s,t)=>cells.slice(s,t).map((c,k)=>value(entries[e.id-e.j+s+k])??(suggestions[e.id-e.j+s+k]||c.b||c.a||'□')).join('')
   span.append(text(Math.max(0,e.j-3),e.j),mark,text(e.j+1,e.j+5))
   return span
  }
@@ -133,8 +154,12 @@ function reviewApp(){
   const row=$('row'+e.id)
   if(!row)return
   row.classList.toggle('done',!open(e))
+  if(row.querySelector('input'))return
   for(const btn of row.querySelectorAll('button[data-side]'))btn.classList.toggle('chosen',!open(e)&&value(e)===e[btn.dataset.side])
-  row.querySelector('.value').textContent=open(e)?'改':value(e)||'∅'
+  const button=row.querySelector('.value'),hint=open(e)&&suggestions[e.id]
+  button.textContent=open(e)?hint||'改':value(e)||'∅'
+  button.title=hint?'校读建议 · 单击采用，双击修改':'编辑校定文字'
+  button.style.color=hint?'var(--blue)':''
   row.querySelector('.context').replaceWith(context(e))
  }
  function edit(e,seed){
@@ -145,7 +170,7 @@ function reviewApp(){
   const row=$('row'+e.id),button=row?.querySelector('.value')
   if(!button)return
   const input=editor=document.createElement('input')
-  input.setAttribute('aria-label','校定文字');input.value=seed??value(e)??(e.b||e.a);input.maxLength=160
+  input.setAttribute('aria-label','校定文字');input.value=seed??value(e)??(suggestions[e.id]||e.b||e.a);input.maxLength=160
   const initial=input.value
   button.replaceWith(input);input.focus();input.select()
   const close=save=>{
@@ -178,7 +203,11 @@ function reviewApp(){
    btn.ondblclick=ev=>{ev.stopPropagation();edit(e,e[side])}
    row.append(btn)
   }
-  const v=document.createElement('button');v.className='value';v.title='编辑校定文字';v.onclick=()=>edit(e)
+  const v=document.createElement('button');v.className='value';v.title='编辑校定文字';v.onclick=ev=>{
+   if(!open(e)||!suggestions[e.id])return edit(e)
+   if(ev.detail>1)return
+   flush();locate(e);delayed=()=>choose(e,suggestions[e.id]);delayed.cell=e;clickTimer=setTimeout(flush,320)
+  }
   row.append(v)
   return row
  }
@@ -194,7 +223,7 @@ function reviewApp(){
  }
  function list(){
   flush()
-  visible=entries.filter(e=>(zone.value===''||e.i===Number(zone.value))&&({open:open(e),done:has(e),gap:!e.a||!e.b,diff:!e.same,same:e.same,all:true})[filter.value])
+  visible=entries.filter(e=>(zone.value===''||e.i===Number(zone.value))&&({open:open(e),done:has(e)||(!open(e)&&Object.hasOwn(verified,e.id)),gap:!e.a||!e.b,diff:!e.same,same:e.same,all:true})[filter.value])
   items.replaceChildren();items.scrollTop=0;cursor=0;active=null;more()
   if(visible.length)select(visible[0])
   else{items.textContent='当前筛选下没有条目。';render()}
@@ -228,7 +257,7 @@ function reviewApp(){
  function download(str,suffix){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([str],{type:'text/plain;charset=utf-8'}));a.download=name+suffix;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),15000)
  }
- $('save').onclick=()=>{flush();download(JSON.stringify({key,choices,sections},null,2),'-进度.json')}
+ $('save').onclick=()=>{flush();download(JSON.stringify({key,choices,sections,verified,suggestions,positions},null,2),'-进度.json')}
  $('txt').onclick=()=>{
   flush()
   let prev=-1,line=-1,s=''
@@ -247,12 +276,19 @@ function reviewApp(){
    const data=JSON.parse(await f.text())
    if(data.key!==key||!valid(data.choices))throw Error()
    if(Object.keys(choices).length&&!confirm('用导入的进度替换当前校改？'))return
+   importReview(data)
+   if(data.verified&&Object.keys(data.verified).length){
+    try{localStorage.setItem(reviewKey,JSON.stringify({verified,suggestions,positions}))}catch{
+     status('复核层无法保存，下次请重新导入。')
+    }
+   }
    choices=data.choices;history=[];persist();count();list()
   }catch{status('请使用同一批识别结果的进度文件。')}
   finally{$('file').value=''}
  }
  zone.add(new Option('整版',''));sections.forEach((s,i)=>zone.add(new Option(s.label,i)))
  zone.onchange=filter.onchange=list
+ if(Object.keys(suggestions).length)$('status').nextElementSibling.textContent='校定栏蓝字是校读建议。单击采用，双击修改。缺表示略去此位。'
  img.onload=()=>{mini.height=Math.round(200*img.height/img.width);count();list();status('单击采用候选，双击改字，回车保存。已处理项暂留原位。')}
  img.src=photo
 }

@@ -136,6 +136,15 @@ export async function recognize(image,regions,language,status,jobs=regions.filte
    if(compact)input=compact.input
    const title=!vertical&&(compact||region.rtl||region.art&&region.preserve)
    const psm=compact?'6':title&&input.width<input.height*1.45?'10':region.single||title||['date','folio','byline'].includes(region.role)?'7':'6'
+   // A tight crop loses edge strokes in Tesseract's single-line segmentation.
+   // Pad narrow traditional columns only, keeping the source pixels at 1:1.
+   const pad=vertical&&language==='chi_tra'&&psm==='7'&&c.width<=64?Math.round(c.width*.22):0
+   if(pad){
+    const src=input
+    input=document.createElement('canvas');input.width=src.width+2*pad;input.height=src.height+2*pad
+    const ctx=input.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,input.width,input.height)
+    ctx.drawImage(src,pad,pad)
+   }
    await worker.setParameters({tessedit_pageseg_mode:psm})
    const {data}=await worker.recognize(input,{},{blocks:true})
    if(title){
@@ -157,6 +166,12 @@ export async function recognize(image,regions,language,status,jobs=regions.filte
    for(const block of data.blocks||[])for(const para of block.paragraphs)for(const line of para.lines){
     const text=line.text.replace(/\s+/g,'')
     if(!text)continue
+    if(pad){
+     for(const {bbox} of [line,...line.words]){
+      for(const k of ['x0','x1','y0','y1'])bbox[k]=Math.max(0,Math.min(k[0]==='x'?c.height:c.width,bbox[k]-pad))
+     }
+     if(line.bbox.x1<=line.bbox.x0||line.bbox.y1<=line.bbox.y0)continue
+    }
     const regionBox=map(line.bbox)
     if(!correction&&!containsCentre(region,regionBox)&&!line.words.some(w=>containsCentre(region,map(w.bbox))))continue
     if(!vertical){
