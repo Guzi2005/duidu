@@ -79,3 +79,56 @@ export function parseRecords(input){
   return {id:x.id,title:x.title,current:values(x.current),proposed:values(x.proposed),quotes:values(x.quotes),text:String(x.text||''),note:String(x.note||''),pdf:String(x.pdf||''),status:'导入书目',sources,proof:[],review:Object.keys(x.conflicts||{})}
  })
 }
+// 按识别行定位，坐标始终采用原图像素。只返回有文字证据的行。
+function compact(s){
+ return s.normalize('NFKC').toLowerCase()
+  .replace(/[國術織繡飾歷冊編譯書圖華臺灣]/g,c=>'国术织绣饰历册编译书图华台湾'['國術織繡飾歷冊編譯書圖華臺灣'.indexOf(c)])
+  .replace(/十二月/g,'12月').replace(/十一月/g,'11月').replace(/十月/g,'10月')
+  .replace(/[〇零一二三四五六七八九]/g,c=>'00123456789'['〇零一二三四五六七八九'.indexOf(c)])
+  .replace(/[\s\p{P}\p{S}]/gu,'')
+}
+export function locate(book,key,value){
+ const source=book.lines||[]
+ const raw=value||book.proposed[key]||book.current[key]||''
+ const quote=compact(book.quotes?.[key]||'')
+ const terms=[raw]
+ if(key==='责任者'||key==='译者')terms.push(...raw.split(/[、；;]/).map(s=>s.replace(/（[^）]+）/g,'')))
+ if(key==='题名'){
+  terms.push(raw.split(/[·：（:]/)[0])
+  if(book.proposed.卷册&&raw.includes(book.proposed.卷册.replace(/[^0-9]/g,'')))terms.push(book.proposed.卷册)
+ }
+ if(key==='卷册'){
+  terms.push(raw.replace('卷','册'))
+  const n=raw.match(/^第(\d+)卷$/)?.[1]
+  if(n&&book.title.includes(n))terms.push(book.title)
+ }
+ if(key==='书号')terms.push(...raw.split(/\s*\/\s*/))
+ if(key.endsWith('时间'))terms.push(raw.replace(/^(\d{4})-0?(\d+).*$/,'$1年$2月'),raw.replace('-0','-'))
+ const normalized=terms.map(compact).filter(s=>s.length>=2)
+ let hit=null,best=0
+ for(const [page,rows] of source.entries()){
+  for(const [i,row] of rows.entries()){
+   const line=compact(row.text),next=rows[i+1]
+   if(!line)continue
+   let score=0,box=row.box
+   if(quote.length>=3&&line.includes(quote))score=90
+   for(const t of normalized){
+    if(line.includes(t))score=Math.max(score,line===t?100:80)
+    else if(!score&&t.length>=5&&next&&line.length&&next.box[1]>=row.box[1]&&next.box[1]-row.box[3]<3*(row.box[3]-row.box[1])){
+     const tail=compact(next.text)
+     if(!tail.includes(t)&&(line+tail).includes(t)){
+      score=55
+      box=[Math.min(row.box[0],next.box[0]),row.box[1],Math.max(row.box[2],next.box[2]),Math.max(row.box[3],next.box[3])]
+     }
+    }
+   }
+   if(!score)continue
+   if(key==='出版时间'&&/第.{1,3}版/.test(line))score+=20
+   if(key==='印刷时间'&&/印刷/.test(line))score+=20
+   if(key==='出版社'&&/出版发行/.test(line))score+=15
+   if(key==='纸本页数'&&!/页|頁|pages/i.test(line))continue
+   if(score>best){best=score;hit={page,box}}
+  }
+ }
+ return hit
+}

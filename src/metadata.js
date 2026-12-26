@@ -28,7 +28,7 @@ function save(){
 }
 function update(fn){const r=rec(current);r.status='pending';fn(r);r.updated=new Date().toISOString();records[current.id]=r;save()}
 function show(i){
- idx=i;current=list[i];$('pos').textContent=(current?i+1:0)+' / '+list.length
+ clearTarget();idx=i;current=list[i];$('pos').textContent=(current?i+1:0)+' / '+list.length
  $('prev').disabled=!i;$('next').disabled=i>=list.length-1
  document.querySelector('main').hidden=!current
  for(const b of ['ai','copy','export'])$(b).disabled=!current
@@ -63,16 +63,77 @@ function draw(){
   pick.setAttribute('aria-label',k+'决定')
   for(const t of ['采纳','保留','改填','存疑'])if(v||t!=='采纳')pick.add(new Option(t,t))
   pick.value=f.action;pick.className=f.action==='存疑'?'hold':f.action==='采纳'?'accept':''
+  const locateField=()=>{
+   if(!current.proof.length)return
+   const hit=locate(current,k)||(old&&locate(current,k,old))
+   if(!hit){clearTarget();return}
+   $('mark').hidden=true
+   target=hit
+   if($('images').selectedIndex!==hit.page){
+    $('images').selectedIndex=hit.page
+    img.src=current.proof[hit.page]
+   }else if(img.complete)point(true)
+  }
+  row.onmouseenter=locateField
+  row.onpointerdown=e=>{if(e.pointerType==='touch')locateField()}
+  row.onfocusin=locateField
+  row.ondblclick=e=>{
+   if(e.target.closest('select,input'))return
+   window.getSelection()?.removeAllRanges()
+   const input=row.querySelector('input')
+   if(input){input.select();return}
+   editValue(e.target===before?old:v||old,e.target===before?before:after)
+  }
+  function editValue(initial,cell){
+   let original=rec(current).fields[k],status=rec(current).status
+   const input=document.createElement('input')
+   input.value=initial||''
+   input.placeholder='核定的'+k
+   input.setAttribute('aria-label',k+'改填')
+   const apply=()=>update(r=>r.fields[k]={action:'改填',value:input.value})
+   input.oninput=apply
+   input.onfocus=()=>{if(f.action==='改填'||rec(current).fields[k]?.action==='改填'){original=rec(current).fields[k];status=rec(current).status}}
+   input.onkeydown=e=>{
+    if(e.isComposing)return
+    if(e.key==='Escape'){
+     e.preventDefault()
+     if(rec(current).fields[k]!==original)update(r=>{
+      r.status=status
+      if(original)r.fields[k]=original
+      else delete r.fields[k]
+     })
+     draw()
+    }
+    if(e.key==='Enter'){e.preventDefault();if(input.value.trim())apply();input.blur()}
+   }
+   if(cell){
+    cell.hidden=true
+    input.style.gridColumn='auto'
+    row.insertBefore(input,cell)
+   }else row.insertBefore(input,pick.nextSibling)
+   if(f.action!=='改填'){
+    pick.value='改填';pick.className=''
+    input.focus();input.select()
+   }
+   input.onblur=()=>{
+    if(cell){
+     cell.hidden=false
+     input.style.gridColumn=''
+     row.insertBefore(input,pick.nextSibling)
+    }
+    if(input.isConnected&&rec(current).fields[k]===original&&original?.action!=='改填'){
+     pick.value=f.action;pick.className=f.action==='采纳'?'accept':f.action==='存疑'?'hold':''
+     input.remove()
+    }
+   }
+  }
   pick.onchange=()=>{
    const action=pick.value
    update(r=>r.fields[k]={action,value:action==='采纳'?v:action==='改填'?v||old||'':old||''})
    draw();if(action==='改填')box.querySelectorAll('.field')[rowIndex].querySelector('input').select()
   }
   const rowIndex=box.children.length-1
-  if(f.action==='改填'){
-   const input=document.createElement('input');input.value=f.value;input.placeholder='核定的'+k
-   input.oninput=()=>update(r=>r.fields[k].value=input.value);row.append(input)
-  }
+  if(f.action==='改填')editValue(f.value)
   const quote=current.quotes?.[k]
   if(quote||current.conflicts?.[k]||f.action==='存疑'){
    const note=document.createElement('small')
@@ -103,10 +164,21 @@ function refresh(id){let s=$('search').value.trim().toLowerCase().replaceAll('-'
 $('next').onclick=()=>show(idx+1);$('prev').onclick=()=>show(idx-1);$('filter').onchange=()=>refresh();$('search').oninput=()=>refresh();$('books').onchange=()=>show($('books').selectedIndex)
 
 const view=$('view'),img=$('scan')
-function imagePage(){mode='width';img.src=current.proof[$('images').selectedIndex];view.scrollTo(0,0)}
-function resize(){if(!img.naturalWidth||img.hidden)return;let w=view.clientWidth-18;if(mode==='fit')w=Math.min(w,(view.clientHeight-12)*img.naturalWidth/img.naturalHeight);if(mode)scale=w/img.naturalWidth;img.style.width=img.naturalWidth*scale+'px';$('zoom').textContent=Math.round(100*scale)+'%'}
+let target
+function clearTarget(){target=null;$('mark').hidden=true}
+function point(center=false){
+ if(!target||!img.naturalWidth||img.hidden)return
+ const [l,t,r,b]=target.box
+ const sx=img.offsetWidth/img.naturalWidth,sy=img.offsetHeight/img.naturalHeight
+ const mark=$('mark')
+ Object.assign(mark.style,{left:l*sx+'px',top:t*sy+'px',width:(r-l)*sx+'px',height:(b-t)*sy+'px'})
+ mark.hidden=false
+ if(center)view.scrollTo((l+r)*sx/2-view.clientWidth/2,(t+b)*sy/2-view.clientHeight/2)
+}
+function imagePage(){clearTarget();mode='width';img.src=current.proof[$('images').selectedIndex];view.scrollTo(0,0)}
+function resize(){if(!img.naturalWidth||img.hidden)return;let w=view.clientWidth-18;if(mode==='fit')w=Math.min(w,(view.clientHeight-12)*img.naturalWidth/img.naturalHeight);if(mode)scale=w/img.naturalWidth;img.style.width=img.naturalWidth*scale+'px';$('zoom').textContent=Math.round(100*scale)+'%';point()}
 function zoom(f,x=view.clientWidth/2,y=view.clientHeight/2){let a=img.getBoundingClientRect(),b=view.getBoundingClientRect(),u=(b.left+x-a.left)/a.width,v=(b.top+y-a.top)/a.height;mode='';scale=Math.max(.05,Math.min(6,scale*f));resize();view.scrollTo(u*img.offsetWidth-x,v*img.offsetHeight-y)}
-$('images').onchange=imagePage;img.onload=resize;$('plus').onclick=()=>zoom(1.25);$('minus').onclick=()=>zoom(.8);for(let k of ['width','fit'])$(k).onclick=()=>{mode=k;resize();view.scrollTo(0,0)}
+$('images').onchange=imagePage;img.onload=()=>{resize();point(true)};$('plus').onclick=()=>zoom(1.25);$('minus').onclick=()=>zoom(.8);for(let k of ['width','fit'])$(k).onclick=()=>{mode=k;resize();view.scrollTo(0,0)}
 view.onwheel=e=>{if(img.hidden||e.ctrlKey)return;e.preventDefault();let r=view.getBoundingClientRect();zoom(e.deltaY<0?1.15:1/1.15,e.clientX-r.left,e.clientY-r.top)}
 view.onpointerdown=e=>{if(img.hidden||e.button)return;view.setPointerCapture(e.pointerId);drag=[e.clientX+view.scrollLeft,e.clientY+view.scrollTop]}
 view.onpointermove=e=>{if(drag)view.scrollTo(drag[0]-e.clientX,drag[1]-e.clientY)};view.onlostpointercapture=()=>drag=null
@@ -138,6 +210,7 @@ async function fromShelf(id,index){
  const selected=indices.map(i=>batch[i])
  const x=ocrBook(id+'-'+selected.map(p=>p.id).join('_'),selected[0].name,selected.map(corrected).join('\n'),selected.map(p=>URL.createObjectURL(p.image)),selected.map((p,j)=>'第 '+(p.page||indices[j]+1)+' 页'))
  x.current.题名=''
+ x.lines=selected.map(p=>p.rows.map(r=>({text:r.text,box:r.box})))
  x.pdf=selected.every(p=>p.page)?selected.map(p=>p.page).join('、'):''
  if(batch.length>1){
  const button=document.createElement('button')
@@ -171,7 +244,7 @@ function corrected(p){
 function remember(rows,id){
  if(!localBooks){
   try{
-   const minimal=rows.map(({proof,pageLabels,...rest})=>({...rest,proof:[]}))
+   const minimal=rows.map(({proof,pageLabels,lines,...rest})=>({...rest,proof:[]}))
    sessionStorage.setItem('duidu/import-v1',JSON.stringify({rows:minimal,id}))
   }catch{say('本批过大，离开前请导出核验文件')}
  }
@@ -187,7 +260,7 @@ function readInput(s){
  for(const [i,x] of rows.entries()){
   const old=existing.get(x.id)
   if(old){
-   x.proof=old.proof;x.pdf=old.pdf;x.text=old.text||x.text;x.current=old.current;x.title=old.title
+   x.lines=old.lines;x.proof=old.proof;x.pdf=old.pdf;x.text=old.text||x.text;x.current=old.current;x.title=old.title
    if(!x.sources.length)x.sources=old.sources
    x.proposed={...old.proposed,...x.proposed}
    if(restore)Object.assign(x,old,{proposed:x.proposed})

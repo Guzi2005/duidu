@@ -16,6 +16,11 @@ section,article{display:flex;flex-direction:column;min-width:0;min-height:0}
 section{background:#efefed;border-right:1px solid var(--rule)}
 .bar{padding:5px 14px;background:#fafafa;border-bottom:1px solid var(--rule);font-size:14px}
 #view{overflow:auto;min-height:0;flex:1}#view:has(img:not([hidden])){touch-action:none}
+#sheet{position:relative;width:max-content;margin:auto}
+#mark{position:absolute;pointer-events:none;background:#ffd14450;outline:2px solid #b34123;outline-offset:2px}
+.field:not(:first-child):hover{background:#f2f1e9}
+.field:not(:first-child) span{cursor:text}
+.field input:focus{outline:1px solid var(--ink)}
 img{display:block;margin:auto;cursor:grab;user-select:none}
 #refs{padding:6px 14px;font-size:13px;overflow-wrap:anywhere}
 #refs a{margin-right:12px}
@@ -48,10 +53,10 @@ dialog::backdrop{background:#0005}dialog textarea{width:100%;min-height:200px}
 <div class="row"><a href="/?target=metadata" id="pick">识别图片或 PDF ↗</a><button id="paste">粘贴文字</button><button id="json">导入 JSON</button></div>
 <h2>本机书架</h2><div id="shelf"></div></div>
 <main hidden><section><div class="bar" id="tools"><span id="page"></span><select id="images" aria-label="切换原页"></select><div class="grow"></div><button id="minus">−</button><small id="zoom"></small><button id="plus">＋</button><button id="fit">整页</button><button id="width">适宽</button></div>
-<div id="view"><img draggable="false" id="scan" alt="核对原页"><div id="blank"></div></div>
+<div id="view"><div id="sheet"><img draggable="false" id="scan" alt="核对原页"><div id="mark" hidden></div></div><div id="blank"></div></div>
 <details id="ocr"><summary>识别原文</summary><div id="draft"></div></details><div id="refs"></div></section>
 <article><div id="details"><div class="row"><small id="meta"></small><div class="grow"></div><span id="state"></span></div><h1 id="title"></h1><div id="note"></div>
-<div class="row"><small>决定已预选，核完后才计入确认。</small><div class="grow"></div><button id="more">全部字段</button></div>
+<div class="row"><small>悬停定位原页 · 双击改填 · Esc 撤销</small><div class="grow"></div><button id="more">全部字段</button></div>
 <div id="fields"></div><p><small>保留沿用已有值。存疑项留待查证，不会替换原值。</small></p></div>
 <footer><textarea rows="2" id="comment" aria-label="反馈" placeholder="补充说明或给 AI 的反馈"></textarea><small id="saved"></small><button id="hold">标疑</button><button id="done" class="solid">核完，下一本 →</button></footer></article></main>
 <dialog id="input"><div class="row"><h2>导入书目</h2><div class="grow"></div><button id="close">关闭</button></div>

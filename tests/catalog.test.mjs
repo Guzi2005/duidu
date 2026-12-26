@@ -32,3 +32,11 @@ test('CIP 出版项和版次不同保留两条线索',()=>{
  assert.equal(b.proposed.出版地,'北京')
  assert.deepEqual(b.conflicts.出版时间,['2001-11','2001-12'])
 })
+test('核验行定位跨页、跨行、书号及未命中',async()=>{
+ const {locate}=await import('../static/catalog.mjs')
+ const book={current:{},proposed:{书号:'9787559447548',出版社:'甲乙丙出版社',出版时间:'2020-05'},lines:[[{text:'甲乙丙',box:[5,2,35,15]},{text:'出版社',box:[3,17,40,29]}],[{text:'ISBN 978-7-5594-4754-8',box:[1,2,40,10]},{text:'2020年5月第1版',box:[6,27,120,40]}]]}
+ assert.deepEqual(locate(book,'出版社'),{page:0,box:[3,2,40,29]})
+ assert.equal(locate(book,'书号').page,1)
+ assert.equal(locate(book,'出版时间').box[1],27)
+ assert.equal(locate(book,'译者'),null)
+})
