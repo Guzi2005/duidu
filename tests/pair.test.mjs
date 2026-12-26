@@ -1,0 +1,43 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {comparison,compareBox} from '../static/pair-align.mjs'
+import {reviewHTML} from '../static/pair-review.mjs'
+import {sh11Review} from '../static/sh11-review.mjs'
+
+const region={box:[10,5,100,45],dir:'h',label:'测试'}
+const row=text=>({...region,text})
+test('插漏、繁简及占位符不自动通过，异体保留',()=>{
+ const {cells}=compareBox(region,[row('𠀀銀行上□')],['𠀀银 行海上□'])
+ assert.deepEqual(cells.map(c=>[c.a,c.b,c.same]),[
+ ['𠀀','𠀀',true],['銀','银',false],['行','行',true],['','海',false],['上','上',true],['□','□',false]])
+ assert.equal(cells[3].estimated,true)
+})
+test('横排右起只反转本机字序，浏览器保留原字位',()=>{
+ const cells=[[70,0,90,20],[30,0,60,20]]
+ const r=compareBox({...region,rtl:true},[{...row('明日'),cells}],['日明'])
+ assert(r.cells.every(c=>c.same))
+ assert.deepEqual(r.cells.map(c=>c.box),cells)
+})
+test('单侧空读和双侧空读都进入核验，空列不串到下一列',()=>{
+ const a=compareBox(region,[],['文字'])
+ assert.equal(a.cells.length,2);assert(a.cells.every(c=>!c.same))
+ const b=compareBox(region,[],[])
+ assert.equal(b.cells[0].same,false)
+ assert.throws(()=>comparison([region],[],[]))
+})
+test('申报复核分区覆盖报眉、斜排、药标和插画字样，只带几何信息',()=>{
+ const r=sh11Review()
+ assert.equal(r.length,105)
+ for(const a of r){
+  const [x,y,u,v]=a.box
+  assert(x>=0&&y>=0&&u<=2382&&v<=3700&&x<u&&y<v)
+  assert(!a.transcript&&!a.rows.length)
+  if(a.cuts)assert(a.cuts.every((n,i)=>n>(a.cuts[i-1]??x)&&n<u))
+ }
+ assert(r.some(a=>a.turn===45&&a.role==='caption'))
+ assert(r.some(a=>a.label.includes('罐身')))
+})
+test('离线核对稿将 OCR 内容作为文本保存',()=>{
+ const html=reviewHTML('</script><b>','',[])
+ assert(!html.includes('</script><b>'))
+})

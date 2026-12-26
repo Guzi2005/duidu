@@ -709,6 +709,28 @@ export function mountPress({getPage,save}){
   finally{$('pressSave').textContent=news?'识别并应用':'应用版面';busy=false;controls.forEach(el=>el.disabled=false);refresh()}
  }
  $('pressOCR').onclick=()=>applyLayout(false)
+ const pairLine=document.createElement('div')
+ pairLine.className='pressLine'
+ pairLine.innerHTML='<button id="pairPage">整版双读</button><button id="pairBox">此框双读</button>'
+ $('pressOCR').parentElement.after(pairLine)
+ const reopen=document.createElement('button')
+ reopen.hidden=true;reopen.textContent='继续上次双读'
+ pairLine.after(reopen)
+ dlg.addEventListener('close',()=>{reopen.hidden=true;reopen.onclick=null})
+ async function compare(one){
+  if(busy||drag||path.length||running||pending.size)return say('请等待当前选区处理完毕。')
+  busy=true
+  const controls=[...dlg.querySelectorAll('button,select,input')].filter(el=>!el.disabled)
+  controls.forEach(el=>el.disabled=true)
+  try{
+   const {runPair}=await import('./pair-desk.js')
+   reopen.onclick=await runPair({img,p,regions,selected,language:$('pressLang').value,say,download,one})
+   reopen.hidden=false
+  }catch(err){say(err.message)}
+  finally{busy=false;controls.forEach(el=>el.disabled=false);refresh()}
+ }
+ $('pairPage').onclick=()=>compare(false)
+ $('pairBox').onclick=()=>compare(true)
  dlg.oncancel=e=>{if(busy||path.length){e.preventDefault();resetPath();paint()}}
  $('pressCancel').onclick=()=>dlg.close()
  $('pressSave').onclick=()=>applyLayout(true)
