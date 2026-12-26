@@ -1,13 +1,14 @@
 import {printLine} from './typeset.mjs'
 import {paintGlyph,sample} from './glyphs.js'
-import {fonts,rank,family,load,latinText} from './match.js'
+import {fonts,rank,family,load,latinText,groups,inGroup} from './match.js'
 const dialog=document.createElement('dialog')
 dialog.id='faceDialog';dialog.setAttribute('aria-label','字体识别与试排')
 dialog.innerHTML='<div class="faceBar"><strong>字体识别</strong><small id="matchStatus" role="status"></small><label id="traceLabel"><input type="checkbox" id="typeTrace">描红</label><input id="typeOpacity" hidden type="range" min="15" max="95" value="48" aria-label="描红浓淡"><button id="fontFile">添加字体</button><input type="file" hidden accept=".otf,.ttf,.woff,.woff2" id="pickFont"><button id="faceClose">关闭</button></div>'+
- '<div class="faceGrid"><div id="fontList" aria-label="字体列表"></div><div class="proofPair"><figure><figcaption>原稿</figcaption><canvas></canvas></figure><figure><figcaption>OCR 试排 <span id="trialName"></span></figcaption><canvas></canvas></figure></div></div>'+
+ '<div class="faceFilters"><select id="typeGroup" aria-label="字体类别"></select><input id="typeQuery" type="search" placeholder="搜索字体名" aria-label="搜索字体名"><small id="typeCount"></small></div><div class="faceGrid"><div id="fontList" aria-label="字体列表"></div><div class="proofPair"><figure><figcaption>原稿</figcaption><canvas></canvas></figure><figure><figcaption>OCR 试排 <span id="trialName"></span></figcaption><canvas></canvas></figure></div></div>'+
  '<div class="faceBar"><small id="rankNote">填色越长，字形越接近</small><button id="byRank">按相似度排列</button><button class="solid" id="useFace">应用字体</button></div>'
 document.body.append(dialog)
 const get=id=>dialog.querySelector('#'+id)
+for(const [k,v] of Object.entries(groups))get('typeGroup').add(new Option(v,k))
 const list=get('fontList'),status=get('matchStatus')
 const [scan,trial]=dialog.querySelectorAll('canvas')
 get('faceClose').onclick=()=>dialog.close()
@@ -89,9 +90,8 @@ export function showPicker({image,text,boxes,auto,current,apply,register,recomme
   const [id,name]=font,button=document.createElement('button'),title=document.createElement('span'),score=document.createElement('small')
   title.textContent=name;button.title=font[2]||name
   if(id!=='auto'){
-   title.style.fontFamily=family(font)
    button.disabled=true
-   load(font,name).then(ok=>{
+   load(font,/[a-z]/i.test(name)?'A':'文').then(ok=>{
     if(!active())return
     button.disabled=!ok
     if(!ok){score.textContent='未安装';title.style.fontFamily='inherit'}
@@ -115,6 +115,20 @@ export function showPicker({image,text,boxes,auto,current,apply,register,recomme
  }
  if(auto){add(['auto','智能推荐']);scores.set('auto',2)}
  for(const f of fonts)add(f)
+ const category=get('typeGroup'),query=get('typeQuery')
+ category.value='all';query.value=''
+ function filter(){
+  const q=query.value.trim().toLowerCase()
+  let n=0
+  for(const f of fonts){
+   const show=inGroup(f,category.value)&&f.join(' ').toLowerCase().includes(q)
+   items.get(f[0]).hidden=!show
+   if(show)n++
+  }
+  get('typeCount').textContent=n+' 款'
+  list.scrollTop=0
+ }
+ category.onchange=query.oninput=filter;filter()
  get('byRank').onclick=reorder
  get('useFace').onclick=()=>{apply?.(key);dialog.close()}
  get('pickFont').onchange=async e=>{
@@ -126,7 +140,7 @@ export function showPicker({image,text,boxes,auto,current,apply,register,recomme
    if(!active())return
    document.fonts.add(face)
    const font=[id,file.name,id]
-   fonts.push(font);register?.(font);add(font);manual=true;touched=true;choose(id);list.scrollTop=list.scrollHeight;rank({image,text,boxes},rate,[font]).then(finish)
+   fonts.push(font);register?.(font);add(font);category.value='all';query.value='';filter();manual=true;touched=true;choose(id);list.scrollTop=list.scrollHeight;rank({image,text,boxes,useLine:true},rate,[font]).then(finish)
    get('rankNote').textContent='本机文件仅本次打开有效'
   }catch{status.textContent='字体文件无法打开'}
  }
@@ -134,7 +148,7 @@ export function showPicker({image,text,boxes,auto,current,apply,register,recomme
  function rate(id,score){
   if(!active())return
   const btn=items.get(id),width=(score*100).toFixed(1)+'%'
-  btn.lastChild.hidden=true
+  btn.lastChild.textContent=width
   btn.style.setProperty('--score',width)
   btn.title=fontFor(id)[2]+'　相似度 '+width
   btn.setAttribute('aria-label',fontFor(id)[1]+'，相似度 '+width)
@@ -146,7 +160,7 @@ export function showPicker({image,text,boxes,auto,current,apply,register,recomme
    if(auto&&key==='auto'){auto=id;choose('auto')}
   }
  }
- rank({image,text,boxes},rate).then(finish)
+ rank({image,text,boxes,useLine:true},rate).then(finish)
  function finish(){
   if(!active())return
   const best=[...scores].filter(([id])=>id!=='auto').sort((a,b)=>b[1]-a[1])[0]

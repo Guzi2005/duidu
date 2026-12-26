@@ -16,17 +16,19 @@ export function spacing(text){
   .replace(/(\p{L}) *([’']) *(?=\p{L})/gu,'$1$2')
   .replace(/(\d) *([.,:]) *(?=\d)/gu,'$1$2')
 }
+const capitals=text=>/[A-ZА-Я]/u.test(text)&&!/[a-zа-я]/u.test(text)
 const median=a=>a.sort((a,b)=>a-b)[Math.floor(a.length/2)]
 export function lineSizes(rows,accept){
  const out=new Map(),groups=[]
  for(const r of rows){
   if(!accept(r.value))continue
+  const caps=capitals(r.value)
   const [x,y,a,b]=r.box,h=b-y
   if(h<=0||a-x<h*.65)continue
-  const group=groups.find(g=>Math.abs(g.h-h)<g.h*.34&&Math.abs(g.x-x)<(a-x+g.width)*.55&&Math.abs(g.bottom-y)<h*4)
+  const group=groups.find(g=>g.caps===caps&&Math.abs(g.h-h)<g.h*.34&&Math.abs(g.x-x)<(a-x+g.width)*.55&&Math.abs(g.bottom-y)<h*4)
   if(group){
    group.rows.push(r);group.heights.push(h);group.h=median(group.heights);group.bottom=b
-  }else groups.push({x,h,width:a-x,bottom:b,rows:[r],heights:[h]})
+  }else groups.push({x,h,caps,width:a-x,bottom:b,rows:[r],heights:[h]})
  }
  for(const g of groups)for(const r of g.rows)out.set(r,g.h)
  return out
@@ -35,9 +37,8 @@ export function printLine(ctx,font,r,boxes,height){
  const [x,y,a,b]=r.box,chars=Array.from(r.value),runs=words(r.value)
  if(!runs.length||!height)return
  ctx.font='100px '+font
- const sample=ctx.measureText('Нру')
- const cap=ctx.measureText('Hg')
- const full=/\p{Script=Cyrillic}/u.test(r.value)?sample:cap
+ const uppercase=capitals(r.value)
+ const full=ctx.measureText(uppercase?r.value:/\p{Script=Cyrillic}/u.test(r.value)?'Нру':'Hg')
  const natural=ctx.measureText(r.value).width
  const size=100*height/Math.max(1,full.actualBoundingBoxAscent+full.actualBoundingBoxDescent)
  const base=[]

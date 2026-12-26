@@ -1,5 +1,5 @@
 #faceDialog{box-sizing:border-box;width:min(1010px,97vw);height:min(660px,92dvh);max-height:94dvh;max-width:98vw;padding:0;color:#191919;background:white;overflow:hidden;border:1px solid #292929;font:16px/1.5 SimSun,STSong,serif}
-#faceDialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#faceDialog[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}
 #faceDialog::backdrop{background:#14171955}
 #faceDialog button{font:inherit;border:none;background:transparent;cursor:pointer;color:inherit;padding:6px 10px;display:block;border-radius:4px}
 #faceDialog button:hover{background:#eee}
@@ -38,3 +38,8 @@
 #faceDialog #typeOpacity{flex:0 1 80px;width:80px;min-width:0;accent-color:#b5322c;border:none;padding:0}
 #faceDialog [hidden]{display:none!important}
 @media(max-width:550px){#faceDialog #typeOpacity{width:58px}#faceDialog .faceBar strong{font-size:16px}}
+#faceDialog .faceFilters{display:flex;align-items:center;gap:10px;padding:6px 12px;border-bottom:1px solid #ddd}
+#faceDialog .faceFilters :is(input,select){border:1px solid #ccc;padding:4px 6px;border-radius:3px;color:#222;background:white;font:14px SimSun,serif;min-width:0}
+#faceDialog .faceFilters input{flex:1;max-width:300px}
+#faceDialog .faceFilters small{color:#555;white-space:nowrap}
+#faceDialog #fontList button[hidden]{display:none}

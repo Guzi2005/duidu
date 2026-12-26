@@ -1,14 +1,19 @@
 import {readLocal} from './ovis.js'
 import {surface,areas,stencil,inkWindow,erase,ellipse,ringGuard} from './restore.mjs'
-import {fonts,family,load} from './match.js'
+import {advances,band} from './strip-match.mjs'
+import {fonts,family,load,groups,fontSelect,matchLine,fontStack} from './match.js'
 import {recognize,cut} from './press-ocr.js'
 const el=k=>document.getElementById('art'+k)
 const num=k=>{const e=el(k);return Math.min(+e.max,Math.max(+e.min,Number(e.value)||0))}
-function unwrap(source,orbit){
- const {width:w,height:h,point}=orbit,c=surface(w,h),ctx=c.getContext('2d')
+function unwrap(source,orbit,fit=false){
+ const {width:w,height:h,normal:point}=orbit,c=surface(w,h),ctx=c.getContext('2d')
  const src=source.getContext('2d').getImageData(0,0,source.width,source.height).data,p=ctx.createImageData(w,h)
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-  const [l,t]=point((x+.5)/w,(y+.5)/h),j=(Math.floor(t)*source.width+Math.floor(l))*4
+  const u=(x+.5)/w,v=(y+.5)/h
+  const limits=fit?orbit.band.at(u):null
+  const [l,t]=point(u,limits?(limits[0]+limits[1])/2+(v-.5)*(limits[1]-limits[0])/orbit.band.height:v)
+  if(l<0||l>=source.width||t<0||t>=source.height)continue
+  const j=(Math.floor(t)*source.width+Math.floor(l))*4
   p.data.set(src.subarray(j,j+4),4*(y*w+x))
  }
  ctx.putImageData(p,0,0);return c
@@ -17,24 +22,42 @@ function setLine(g,box,orbit,vertical,font){
  const text=Array.from(el('Text').value.replace(/[\r\n]+/g,' ')),[x,y,r,b]=box
  const length=orbit?.width||(vertical?b-y:r-x),height=orbit?.height||(vertical?r-x:b-y)
  g.fillStyle=el('Color').value;g.textAlign='center';g.textBaseline='alphabetic'
- g.font='100px '+family(font)+',serif'
+ g.font='100px '+fontStack(font)
  const metrics=g.measureText(text.join('')),em=Math.max(1,metrics.actualBoundingBoxAscent+metrics.actualBoundingBoxDescent)
- const widths=text.map(c=>vertical?100:Math.max(1,g.measureText(c).width))
- const unit=widths.reduce((a,b)=>a+b,0),gap=Math.max(-length/Math.max(1,text.length)*.25,Math.min(num('Track'),length/Math.max(1,text.length)*.75))
+ g.fontKerning='normal'
+ const widths=advances(g,text).map(p=>vertical?{width:100,kern:0}:p)
+ const unit=Math.max(1,widths.reduce((a,p)=>a+p.width+p.kern,0)),gap=Math.max(-length/Math.max(1,text.length)*.25,Math.min(num('Track'),length/Math.max(1,text.length)*.75))
  const scale=(length-gap*(text.length-1))/unit
+ function ink(c,x,y,scaleY){
+  if(num('Stroke')){
+   g.strokeStyle=g.fillStyle;g.lineJoin='round';g.lineWidth=num('Stroke')/Math.max(.01,scaleY)
+   g.strokeText(c,x,y)
+  }
+  g.fillText(c,x,y)
+ }
+ const sy=height*num('Size')/100/em
+ if(!vertical&&!orbit&&!gap){
+  const line=text.join(''),m=g.measureText(line)
+  const sx=length/Math.max(1,m.actualBoundingBoxLeft+m.actualBoundingBoxRight)
+  g.save();g.translate((x+r)/2,(y+b)/2);g.scale(sx,sy)
+  ink(line,(m.actualBoundingBoxLeft-m.actualBoundingBoxRight)/2,(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2,sy)
+  g.restore();return
+ }
  let left=0
  text.forEach((c,i)=>{
-  const w=widths[i]*scale,u=(left+w/2)/length
+  left+=widths[i].kern*scale
+  const w=widths[i].width*scale,u=(left+w/2)/length
   g.save()
   if(orbit){
-   const p=orbit.point(u),a=orbit.point(u,0),b=orbit.point(u,1),d=orbit.point(u+.0001)
+   const [lo,hi]=orbit.band?.at(u)||[0,1],v=(lo+hi)/2,span=orbit.band?(hi-lo)/orbit.band.height:1
+   const p=orbit.normal(u,v),a=orbit.normal(u,v-span/2),b=orbit.normal(u,v+span/2),d=orbit.normal(u+.0001,v)
    g.translate(...p)
-   // Preserve elliptical deformation, including the non-orthogonal axes.
+   // Use the tangent for both orientation and local glyph width.
    g.transform((d[0]-p[0])*10000/length,(d[1]-p[1])*10000/length,(b[0]-a[0])/height,(b[1]-a[1])/height,0,0)
   }else g.translate(vertical?(x+r)/2:x+length*u,vertical?y+length*u:(y+b)/2)
   const h=num('Size')/100
   g.scale(vertical?height*h/100:scale,vertical?w*h/em:height*h/em)
-  g.fillText(c,0,(metrics.actualBoundingBoxAscent-metrics.actualBoundingBoxDescent)/2)
+  ink(c,0,(metrics.actualBoundingBoxAscent-metrics.actualBoundingBoxDescent)/2,vertical?w*h/em:sy)
   g.restore();left+=w+gap
  })
 }
@@ -52,8 +75,15 @@ export async function openStudio({photo,press,rows=[],box,name,download,proofInk
  const mode=()=>el('Mode').value
  el('Mode').options[0].disabled=!rows.length
  el('Mode').value=rows.length?'rows':'h'
- el('Font').replaceChildren(new Option('原字回嵌 · 保留笔迹','original'),...fonts.map(f=>new Option(f[1],f[0])))
- for(const key of ['Color','Track','Size','Text','OCR'])el(key).disabled=false
+ el('Group').replaceChildren(...Object.entries(groups).map(([k,v])=>new Option(v,k)))
+ el('Group').value='all'
+ const listFonts=()=>fontSelect(el('Font'),el('Group').value,[new Option('原字回嵌 · 保留笔迹','original')])
+ listFonts()
+ el('Stroke').value=0
+ let search=0
+ function resetMatch(){search++;el('Match').disabled=false;el('Hits').replaceChildren()}
+ resetMatch()
+ for(const key of ['Color','Track','Size','Stroke','Text','OCR'])el(key).disabled=false
  el('Font').value='ma-shan-zheng';el('Text').value='';el('Undo').disabled=true
  el('Lang').value=press?.lang==='chi_tra'?'chi_tra':'chi_sim'
  el('Tone').value='dark';el('Span').value=96
@@ -64,7 +94,7 @@ export async function openStudio({photo,press,rows=[],box,name,download,proofInk
   canvas.style.width=w*scale+'px';canvas.style.height=h*scale+'px'
  }
  function invalidate(){
-  clean=null;selection=null;orbit=null
+  resetMatch();clean=null;selection=null;orbit=null
   const m=mode(),arc=['top','bottom'].includes(m)
   el('Orbit').hidden=!arc;el('Type').hidden=m==='rows'
   el('Guide').textContent=m==='rows'?'沿校勘字位消除，按右栏校勘结果嵌回。':arc?'拖框贴合整个椭圆外缘，调整环带。上弧与下弧可分层处理。':'在图上拖出一行字。版面中的插图、原图与栏线始终受保护。'
@@ -84,7 +114,20 @@ export async function openStudio({photo,press,rows=[],box,name,download,proofInk
     }
     a.putImageData(area,l,t)
    }
-   const strip=el('Strip'),src=orbit?unwrap(original,orbit):cut(original,box,1500)
+   const strip=el('Strip')
+   let sample=original
+   if(orbit&&el('Ring').checked){
+    sample=surface(w,h)
+    const sc=sample.getContext('2d')
+    sc.drawImage(original,0,0);sc.globalCompositeOperation='destination-in';sc.drawImage(selection,0,0)
+   }
+   let src=orbit?unwrap(sample,orbit):cut(original,box,1500)
+   if(orbit&&el('Follow').checked){
+    const ctx=src.getContext('2d')
+    orbit.band=band(ctx.getImageData(0,0,src.width,src.height).data,src.width,src.height,el('Tone').value,num('Threshold'))
+    if(orbit.band)src=unwrap(sample,orbit,true)
+   }
+   if(sample!==original)sample.width=0
    strip.width=src.width;strip.height=src.height;strip.getContext('2d').drawImage(src,0,0)
   }
  }
@@ -92,7 +135,7 @@ export async function openStudio({photo,press,rows=[],box,name,download,proofInk
   if(!selection)invalidate()
   if(clean)return
   clean=surface(w,h);clean.getContext('2d').drawImage(original,0,0)
-  erase(clean,selection,{tone:el('Tone').value,threshold:num('Threshold'),grow:num('Grow')})
+  erase(clean,selection,{tone:el('Tone').value,threshold:num('Threshold'),grow:num('Grow'),texture:el('Texture').checked})
  }
  async function render(next){
   const id=++version
@@ -133,18 +176,53 @@ export async function openStudio({photo,press,rows=[],box,name,download,proofInk
   say(stage==='Set'&&mode()!=='rows'&&el('Font').value==='original'?'用消除时提取的原字回嵌，忽略文字输入和字体参数。':stage==='Set'?'检查字形和边缘，合入后可继续嵌下一行。':'已按选区修补底图。可单独导出，或继续嵌字。')
  }
  for(const k of ['Orig','Mask','Clear','Set'])el(k).onclick=()=>render(k)
+ el('Match').onclick=async()=>{
+  const token=++search,valid=()=>token===search&&dlg.onclose===closeSession
+  el('Match').disabled=true
+  const status=el('Hits')
+  status.textContent='正在核对字形…'
+  try{
+   const text=el('Text').value.trim()
+   const {found,height}=await matchLine(el('Strip'),text,{tone:el('Tone').value,vertical:mode()==='v',group:el('Group').value,lang:el('Lang').value},
+    (n,total)=>{status.textContent='比对字形 '+n+' / '+total},valid)
+   if(!valid())return
+   status.textContent=found.length?'按相似度排序，点击试排':'当前类别没有合适的字体，请切换分类。'
+   for(const {font,score} of found){
+    const b=document.createElement('button')
+    b.textContent=font[1]+'　'+Math.round(score*100)+'%'
+    b.style.fontFamily=family(font)+',serif'
+    b.onclick=()=>{
+     el('Font').value=font[0];el('Size').value=Math.max(20,orbit?.band?Math.round(orbit.band.height*100):height)
+     for(const key of ['Color','Track','Size','Stroke','Text','OCR'])el(key).disabled=false
+     for(const item of status.children)item.setAttribute('aria-pressed',item===b)
+     render('Set')
+    }
+    status.append(b)
+   }
+  }catch(e){if(valid())status.textContent=e.message}
+  finally{if(valid())el('Match').disabled=false}
+ }
  el('Panel').oninput=e=>{
+  if(['artText','artGroup','artLang'].includes(e.target.id))resetMatch()
+  if(e.target===el('Group')){
+   listFonts()
+   if(el('Font').value==='original'&&el('Font').options.length>1){
+    const first=el('Font').querySelector('option[data-source="web"]')||el('Font').options[1]
+    el('Font').value=first.value
+   }
+  }
   if(e.target===el('Mode')){
+   el('Group').value='all';listFonts()
    if(['top','bottom'].includes(mode())){
     const top=mode()==='top'
-    el('Size').value=top?84:67;el('Span').value=top?96:246;el('Lang').value=top?'chi_sim':'eng'
-    el('Font').value=top?'ma-shan-zheng':'oswald'
+    el('Size').value=top?84:67;el('Span').value=top?96:246;el('Lang').value=top?(press?.lang==='chi_tra'?'chi_tra':'chi_sim'):'eng'
+    el('Font').value=top?(press?.lang==='chi_tra'?'wen-bold':'ma-shan-zheng'):'tinos-700'
    }
    stage='Mask'
   }
-  if(e.target===el('Font')||e.target===el('Mode')){
+  if(e.target===el('Font')||e.target===el('Mode')||e.target===el('Group')){
    const lock=el('Font').value==='original'
-   for(const key of ['Color','Track','Size','Text','OCR'])el(key).disabled=lock
+   for(const key of ['Color','Track','Size','Stroke','Text','OCR'])el(key).disabled=lock
   }
   if(!el('Type').contains(e.target)){invalidate();render(stage)}
   else if(stage==='Set')render(stage)
@@ -183,7 +261,7 @@ export async function openStudio({photo,press,rows=[],box,name,download,proofInk
  }
  el('Lines').onchange=()=>{
   if(!el('Lines').value)return
-  el('Text').value=el('Lines').value;el('Lines').value=''
+  resetMatch();el('Text').value=el('Lines').value;el('Lines').value=''
   if(stage==='Set')render('Set')
  }
  el('OCR').onclick=async()=>{
@@ -193,20 +271,19 @@ export async function openStudio({photo,press,rows=[],box,name,download,proofInk
   try{
    const tmp=surface(w,h),ctx=tmp.getContext('2d')
    ctx.drawImage(original,0,0);ctx.globalCompositeOperation='destination-in'
-   if(attach){
+   if(attach&&!orbit){
     const [x,y,r,b]=box
-    if(orbit)ctx.fill(orbit.path)
-    else ctx.fillRect(x,y,r-x,b-y)
+    ctx.fillRect(x,y,r-x,b-y)
    }else ctx.drawImage(selection,0,0)
-   const c=orbit?unwrap(tmp,orbit):cut(tmp,box),a=c.getContext('2d')
+   const c=orbit?unwrap(tmp,orbit,!!orbit.band):cut(tmp,box),a=c.getContext('2d')
    const im=a.getImageData(0,0,c.width,c.height),d=im.data
    for(let i=0;i<d.length;i+=4){
     const min=Math.min(d[i],d[i+1],d[i+2]),max=Math.max(d[i],d[i+1],d[i+2])
-    const v=!d[i+3]?255:el('Tone').value==='color'?(max-min>=num('Threshold')?0:255):el('Tone').value==='light'?255-max:min
+    const v=d[i+3]<128?255:el('Tone').value==='color'?(max-min>=num('Threshold')?0:255):el('Tone').value==='light'?255-max:min
     d[i]=d[i+1]=d[i+2]=v;d[i+3]=255
    }
    a.putImageData(im,0,0)
-   const z=Math.max(.2,Math.min(3,72/c.height)),sx=orbit&&el('Lang').value==='eng'?1.65:1
+   const z=Math.max(.2,Math.min(3,72/c.height)),sx=orbit&&el('Lang').value==='eng'?1.8:1
    const ratio=orbit?z:Math.max(1,z),input=surface(Math.round(c.width*ratio*sx)+24,Math.round(c.height*ratio)+24)
    const pad=input.getContext('2d')
    pad.fillStyle='white';pad.fillRect(0,0,input.width,input.height)
@@ -215,7 +292,7 @@ export async function openStudio({photo,press,rows=[],box,name,download,proofInk
    if(version!==id||dlg.onclose!==closeSession)return
    const text=res.rows.map(r=>r.text).join('')
    if(stage==='Set')await render('Mask')
-   if(text)el('Text').value=text
+   if(text){resetMatch();el('Text').value=text}
    say(text?'识别完成，请对照上方展开图校字。':'未识别出文字，请调整选区或直接输入。')
   }catch(e){if(dlg.onclose===closeSession)say(e.message)}finally{busy=false;if(dlg.onclose===closeSession)el('OCR').disabled=false}
  }
@@ -237,7 +314,15 @@ export async function openStudio({photo,press,rows=[],box,name,download,proofInk
    const [x,y,u,v]=bounds
    outline=points.map(([a,b])=>[(a-x)/(u-x),(b-y)/(v-y)])
    const chars=Array.from(text)
-   cells=chars.map((c,i)=>bbox([0,.5,1].flatMap(j=>[0,1].map(v=>orbit.point((i+j)/chars.length,v)))))
+   const metrics=surface(1,1).getContext('2d'),face=fonts.find(f=>f[0]===el('Font').value)
+   metrics.font='100px '+(face?family(face):'serif')
+   const widths=advances(metrics,chars).map(p=>Math.max(1,p.width+p.kern))
+   const total=widths.reduce((a,b)=>a+b,0)
+   let pos=0
+   cells=widths.map(width=>{
+    const start=pos;pos+=width
+    return bbox([0,.5,1].flatMap(j=>[0,1].map(v=>orbit.point((start+j*width)/total,v))))
+   })
   }
   attach({box:bounds,outline,cells,text,dir,label:el('Mode').selectedOptions[0].textContent+' · '+text.slice(0,14)})
   say('已加入版面。可继续框下一段，关闭后点「识别并应用」保存。')

@@ -70,3 +70,25 @@ test('题字保留、每栏字体与校字结果可导出导入，保护掩膜�
  assert.deepEqual(protectedRects([b]),[a.box])
  assert.equal(areas({regions:[b]}).exclude.length,1)
 })
+test('重建重复网纹时保留受保护的原图与图案相位',()=>{
+ const w=144,h=96,src=new Uint8ClampedArray(w*h*4).fill(255),allowed=src.slice()
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const k=4*(w*y+x)
+  src.fill((x%7<3)!==(y%5<2)?211:231,k,k+3)
+  if(x<8)allowed[k+3]=0
+ }
+ const run=texture=>{
+  const d=src.slice()
+  let error=0
+  for(let y=33;y<65;y++)for(let x=56;x<72;x++)d.fill(0,4*(w*y+x),4*(w*y+x)+3)
+  heal(d,w,h,allowed,{texture})
+  for(let i=0;i<d.length;i+=4){
+   if(!allowed[i+3])assert.equal(d[i],src[i])
+   error+=Math.abs(d[i]-src[i])
+  }
+  return error
+ }
+ const base=run(false)
+ assert(base>0)
+ assert(run(true)<base*.25)
+})

@@ -95,3 +95,7 @@
 #artView{display:flex;overflow:auto;background:#dededc}
 #artCanvas{cursor:crosshair;touch-action:none;margin:auto;flex:none;box-shadow:0 1px 9px #0002;background:white}
 @media(max-width:700px){#artGrid{display:flex;flex-direction:column-reverse}#artView{flex:1}#artPanel{height:39dvh;padding:5px 14px}#studio button{padding:4px;font-size:13px}#studio strong{display:none}#studio .pressTop{padding:5px;gap:3px}#prepBtn{display:inline-flex}}
+#artHits:not(:empty){border-block:1px solid var(--rule);font-size:13px;margin:.55em 0;padding:.5em 0;color:var(--gray)}
+#artPanel #artHits button{display:block;max-width:none;width:100%;text-align:left;border:0;color:var(--ink);font-size:15px}
+#artPanel #artHits button:is(:hover,[aria-pressed=true]){background:#58cfea40;color:var(--ink)}
+#artPanel #artGroup{flex:1 1 105px}

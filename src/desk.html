@@ -227,13 +227,13 @@ function skin(name){
 }
 for(const b of document.querySelectorAll('[data-theme]'))b.onclick=()=>skin(b.dataset.theme);
 import {lineSizes,printLine} from './typeset.mjs'
-import {fonts,family,rank,latinText} from './match.js'
+import {scriptOf} from './print-fonts.mjs'
+import {fonts,family,rank,latinText,preferred,fontStack} from './match.js'
 import {showPicker} from './picker.js'
 let chosen='auto'
 const faces=new Map()
 function register(font){
- const fallback=font[0]==='kai'?',STKaiti,serif':',SimSun,"Noto Serif SC",serif'
- faces.set(font[0],family(font)+fallback)
+ faces.set(font[0],fontStack(font))
 }
 fonts.forEach(register)
 const smartFaces=new WeakMap()
@@ -244,8 +244,8 @@ function inferred(r){
  const t=r?.value||''
  if(latinText(t))return 'pt-serif-400'
  if(/[ぁ-ヿ]/.test(t))return 'jp'
- if(/[國體學書臺灣語門見與為說]/.test(t))return 'tc'
- return 'song'
+ if(scriptOf(t,page?.press?.lang||page?.lang)==='tc')return 'tc'
+ return 'sc'
 }
 // Sample one representative line per size group; avoid per-character font changes.
 let smartJob=0
@@ -256,9 +256,9 @@ async function suggestPage(){
  if(token!==smartJob||p!==page)return
  const groups=new Map(),sizes=lineSizes(p.rows,latinText)
  for(const r of p.rows){
-  if(r.face||smartFaces.has(r)||!/[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Han}ぁ-ヿ]/u.test(r.value))continue
+  if(r.preserve||r.regionFont||r.face||smartFaces.has(r)||!/[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Han}ぁ-ヿ]/u.test(r.value))continue
   const [x,y,a,b]=r.box
-  const bucket=(latinText(r.value)?(/\p{Script=Cyrillic}/u.test(r.value)?"ru":"en"):"cjk")+Math.round(Math.log2(Math.max(1,(sizes.get(r)||Math.min(a-x,b-y))))*2)
+  const bucket=scriptOf(r.value,p.press?.lang||p.lang)+Math.round(Math.log2(Math.max(1,(sizes.get(r)||Math.min(a-x,b-y))))*2)
   if(!groups.has(bucket))groups.set(bucket,[])
   groups.get(bucket).push(r)
  }
@@ -266,7 +266,7 @@ async function suggestPage(){
   if(token!==smartJob||chosen!=='auto'||p!==page)return
   const r=group.reduce((a,b)=>a.value.length>b.value.length?a:b)
   const hits=[]
-  await rank({image:img,text:r.value,boxes:bounds(r)},(id,v)=>hits.push([id,v]))
+  await rank({image:img,text:r.value,boxes:bounds(r)},(id,v)=>hits.push([id,v]),preferred(r.value,p.press?.lang||p.lang))
   if(token!==smartJob||chosen!=='auto'||p!==page)return
   const best=hits.sort((a,b)=>b[1]-a[1])[0]
   if(!best||best[1]<.54)continue

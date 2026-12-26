@@ -56,10 +56,12 @@
 <label>转角 °<input type="number" id="artTurn" min="-360" max="360" value="0"></label>
 <label>外留白 %<input type="number" id="artOffset" min="0" max="85" value="4"></label>
 <label>环宽 %<input type="number" id="artDepth" min="2" max="95" value="30"></label>
+<label>沿原字基线<input type="checkbox" id="artFollow" checked></label>
 <label>保护连续环线<input type="checkbox" id="artRing" checked></label>
 </div>
 <label>字迹<select id="artTone"><option value="dark">深字浅底</option><option value="light">浅字深底</option><option value="color">彩色字迹</option></select></label>
 <label>色差阈值<input type="number" min="5" max="220" id="artThreshold" value="34"></label>
+<label>延续纸纹和网点<input id="artTexture" type="checkbox" checked></label>
 <label>扩边 px<input type="number" min="0" max="5" id="artGrow" value="1"></label>
 <div id="artType">
 <div class="pressLine"><select id="artLang" aria-label="字库"><option value="chi_sim">简体</option><option value="chi_tra">繁体</option><option value="eng">英文</option></select><button id="artOCR">识别选区</button></div>
@@ -67,9 +69,12 @@
 <canvas id="artStrip"></canvas>
 <button id="artAttach" title="把此处文字与原图位置一同加入版面，不改动底图">加入版面 · 保留原字</button>
 <textarea id="artText" rows="2" placeholder="输入一行文字，或识别后校对" aria-label="嵌字内容"></textarea>
+<div class="pressLine"><select id="artGroup" aria-label="匹配字体分类"></select><button id="artMatch">匹配原字</button></div>
+<div id="artHits" aria-live="polite"></div>
 <label>字体<select id="artFont"></select></label>
 <label>墨色 · 点图吸取<input type="color" id="artColor" value="#181818"></label>
 <label>字高 %<input type="number" min="20" max="140" id="artSize" value="88"></label>
+<label>加粗 px<input type="number" min="0" max="6" value="0" step=".25" id="artStroke"></label>
 <label>字距 px<input type="number" min="-20" max="120" value="0" id="artTrack"></label>
 </div>
 <div class="pressLine"><button id="artLayer">导出原字</button><button id="artCommit">合入底图</button><button id="artUndo">撤销合入</button></div>

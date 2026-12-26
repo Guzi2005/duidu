@@ -5,7 +5,7 @@ import {combine,containsCentre} from './selection.mjs'
 import {paperLayout,outlinePath} from './paper-layout.mjs'
 import {protectedRects,maskKey} from './ocr-mask.mjs'
 import {readLocal} from './ovis.js'
-import {fonts} from './match.js'
+import {fontSelect} from './match.js'
 import {kinds,makeRow,inside,clampBox,parseRegions,annotations} from './regions.mjs'
 import {blocks} from './news.mjs'
 import {cut,detect,recognize,maskedColumn} from './press-ocr.js'
@@ -356,8 +356,7 @@ export function mountPress({getPage,save}){
   if(a.kind==='column')a.dir=$('pressDir').value
   refresh()
  }
- $('letterFace').add(new Option('本栏字体 · 跟随校勘台',''))
- for(const [key,label] of fonts)$('letterFace').add(new Option(label,key))
+ fontSelect($('letterFace'),'all',[new Option('本栏字体 · 跟随校勘台','')])
  $('keepLetter').onchange=e=>{
   const a=regions[selected];remember();a.preserve=e.target.checked;a.auto=false;refresh()
  }
@@ -390,11 +389,13 @@ export function mountPress({getPage,save}){
   $('letterOvis').disabled=true;say('正在本机识读选区…')
   try{
    let input=cut(img,a.box,3000)
-   if(a.art==='disc'||a.art==='inverse'){
-    const {c}=maskedColumn(img,a,[])
-    input=document.createElement('canvas');input.width=c.width+24;input.height=c.height+24
+   if(a.art){
+    const outline=a.art==='hollow'
+    const c=outline?input:maskedColumn(img,a,[]).c
+    const pad=outline?20:12
+    input=document.createElement('canvas');input.width=c.width+2*pad;input.height=c.height+2*pad
     const ctx=input.getContext('2d')
-    ctx.fillStyle='white';ctx.fillRect(0,0,input.width,input.height);ctx.drawImage(c,12,12)
+    ctx.fillStyle='white';ctx.fillRect(0,0,input.width,input.height);ctx.drawImage(c,pad,pad)
    }
    const lines=await readLocal(input)
    if(!regions.includes(a)||!dlg.open)return

@@ -40,7 +40,7 @@ export function inkWindow(w,h,paths,rows){
 }
 // Split dark/light/coloured strokes from the local paper. For each damaged
 // pixel interpolate across the shortest uninterrupted pairs of clean samples.
-export function heal(data,w,h,allowed,{tone='dark',threshold=34,grow=1}={}){
+export function heal(data,w,h,allowed,{tone='dark',threshold=34,grow=1,texture=false,origin=0}={}){
  const n=w*h,mask=new Uint8Array(n),lum=new Uint8Array(n)
  for(let i=0;i<n;i++){
   const k=i*4
@@ -90,6 +90,7 @@ export function heal(data,w,h,allowed,{tone='dark',threshold=34,grow=1}={}){
   if(weight){data[i*4]=R/weight;data[i*4+1]=G/weight;data[i*4+2]=B/weight}
   else mask[i]=0
  }
+ if(texture)patchGrain(data,w,h,allowed,mask,lum,origin)
  return mask
 }
 export function erase(canvas,selection,options){
@@ -99,7 +100,7 @@ export function erase(canvas,selection,options){
  for(let y=0;y<h;y+=640){
   const top=Math.max(0,y-pad),end=Math.min(h,y+640+pad)
   const image=g.getImageData(0,top,w,end-top)
-  heal(image.data,w,end-top,a.getImageData(0,top,w,end-top).data,options)
+  heal(image.data,w,end-top,a.getImageData(0,top,w,end-top).data,{...options,origin:top})
   strips.push([image,top,y])
   if(strips.length>1)flush()
  }
@@ -113,11 +114,19 @@ export function ellipse([l,t,r,b],{side,span,depth,offset,turn}){
   const a=mid+sign*(u-.5)*angle,k=1-(offset+depth*(sign===1?v:1-v))/100
   return [cx+rx*k*Math.cos(a),cy+ry*k*Math.sin(a)]
  }
+ // Typeset perpendicular to the tangent. Scaling a circle into an ellipse
+ // shears upright letters on the shoulders and distorts their stem angles.
+ const normal=(u,v=.5)=>{
+  const a=mid+sign*(u-.5)*angle,[x,y]=point(u,.5)
+  const nx=ry*Math.cos(a),ny=rx*Math.sin(a)
+  const d=sign*(.5-v)*ry*depth/100/Math.max(1,Math.hypot(nx,ny))
+  return [x+nx*d,y+ny*d]
+ }
  const path=new Path2D()
  for(let j=0;j<=360;j++)path.lineTo(...point(j/360,0))
  for(let j=360;j>=0;j--)path.lineTo(...point(j/360,1))
  path.closePath()
- return {point,path,width:Math.max(1,Math.round(angle*(rx+ry)/2*(1-(offset+depth/2)/100))),height:Math.max(1,Math.round(ry*depth/100))}
+ return {point,normal,path,width:Math.max(1,Math.round(angle*(rx+ry)/2*(1-(offset+depth/2)/100))),height:Math.max(1,Math.round(ry*depth/100))}
 }
 
 // An oval's inner and outer rules are seldom concentric. Follow connected
@@ -143,4 +152,58 @@ export function ringGuard(data,w,h,tone,threshold){
   if(r-l>w*.45||b-t>h*.45)for(let j=0;j<end;j++)state[queue[j]]=3
  }
  return state
+}
+
+// Search the intact neighbours of each erased tile for a repeating paper or
+// halftone pattern. Only copy from intact pixels inside the same selection.
+function patchGrain(data,w,h,allowed,mask,lum,origin){
+ const side=24
+ for(let y=(side-origin%side)%side;y<h;y+=side)for(let x=0;x<w;x+=side){
+  const r=Math.min(w,x+side),b=Math.min(h,y+side)
+  let changed=0
+  for(let j=y;j<b;j++)for(let i=x;i<r;i++)changed+=mask[j*w+i]
+  if(!changed)continue
+  const points=[]
+  let mean=0
+  for(let j=Math.max(0,y-6);j<Math.min(h,b+6);j+=3)for(let i=Math.max(0,x-6);i<Math.min(w,r+6);i+=3){
+   const p=j*w+i
+   if(mask[p]||allowed[p*4+3]!==255)continue
+   points.push(p);mean+=lum[p]
+  }
+  if(points.length<15)continue
+  mean/=points.length
+  const variance=points.reduce((sum,p)=>sum+Math.abs(lum[p]-mean),0)/points.length
+  if(variance<2)continue
+  const candidates=[]
+  for(const [sx,sy] of [[1,0],[0,1],[1,1],[1,-1]])for(let d=-36;d<=36;d++){
+   if(Math.abs(d)<4)continue
+   const dx=sx*d,dy=sy*d
+   if(x+dx<0||r+dx>w||y+dy<0||b+dy>h)continue
+   const off=dy*w+dx
+   let error=0,hits=0
+   for(const p of points){
+    const q=p+off
+    if(q<0||q>=w*h||p%w+dx<0||p%w+dx>=w||mask[q]||allowed[q*4+3]!==255)continue
+    hits++;error+=Math.abs(lum[p]-lum[q])
+   }
+   if(hits<points.length*.45||error/hits>variance*.8)continue
+   candidates.push([error/hits+.005*Math.abs(d),off])
+  }
+  if(!candidates.length)continue
+  const top=candidates.sort((a,b)=>a[0]-b[0]).slice(0,12)
+  for(let j=y;j<b;j++)for(let i=x;i<r;i++){
+   const p=j*w+i
+   if(!mask[p])continue
+   for(const [error,off] of top){
+    const q=p+off
+    if(mask[q]||allowed[q*4+3]!==255||!data[q*4+3])continue
+    const blend=Math.max(0,1-error/variance)
+    for(let k=0;k<3;k++){
+     const v=data[p*4+k],sample=data[q*4+k]
+     data[p*4+k]=v+blend*Math.max(-32,Math.min(32,sample-v))
+    }
+    break
+   }
+  }
+ }
 }
