@@ -1,0 +1,34 @@
+Japanese character recognition in 对读
+
+hand.onnx and hand.json
+KanjiDNN v4 by gaiseras, https://huggingface.co/gaiseras/kanjiDNN
+Apache License 2.0, included as Apache-2.0.txt.
+Changed for 对读: the floating point weight matrices were repacked in FP16
+with FP32 inference and the label file reformatted. See tools/pack_hand.py.
+The source model identifies ETL9G and KanjiVG among its training sources.
+No training images are included.
+
+kana49.onnx and kana49.json
+Derived from Kuzushiji-49, Center for Open Data in the Humanities,
+Joint Support-Center for Data Science Research, Research Organization of
+Information and Systems (ROIS-DS CODH), based on the Kuzushiji Dataset
+created by the National Institute of Japanese Literature (NIJL) and CODH.
+https://codh.rois.ac.jp/kmnist/  https://github.com/rois-codh/kmnist
+Tarin Clanuwat et al., Deep Learning for Classical Japanese Literature (2018).
+A new classifier was trained for 对读 on the K49 training split, exported
+to ONNX, and the class map converted from CSV to JSON. See tools/train_kana.py.
+These two derived files are distributed under CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/
+The class predictions identify kana readings, not precise historical glyph forms.
+
+ONNX Runtime Web, Microsoft Corporation. MIT license in ort-LICENSE.txt.
+https://github.com/microsoft/onnxruntime
+The offline reader additionally wraps each binary in a base64 script.
+
+Variant kana forms follow the character names and derivation annotations
+in Unicode 17.0 NamesList, converted to a reading / source character index.
+https://www.unicode.org/Public/17.0.0/ucd/NamesList.txt
+Unicode License V3 in Unicode-LICENSE.txt.
+Noto Serif Hentaigana, The Noto Project Authors, kana-extended regular
+subset from @fontsource/noto-serif-hentaigana 6.0.0. SIL OFL 1.1 in
+Noto-LICENSE.txt. https://github.com/notofonts/hentaigana

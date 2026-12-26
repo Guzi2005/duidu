@@ -29,3 +29,4 @@ https://paper.people.com.cn/rmrb/pc/layout/202506/14/node_01.html
 https://paper.people.com.cn/rmrb/pc/attachement/202506/14/14ef58cf-55d7-4cfd-b65e-d26ab09b694b.pdf
 Ma Shan Zheng、Zhi Mang Xing、Long Cang、Liu Jian Mao Cao、ZCOOL XiaoWei、ZCOOL QingKe HuangYou、Caveat、Oswald 由 Fontsource 提供，许可随字体存放在 /files/LICENSE-*.txt。
 新增台港宋体、黑体、文楷字重和西文印刷体通过 Fontsource 自托管。Tinos、Gelasio、Bodoni Moda、Libre Caslon Text、Crimson Text、Gentium Book Plus、Instrument Serif、Playfair Display、Cormorant Garamond、Old Standard TT、Literata、Bitter、Arimo、Carlito、Barlow Condensed、Source Sans 3、Libre Franklin、Noto Sans、Noto Sans TC / HK 的许可见 /files/LICENSE-*.txt。本机字体仅调用本地安装的字库。
+日文字形识别使用 gaiseras 的 KanjiDNN v4（Apache 2.0）、基于 ROIS-DS CODH 与日本国文学研究资料馆 Kuzushiji-49 训练的草写假名模型（CC BY-SA 4.0）和 ONNX Runtime Web（MIT）。出处、修改说明和许可见 /japanese/NOTICE.txt。

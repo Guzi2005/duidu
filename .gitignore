@@ -3,4 +3,5 @@ dist/
 .wrangler/
 .env*
 *.duidu
+static/japanese/*.onnx
 *.log

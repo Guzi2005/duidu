@@ -13,7 +13,7 @@ async function shelf(method,id,book){
   tx.onabort=()=>reject(tx.error)
   tx.oncomplete=()=>resolve(query?.result)
   if(method==='put'){
-   titles.put({id,name:book[0].name,count:book.length,time:Date.now(),engine:book[0].engine},id)
+   titles.put({id,name:book[0].name,count:book.length,time:Date.now(),engine:book[0].engine,ocrLanguage:book[0].ocrLanguage},id)
    books.put(book,id)
   }else if(method==='delete'){
    titles.delete(id);books.delete(id)

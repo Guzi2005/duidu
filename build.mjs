@@ -1,4 +1,24 @@
 import {cpSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
+import {existsSync} from 'node:fs'
+import {createHash} from 'node:crypto'
+
+// Weights are not in Git. Check the local release files, or restore
+// the exact matching pair from the public build before replacing dist.
+for(const [file,hash] of Object.entries({
+ 'hand.onnx':'b7c9f34122de14a5bf24a3eeaf6e404a5d00f29a1df64459b2c794c98a7de0c9',
+ 'kana49.onnx':'eb0553639577eabbedea5a9b17a9b0fb97a132f5f57e11bfeb8b857de26a66ee'
+})){
+ const path='static/japanese/'+file
+ let bytes
+ if(existsSync(path))bytes=readFileSync(path)
+ else{
+  const response=await fetch('https://duidu.fluorescentmice.fun/japanese/'+file,{signal:AbortSignal.timeout(120000)})
+  if(!response.ok)throw Error('缺少日文识别模型 '+path)
+  bytes=new Uint8Array(await response.arrayBuffer())
+ }
+ if(createHash('sha256').update(bytes).digest('hex')!==hash)throw Error('日文模型校验失败 '+path)
+ if(!existsSync(path))writeFileSync(path,bytes)
+}
 const read=f=>readFileSync(f,'utf8').replace(/^\uFEFF/,'')
 rmSync('dist',{force:true,recursive:true})
 cpSync('static','dist',{recursive:true})
@@ -30,6 +50,8 @@ for(const file of ['worker.min.js','tesseract.min.js']){
 }
 for(const type of ['','-simd','-relaxedsimd'])vendor('tesseract.js-core/tesseract-core'+type+'-lstm.wasm.js')
 for(const lang of ['eng','rus','deu','fra','spa','chi_sim','chi_tra','chi_sim_vert','chi_tra_vert','jpn','jpn_vert'])vendor('@tesseract.js-data/'+lang+'/4.0.0_best_int/'+lang+'.traineddata.gz')
+for(const file of ['ort.wasm.min.mjs','ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm'])
+ cpSync('node_modules/onnxruntime-web/dist/'+file,'dist/japanese/'+file)
 for(const file of ['pdf.min.mjs','pdf.worker.min.mjs'])vendor('pdfjs-dist/build/'+file)
 for(const dir of ['cmaps','standard_fonts','wasm'])vendor('pdfjs-dist/'+dir)
 writeFileSync('dist/LGPL.txt',JSON.parse(read('node_modules/spdx-license-list/licenses/LGPL-3.0-only.json')).licenseText)

@@ -72,7 +72,7 @@ async function refresh(){
    entry.onclick=()=>location.href='/metadata#'+item.id
    div.append(entry)
   }
-  if(item.engine==='Tesseract'){
+  if(item.engine==='Tesseract'||item.ocrLanguage?.startsWith('ja-')){
    const retry=document.createElement('button')
    retry.textContent='重新识别';retry.title='用原图另存一份，保留已有校勘稿'
    retry.onclick=()=>run(async()=>{
@@ -339,6 +339,23 @@ async function readFiles(files,originals,asPress=press,previous){
     pages.push({...item,name,page:n})
     continue
    }
+   if(language.startsWith('ja-')){
+    const {japaneseManuscript}=await import('./japanese.mjs')
+    const source=await createImageBitmap(image)
+    const kuzu=language.startsWith('ja-kuzu')
+    try{
+     const rows=await japaneseManuscript(source,language.endsWith('-v'),kuzu?'kuzu':'hand',(i,total)=>{
+      $('message').textContent='日文分字识别　'+(i+1)+' / '+total+'　·　首次需加载字库'
+     })
+     if(!rows.length)throw Error('未找到可辨字形，请检查前景对比度，或使用日语印刷识别。')
+     const item=page(name,image,w,h,rows,'Tesseract',n)
+     item.lang='jpn';item.ocrLanguage=language
+     item.engine=kuzu?'古籍草写假名':'日文手写'
+     item.note='按单字识别。□ 表示暂不能确定的字或连笔，请在日文校勘中重框核对。'
+     pages.push(item)
+    }finally{source.close()}
+    continue
+   }
    if(!worker){
     $('message').textContent='载入本地识别引擎…'
     await new Promise((ok,fail)=>{
@@ -349,12 +366,29 @@ async function readFiles(files,originals,asPress=press,previous){
      logger:m=>{if(m.status==='loading language traineddata')$('message').textContent='加载识别字库，首次使用需要下载…';if(m.status==='recognizing text'){bar.value=m.progress;$('message').textContent='识别第 '+(pages.length+1)+' 页　'+Math.round(m.progress*100)+'%'}}
     })
    }
-   let {data}=await worker.recognize(image,{tessedit_pageseg_mode:'3'},{blocks:true})
-   if(!data.text.trim())({data}=await worker.recognize(image,{tessedit_pageseg_mode:'6'},{blocks:true}))
+   const vertical=language==='jpn_vert',jp=vertical||language==='jpn'
+   let scan=image
+   if(vertical){
+    const bitmap=await createImageBitmap(image)
+    scan=document.createElement('canvas');scan.width=h;scan.height=w
+    const ctx=scan.getContext('2d');ctx.translate(0,w);ctx.rotate(-Math.PI/2);ctx.drawImage(bitmap,0,0);bitmap.close()
+   }
+   let {data}=await worker.recognize(scan,{tessedit_pageseg_mode:vertical?'6':'3'},{blocks:true})
+   if(!data.text.trim())({data}=await worker.recognize(scan,{tessedit_pageseg_mode:vertical?'5':'6'},{blocks:true}))
    const {horizontal}=await import('./regions.mjs')
    let rows=[]
    for(const block of data.blocks||[])for(const para of block.paragraphs)for(const line of para.lines){
-    if(line.text.trim())rows.push(horizontal(line))
+    if(!line.text.trim())continue
+    const result=horizontal(jp?{...line,text:line.text.replace(/\s+/g,'')}:line,vertical?b=>[w-b.y1,b.x0,w-b.y0,b.x1]:undefined)
+    rows.push(result)
+   }
+   if(vertical)rows.sort((a,b)=>b.box[2]-a.box[2]||a.box[1]-b.box[1])
+   if(jp&&rows.length){
+    const {repairJapanesePrint}=await import('./japanese.mjs')
+    const original=await createImageBitmap(image)
+    try{await repairJapanesePrint(original,rows,vertical)}
+    catch(e){console.warn('日文漏字复核未完成，保留现有识别结果。',e.message)}
+    finally{original.close()}
    }
    let marks
    if(language.includes("chi")&&rows.length<=45&&w*h<=6000000){
@@ -366,7 +400,7 @@ async function readFiles(files,originals,asPress=press,previous){
    if(!rows.length)throw Error(name+' 第 '+(n||1)+' 页未识别到文字，请换用更清晰的扫描件或导入本机批次。')
    const item=page(name,image,w,h,rows,'Tesseract',n)
    item.ocrLanguage=language
-   item.lang=language.split('+')[0]
+   item.lang=jp?'jpn':language.split('+')[0]
    if(marks?.length)item.press={keep:false,regions:marks.map(box=>({kind:'image',dir:'h',label:'印章',box,rows:[]}))}
    pages.push(item)
   }

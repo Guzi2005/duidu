@@ -104,9 +104,10 @@ export async function recognize(image,regions,language,status,jobs=regions.filte
  let worker,lang
  try{
   const queue=jobs.map((region,i)=>({region,i,vert:region.dir!=='h'}))
-  if(language.startsWith('chi_'))queue.sort((a,b)=>a.vert-b.vert)
+  const hasColumns=language==='jpn'||language.startsWith('chi_')
+  if(hasColumns)queue.sort((a,b)=>a.vert-b.vert)
   for(const [n,{region,i}] of queue.entries()){
-   const vertical=region.dir!=='h',key=language+(vertical&&language.startsWith('chi_')?'_vert':'')
+   const vertical=region.dir!=='h',key=language+(vertical&&hasColumns?'_vert':'')
    status('载入字库　'+(n+1)+' / '+jobs.length)
    if(lang!==key){
     await worker?.terminate();worker=null
@@ -159,7 +160,7 @@ export async function recognize(image,regions,language,status,jobs=regions.filte
     const regionBox=map(line.bbox)
     if(!correction&&!containsCentre(region,regionBox)&&!line.words.some(w=>containsCentre(region,map(w.bbox))))continue
     if(!vertical){
-     const row=horizontal(line,map)
+     const row=horizontal(language==='jpn'?{...line,text}:line,map)
      lines.push(row);continue
     }
     const row=makeRow(text,map(line.bbox),verticalCells(g,line.bbox,Array.from(text).length,x,y,r),line.confidence)

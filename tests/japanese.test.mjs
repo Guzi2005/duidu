@@ -1,0 +1,86 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {japaneseAlternates,japaneseForms,jpReviewTargets,jpRank,jpTensor,japaneseGrid,japanesePrintCells,japaneseGap} from '../static/japanese.mjs'
+
+test('参考写法双向可查，保留底稿和字位',()=>{
+ const rows=[{text:'吉実際、用いて',value:'\u{20bb7}實際、用ゐて'}]
+ const copy=structuredClone(rows)
+ for(const [a,b] of [['実','實'],['総','總'],['吉','\u{20bb7}'],['い','ゐ'],['え','ゑ'],['エ','ヱ'],['イ','ヰ']]){
+  assert.deepEqual(japaneseAlternates(a),[b])
+  assert.deepEqual(japaneseAlternates(b),[a])
+ }
+ assert.deepEqual(japaneseAlternates('之'),[])
+ assert.deepEqual(jpReviewTargets(rows).map(t=>t.at),[0,1,2,4,5])
+ assert.deepEqual(rows,copy)
+})
+
+test('变体假名的来源汉字、多种读法和补充平面字位',()=>{
+ const wi=japaneseForms('ゐ')
+ assert.deepEqual(wi.map(x=>x.source),Array.from('井井居爲遺'))
+ assert.equal(wi[0].glyph,'\u{1b10d}')
+ assert.equal(japaneseForms('ゑ').length,4)
+ assert.deepEqual(japaneseAlternates('\u{1b11e}'),['ん','む','も'])
+ const all=new Set()
+ for(const c of 'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわゐゑをん')
+  for(const form of japaneseForms(c))all.add(form.glyph)
+ assert.equal(all.size,285)
+})
+
+test('模型字表包含截图原字及历史假名',()=>{
+ const load=name=>JSON.parse(readFileSync(new URL('../static/japanese/'+name+'.json',import.meta.url)))
+ const h=load('hand'),k=load('kana49')
+ assert.equal(h.length,6541);assert.equal(h.at(-1),'REJECT')
+ for(const c of '實実ゐゑヰヱ')assert.ok(h.includes(c),c)
+ assert.equal(k.length,49)
+ for(const c of 'ゐゑゝ')assert.ok(k.includes(c))
+})
+
+test('模型拒识与相近候选都标为待核，不把拒识标签写入候选',()=>{
+ const labels=['寶','實','REJECT']
+ assert.equal(jpRank([1,6,2],labels).guesses[0].glyph,'實')
+ assert.equal(jpRank([0,0,0],labels).reject,true)
+ const result=jpRank([0,1,3],labels)
+ assert.equal(result.reject,true)
+ assert.deepEqual(result.guesses.map(g=>g.glyph),['實','寶'])
+})
+
+function paper(w,h,boxes=[]){
+ const data=new Uint8Array(w*h).fill(230)
+ for(const [l,t,r,b] of boxes)for(let y=t;y<b;y++)data.fill(30,y*w+l,y*w+r)
+ return {data,w,h}
+}
+
+test('滤除空白页，单字墨迹归一后保持两种输入尺寸',()=>{
+ const blank=paper(60,60)
+ assert.equal(jpTensor(blank),null)
+ assert.deepEqual(japaneseGrid(blank),[])
+ const thin=paper(90,90,[[10,3,12,48]])
+ assert.equal(jpTensor(thin).length,4096)
+ assert.equal(jpTensor(thin,true).length,784)
+})
+
+test('分开横行，合并同一假名的分离笔画，竖排从右列开始',()=>{
+ const boxes=[[4,2,7,24],[14,4,18,23],[34,3,55,24],[7,40,24,60],[36,40,54,60]]
+ const raster=paper(70,70,boxes)
+ assert.deepEqual(japaneseGrid(raster),[[[4,2,18,24],boxes[2]],[boxes[3],boxes[4]]])
+ const vertical=paper(70,70,[[4,2,20,24],...boxes.slice(2)])
+ assert.deepEqual(japaneseGrid(vertical,true),[[boxes[2],boxes[4]],[[4,2,20,24],boxes[3]]])
+})
+
+test('活字以墨迹和间距交叉检查，保留独立的漏字字框',()=>{
+ const boxes=Array.from({length:7},(_,i)=>[2,16*i+2,14,16*i+14])
+ const cells=japanesePrintCells(paper(16,112,boxes),true,6)
+ assert.equal(cells.length,7)
+ assert.deepEqual(cells[4],[0,65,16,79])
+ assert.equal(japanesePrintCells(paper(16,112,boxes.slice(0,4)),true,6),undefined)
+})
+test('漏字只在相邻字可定位时补读，歧义时保留原稿',()=>{
+ const candidates=s=>Array.from(s,glyph=>({guesses:[{glyph,score:.93}]}))
+ const choices=candidates('切紙を用ゐて下さい')
+ assert.deepEqual(japaneseGap('切紙を用て下さい',choices),{k:4,glyph:'ゐ',text:'切紙を用ゐて下さい'})
+ choices[4].reject=true
+ assert.equal(japaneseGap('切紙を用て下さい',choices).text,'切紙を用□て下さい')
+ assert.equal(japaneseGap('あああああ',candidates('ああああああ')),undefined)
+ assert.equal(japaneseGap('示例',candidates('見本稿')),undefined)
+})

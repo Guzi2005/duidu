@@ -3,8 +3,9 @@
 <link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/fonts.css"><link rel="stylesheet" href="/match.css"><title>对读　文献校勘台</title>
 <style>
 *{box-sizing:border-box}
+@font-face{font-family:DuiduKana;src:url("./japanese/hentaigana.woff2") format("woff2");unicode-range:U+1B002-1B11E;font-display:swap}
 @font-face{font-family:PrintLatin;src:local("Century"),local("Cambria"),local("Times New Roman");unicode-range:U+0020-007E,U+00C0-024F,U+1E00-1EFF}
-:root{--ink:#181818;--gray:#626262;--rule:#cacaca;--serif:PrintLatin,"KingHwaOldSong","京華老宋体","STSong",SimSun,"Noto Serif CJK SC",serif;--mono:var(--serif);font-synthesis:none;font-variant-numeric:lining-nums tabular-nums}
+:root{--ink:#181818;--gray:#626262;--rule:#cacaca;--serif:DuiduKana,PrintLatin,"KingHwaOldSong","京華老宋体","STSong",SimSun,"Noto Serif CJK SC",serif;--mono:var(--serif);font-synthesis:none;font-variant-numeric:lining-nums tabular-nums}
 body{grid-template-columns:minmax(0,1fr);margin:0;height:100dvh;display:grid;grid-template-rows:60px 43px minmax(0,1fr) auto;overflow:hidden;background:#fff;color:var(--ink);font:15px/1.5 var(--serif)}
 button,input{border:0;border-radius:0;font:inherit;color:inherit;background:none;min-width:0}
 button,.row,header,nav,.tools,.actions,.line,#pager,.bar{display:flex;align-items:center;gap:8px}
@@ -112,7 +113,7 @@ footer{grid-template-columns:clamp(160px,18vw,285px) minmax(0,1fr) auto;gap:18px
 @media(max-width:800px){footer{grid-template-columns:minmax(0,1fr) auto}}
 @media(max-width:600px){#review{display:contents}footer{grid-template-columns:minmax(0,1fr) 115px;position:relative}#counter{min-width:36px;padding:0}#review .actions{min-width:0;width:100%}.actions .row{margin-top:23px}#editor .bar{font-size:12px}#position{font-size:11px}.bar button{padding:3px}#sources svg{display:none}}
 __SKIN__
-#right .glyph,#field,#compare .choice strong,#fontSample{font-family:var(--proofFace,var(--serif))}
+#right .glyph,#field,#compare .choice strong,#fontSample{font-family:DuiduKana,var(--proofFace,var(--serif))}
 #optionsDialog section{padding-block:12px}
 #optionsDialog .fontRow h3{margin:0}#faceSettings{margin-left:auto;justify-content:flex-end;max-width:65%;overflow:hidden}
 #optionsDialog>div:last-child{position:sticky;bottom:0;background:var(--paper);border-top:1px solid var(--rule)}
@@ -141,7 +142,7 @@ __PRESS_STYLE__
 <div class="sep"></div><button id="fit" data-i="fit" title="完整页面　F"><span class="smallhide">整页</span></button><button id="focusArea" data-i="focus" title="聚焦文字块　G"><span class="smallhide">聚焦</span></button>
 <button id="toggle" data-i="link" title="同步缩放与拖动" class="on"></button>
 </div>
-<div class="row"><span class="roman">II</span><h3>校勘稿</h3><button id="rubyNotes" title="独立核对读音、假名和拼音">注音</button><button id="legend" title="分歧由浅至深，点击显隐">异读　<i style="background:var(--low)"></i><i style="background:var(--mid)"></i><i style="background:var(--high)"></i></button></div>
+<div class="row"><span class="roman">II</span><h3>校勘稿</h3><button id="jpProof" title="识别手写、旧字和草写假名">日文</button><button id="rubyNotes" title="独立核对读音、假名和拼音">注音</button><button id="legend" title="分歧由浅至深，点击显隐">异读　<i style="background:var(--low)"></i><i style="background:var(--mid)"></i><i style="background:var(--high)"></i></button></div>
 </nav>
 <div id="deskSpace"><aside id="clippings" hidden><div class="row"><strong>栏目</strong><button id="clipDownload" title="下载本栏原图">存图</button><button id="clipClose" aria-label="折叠栏目">‹</button></div><button id="pressPrint">导出图文稿</button><div id="clipActions"><button id="clipName">改名</button><button id="clipPair">拼接</button></div><div id="clipList"></div></aside><main id="pages"><div class="pane"><div class="sheet" id="left"><img draggable="false" id="photo"><svg></svg></div></div><div class="pane"><div class="sheet" id="right"><canvas id="facsimile" hidden></canvas><svg></svg></div></div></main></div>
 __PRESS_UI__
@@ -315,7 +316,7 @@ function reading(r){
  if(r.evidenceText===r.value)return r.votes;
  const a=Array.from(r.value), sources=Object.entries(r.variants).map(([label,t])=>[label,align(r.value,t.replace(/\s/g,""))]);
  let i=0;
- const mapped=r.shape?sourceMap(r):null;
+ const mapped=r.shape||r.jpSupplement?sourceMap(r):null;
  r.votes=a.map((c,j)=>{
   const options=new Map();
   if(c.trim()){
@@ -323,6 +324,11 @@ function reading(r){
     const v=letters[i];if(!v)continue;
     if(!options.has(v))options.set(v,[]);
     options.get(v).push(name)
+   }
+   if(r.jpSupplement&&mapped[j]===r.jpSupplement.at&&r.jpSupplement.glyph!=='□'){
+    const extra=r.jpSupplement.glyph
+    if(!options.has(extra))options.set(extra,[])
+    options.get(extra).push('日文补读')
    }
    const evidence=r.shape?.[mapped[j]];
    if(evidence?.vote&&options.size===evidence.options.length&&evidence.options.every(v=>options.has(v))){
@@ -717,6 +723,16 @@ function choose(x,y,side=1){
   b.onclick=()=>{letters[char]=letter;approveChar(letters.join(''))};
   menu.append(b)
  }
+ if(page.lang==='jpn'||/[\u3040-\u30ff]/.test(r.value)){
+  for(const alt of japaneseAlternates(letters[char])){
+   if(groups.has(alt))continue
+   const ref=document.createElement('button');ref.className='typeChoice';ref.textContent=alt+' · 参考'
+   ref.title='新旧写法参考，不计入识别票数';ref.lang='ja'
+   ref.onclick=()=>{letters[char]=alt;approveChar(letters.join(''))};menu.append(ref)
+  }
+  const ja=document.createElement('button');ja.className='typeChoice';ja.textContent='日文'
+  ja.onclick=()=>$('jpProof').click();menu.append(ja)
+ }
  const edit=document.createElement('button');
  edit.textContent='手改';edit.className='typeChoice';
  edit.onclick=manualEdit;
@@ -905,11 +921,22 @@ $('save').onclick=()=>{
  a.href=URL.createObjectURL(new Blob([batch.map(output).join('\n\n')],{type:'text/plain;charset=utf-8'}))
  a.download=batch[0].name+'-全卷.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 };
+import {openJapaneseDesk,japaneseAlternates} from './japanese.mjs'
+$('jpProof').onclick=async()=>{
+ closeChoices()
+ const target=page
+ try{
+  const photo=$('photo')
+  const image=photo
+  if(image.decode)await image.decode()
+  if(target===page)openJapaneseDesk({rows,index:sel,at:char,image,bounds,pick,change,reading,notify,kuzu:target.ocrLanguage?.startsWith('ja-kuzu')})
+ }catch(e){notify('无法读取日文字形。'+e.message)}
+}
 import {openRubyDesk} from './ruby.mjs'
 $('rubyNotes').onclick=()=>openRubyDesk({page,rows,index:sel,at:char,image:$('photo'),bounds,
  key:storeKey(page)+(activeClip?'/clip/'+hash(JSON.stringify(rows.map(r=>r.box))):''),proof:page.press||activeClip?null:page.proof,notify})
 document.onkeydown=e=>{
- if(document.getElementById('rubyDesk')?.open)return;
+ if(document.getElementById('rubyDesk')?.open||document.getElementById('jpDesk')?.open)return;
  if($('studio').open||$('stitch').open||$('pressEdit').open||$('faceDialog').open||manual.open||modal.open||$('dialog').open||$('optionsDialog').open||e.isComposing)return;
  if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();$('save').click();return}
  const action=historyKey(e);
