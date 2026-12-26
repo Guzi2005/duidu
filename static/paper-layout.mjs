@@ -1,5 +1,6 @@
 // Measured on 659×850 and 771×1100 reference renders. No OCR text is supplied.
 export function paperLayout(key,w,h){
+ if(key==='sh11')return advertisement(w,h)
  if(!['xplor','people'].includes(key))return []
  const regions=[],sx=w/(key==='people'?771:659),sy=h/(key==='people'?1100:850)
  function add(label,box,kind='column',dir='h',outline){
@@ -46,16 +47,61 @@ export function paperLayout(key,w,h){
 
 export function outlinePath({box:[l,t,r,b],outline,polygons,kind},local=false){
  const path=new Path2D(),x=local?0:l,y=local?0:t
- if(polygons&&kind==='column'){
+ if(polygons&&kind!=='frame'){
   for(const ring of polygons.flat()){
    path.moveTo(x+ring[0][0]*(r-l),y+ring[0][1]*(b-t))
    for(const [u,v] of ring)path.lineTo(x+u*(r-l),y+v*(b-t))
    path.closePath()
   }
- }else if(!outline||kind!=='column')path.rect(x,y,r-l,b-t)
+ }else if(!outline||kind==='frame')path.rect(x,y,r-l,b-t)
  else{
   for(const [u,v] of outline)path.lineTo(x+u*(r-l),y+v*(b-t))
   path.closePath()
  }
  return path
+}
+
+// 1912-12-01, scan 11. Measurements only; OCR still reads the scan.
+function advertisement(w,h){
+ const items=[]
+ function add(label,box,kind='column',outline,dir='v'){
+  const [l,t,r,b]=box
+  items.push({kind,label,dir,rows:[],auto:true,box:box.map((c,i)=>Math.round(i%2?c*h/1150:c*w/740)),
+   ...(outline?{outline:outline.map(([x,y])=>[(x-l)/(r-l),(y-t)/(b-t)])}:{})})
+ }
+ function art(label,box,style='',dir='h',rtl=true){
+  add(label,box,'column',null,dir)
+  Object.assign(items.at(-1),{preserve:true,art:style,rtl:dir==='h'&&rtl})
+ }
+ art('磨粉机题字',[448,44,730,92])
+ add('磨粉机 · 右栏',[643,97,731,349])
+ add('磨粉机 · 左栏',[447,95,520,349])
+ add('机器插图',[515,129,649,346],'image',[[526,129],[590,129],[579,167],[638,173],[638,226],[625,254],[649,322],[600,346],[554,346],[553,320],[515,317],[525,269],[530,189],[546,178]])
+ art('机器厂题字 · 上行',[450,359,730,408])
+ art('机器厂题字 · 下行',[450,409,730,455])
+ add('机器厂 · 告白',[492,459,732,584],'column',null,'h')
+ add('机器厂 · 地址',[450,477,491,584])
+ add('中央广告右栏',[366,39,442,582])
+ add('中央广告中栏',[251,39,365,582])
+ add('中央广告左栏',[216,39,251,582])
+ add('象与人物',[24,42,215,298],'image',[[135,42],[177,42],[179,73],[210,76],[215,128],[186,142],[178,193],[215,215],[206,276],[147,298],[53,295],[24,274],[25,242],[49,236],[39,116],[95,100],[117,104]])
+ add('左侧广告',[10,414,213,584],'column',null,'h')
+ add('右下广告',[681,594,734,1141])
+ add('雪花膏 · 绕图',[490,686,677,1019],'column',[[490,686],[529,686],[529,810],[625,810],[625,686],[677,686],[677,1019],[639,1019],[533,913],[532,872],[490,872]])
+ add('雪花膏包装',[529,687,625,809],'image')
+ add('斜排图注',[490,872,638,1020],'keep',[[490,872],[638,1020],[490,1020]])
+ add('底栏广告',[491,1027,676,1141],'column',null,'h')
+ add('左侧商标',[25,593,130,752],'image')
+ add('右侧商标',[369,593,465,752],'image')
+ art('菱形题字',[204,628,288,725])
+ art('商标空心字 · 右',[310,645,360,701],'hollow')
+ art('商标空心字 · 左',[131,645,182,701],'hollow')
+ art('圆内镂空字 · 右',[274,719,341,752],'disc')
+ art('圆内镂空字 · 左',[147,719,214,752],'disc')
+ add('商标说明',[25,752,481,809],'column',null,'h')
+ add('短广告上段',[390,814,483,900],'column',null,'h')
+ add('短广告下段',[390,904,483,1141],'column',null,'h')
+ art('大字书法',[215,812,387,1138],'','v')
+ add('左下广告',[7,811,214,1138])
+ return items
 }

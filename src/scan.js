@@ -1,4 +1,45 @@
-// Inverse sampling of a bowed page with variable magnification near the gutter.
+// Perspective rectification and inverse sampling of a bowed page with variable gutter magnification.
+// Corners are ordered clockwise on screen: top-left, top-right, bottom-right, bottom-left.
+function normalizeQuad(q){
+ if(!Array.isArray(q)||q.length!==4)return null;
+ const out=[];
+ for(const p of q){
+  if(!Array.isArray(p)||p.length<2)return null;
+  const x=Number(p[0]),y=Number(p[1]);
+  if(!Number.isFinite(x)||!Number.isFinite(y))return null;
+  out.push([x,y])
+ }
+ let area=0;
+ for(let i=0;i<4;i++){const a=out[i],b=out[(i+1)%4];area+=a[0]*b[1]-b[0]*a[1]}
+ if(!(area>1e-6))return null;
+ for(let i=0;i<4;i++){
+  const a=out[i],b=out[(i+1)%4],c=out[(i+2)%4];
+  const cross=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);
+  if(!(cross>1e-8))return null
+ }
+ return out
+}
+function homography(q){
+ // Map normalized rect coordinates (u,v) to source pixels, then invert for the forward projection.
+ const [p0,p1,p2,p3]=q;
+ const dx1=p1[0]-p2[0],dx2=p3[0]-p2[0],dx3=p0[0]-p1[0]+p2[0]-p3[0];
+ const dy1=p1[1]-p2[1],dy2=p3[1]-p2[1],dy3=p0[1]-p1[1]+p2[1]-p3[1];
+ const den=dx1*dy2-dx2*dy1;
+ if(!Number.isFinite(den)||Math.abs(den)<1e-9)return null;
+ const g=(dx3*dy2-dx2*dy3)/den,h=(dx1*dy3-dx3*dy1)/den;
+ const a=p1[0]-p0[0]+g*p1[0],b=p3[0]-p0[0]+h*p3[0],c=p0[0];
+ const d=p1[1]-p0[1]+g*p1[1],e=p3[1]-p0[1]+h*p3[1],f=p0[1];
+ const A=e-f*h,B=c*h-b,C=b*f-c*e;
+ const D=f*g-d,E=a-c*g,F=c*d-a*f;
+ const G=d*h-e*g,H=b*g-a*h,I=a*e-b*d;
+ const det=a*A+b*D+c*G;
+ if(!Number.isFinite(det)||Math.abs(det)<1e-9)return null;
+ return {m:[a,b,c,d,e,f,g,h,1],inv:[A/det,B/det,C/det,D/det,E/det,F/det,G/det,H/det,I/det]}
+}
+function project(m,x,y){
+ const z=m[6]*x+m[7]*y+m[8];
+ return [(m[0]*x+m[1]*y+m[2])/z,(m[3]*x+m[4]*y+m[5])/z]
+}
 function geometry(w,h,p){
  const a=(p.tilt?p.angle:0)*Math.PI/180, c=Math.cos(a),s=Math.sin(a);
  
@@ -12,40 +53,67 @@ function geometry(w,h,p){
  const top=Math.min(-.5,(-.5-shift)/factor),bottom=Math.max(.5,(.5-shift)/factor);
  const center=(top+bottom)*h/2,H=(bottom-top)*h;
  const scale=Math.min(w/(w*c+H*Math.abs(s)),h/(H*c+w*Math.abs(s)));
+ const qv=p.perspective!==false?normalizeQuad(p.quad||p.corners):null,hm=qv?homography(qv):null;
  function forward(x,y){
+   let rx=x,ry=y;
+   if(hm){const t=project(hm.inv,x,y);rx=t[0]*w;ry=t[1]*h}
    let lo=0,hi=1;
-   for(let i=0;i<18;i++){let m=(lo+hi)/2;if(shape(m)[0]<x/w)lo=m;else hi=m}
-   const u=(lo+hi)/2,[,f,d]=shape(u),X=w*(u-.5),Y=(y-h*(.5+d))/f-center;
+   for(let i=0;i<18;i++){let m=(lo+hi)/2;if(shape(m)[0]<rx/w)lo=m;else hi=m}
+   const u=(lo+hi)/2,[,f,d]=shape(u),X=w*(u-.5),Y=(ry-h*(.5+d))/f-center;
    return [w/2+scale*(c*X-s*Y),h/2+scale*(s*X+c*Y)]
  }
- return {c,s,scale,center,shape,forward}
+ function inverse(x,y){
+   const dx=(x-w/2)/scale,dy=(y-h/2)/scale,U=(dx*c+dy*s)/w+.5,V=dy*c-dx*s+center;
+   if(U<0||U>1)return null;
+   const [u,f,d]=shape(U),rx=u*w,ry=h*(.5+d)+V*f;
+   if(hm){
+     if(rx<0||ry<0||rx>w||ry>h)return null;
+     return project(hm.m,rx/w,ry/h)
+   }
+   return [rx,ry]
+ }
+ return {c,s,scale,center,shape,forward,inverse,quad:hm?hm.m:null}
 }
 function estimate(src,w,h){
- // Maximize horizontal ink projection, using adjacent differences to reject uniform dark borders.
- const pts=[],step=Math.max(1,Math.floor(Math.max(w,h)/1050));
+ // Maximize ink-edge projection in both horizontal and vertical directions (vertical newspapers).
+ const hp=[],vp=[],step=Math.max(1,Math.floor(Math.max(w,h)/1050));
  for(let y=Math.ceil(.025*h);y<h*.975;y+=step)for(let x=Math.ceil(w*.035);x<w*.965;x+=step){
   const i=4*(y*w+x)+1;
-  if(src[i]<155&&src[i-w*4*step]-src[i]>45)pts.push(x-w/2,y);
+  if(src[i]>=155)continue;
+  if(y>=step&&src[i-w*4*step]-src[i]>45)hp.push(x-w/2,y);
+  const left=x>=step?src[i-4*step]:255,right=x+step<w?src[i+4*step]:255;
+  if(Math.max(left,right)-src[i]>45)vp.push(x-w/2,y-h/2)
  }
- if(pts.length<140)return null;
- const bins=new Float32Array(h+w+10);
- function score(a){
-  bins.fill(0);const slope=Math.tan(Math.PI*a/180);
-  for(let i=0;i<pts.length;i+=2){
-   const y=(pts[i+1]+pts[i]*slope+w*.5)/step,j=Math.floor(y);
-   bins[j]+=1+j-y;bins[j+1]+=y-j
+ if(hp.length<280&&vp.length<280)return null;
+ const len=Math.ceil(w*1.30+h*1.30+40),offset=Math.ceil(w*.60+h*.10+8);
+ function search(pts,vertical){
+  const bins=new Float32Array(len);
+  function score(a){
+   bins.fill(0);
+   const slope=Math.tan(Math.PI*a/180);
+   for(let i=0;i<pts.length;i+=2){
+    const pos=(vertical?pts[i]-pts[i+1]*slope:pts[i+1]+pts[i]*slope)+offset;
+    const j=Math.floor(pos),t=pos-j;
+    if(j<0||j+1>=len)continue;
+    bins[j]+=1-t;bins[j+1]+=t
+   }
+   let n=0;for(let i=0;i<len;i++)n+=bins[i]*bins[i];return n
   }
-  let n=0;for(let v of bins)n+=v*v;return n
+  let best=0,peak=score(0),base=peak;
+  for(let a=-8;a<=8;a+=.25){const v=score(a);if(v>peak){best=a;peak=v}}
+  const around=best;
+  for(let j=-5;j<=5;j++){let a=around+j*.05,v=score(a);if(v>peak){best=a;peak=v}}
+  return {angle:Math.max(-8,Math.min(8,Math.round(best*20)/20)),peak,base,ratio:base>0?peak/base:0}
  }
- let best=0,peak=score(0),base=peak;
- for(let a=-8;a<=8;a+=.25){const v=score(a);if(v>peak){best=a;peak=v}}
- const around=best;
- for(let j=-5;j<=5;j++){let a=around+j*.05,v=score(a);if(v>peak){best=a;peak=v}}
- return peak<base*1.04?0:Math.max(-8,Math.min(8,Math.round(best*20)/20))
+ const hb=hp.length>=280?search(hp,false):null,vb=vp.length>=280?search(vp,true):null;
+ const good=[hb,vb].filter(r=>r&&r.peak>=r.base*1.04).sort((a,b)=>b.ratio-a.ratio);
+ if(good.length)return good[0].angle;
+ const any=[hb,vb].filter(Boolean).sort((a,b)=>b.ratio-a.ratio);
+ return any.length?0:null
 }
 function processPage(src,w,h,p){
  const dst=new Uint8ClampedArray(src.length);
- const {c,s,scale,center,shape}=geometry(w,h,p);
+ const {c,s,scale,center,shape,quad}=geometry(w,h,p);
  const lum=new Uint8Array(w*h);
  for(let j=0;j<lum.length;j++)lum[j]=(src[j*4]*77+src[j*4+1]*150+src[j*4+2]*29)>>8;
  // Estimate paper tone by a robust upper quantile per tile and interpolate between tiles.
@@ -73,12 +141,18 @@ function processPage(src,w,h,p){
    for(let ch=0;ch<3;ch++)src[k+ch]=(src[k+ch]+lift)*gain
   }
  }
- if(!(p.flat&&p.bend||p.tilt&&p.angle))return src;
+ if(!(p.flat&&p.bend||p.tilt&&p.angle||quad))return src;
  dst.fill(255);
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
    const dx=(x-w/2)/scale,dy=(y-h/2)/scale,U=(dx*c+dy*s)/w+.5,V=dy*c-dx*s+center;
    if(U<0||U>1)continue;
-   const [u,f,d]=shape(U),sx=u*w,sy=h*(.5+d)+V*f;
+   const [u,f,d]=shape(U),rx=u*w,ry=h*(.5+d)+V*f;
+   let sx=rx,sy=ry;
+   if(quad){
+     if(rx<0||ry<0||rx>w||ry>h)continue;
+     const pu=rx/w,pv=ry/h,z=quad[6]*pu+quad[7]*pv+quad[8];
+     sx=(quad[0]*pu+quad[1]*pv+quad[2])/z;sy=(quad[3]*pu+quad[4]*pv+quad[5])/z
+   }
    if(sx<0||sy<0||sx>w-1||sy>h-1)continue;
    const X=Math.min(w-2,Math.floor(sx)),Y=Math.min(h-2,Math.floor(sy)),t=sx-X,r=sy-Y;
    const dest=4*(y*w+x);
@@ -90,27 +164,52 @@ function processPage(src,w,h,p){
  return dst
 }
 
-const blank={flat:false,bend:30,tilt:false,angle:0,shadow:false,width:30,strength:80,bleed:false,suppress:60,side:'left'};
+const blank={flat:false,bend:30,tilt:false,angle:0,shadow:false,width:30,strength:80,bleed:false,suppress:60,side:'left',perspective:false,quad:null};
 const cleanupKey=p=>'duidu/clean/1/'+p.key;
-const hasEffect=p=>!!((p.tilt&&p.angle)||(p.flat&&p.bend)||(p.shadow&&p.strength)||(p.bleed&&p.suppress));
+const hasQuad=p=>{
+ if(!p||p.perspective===false)return false;
+ const q=normalizeQuad(p.quad||p.corners);
+ return !!(q&&homography(q))
+};
+const hasEffect=p=>!!((p.tilt&&p.angle)||(p.flat&&p.bend)||(p.shadow&&p.strength)||(p.bleed&&p.suppress)||hasQuad(p));
+function loadSettings(saved,p=page){
+ const s={...blank,...saved};
+ if(saved&&(saved.quad||saved.corners)&&saved.perspective===undefined)s.perspective=true;
+ const q=normalizeQuad(s.quad||s.corners);
+ s.quad=q&&homography(q)?q:null;if(!s.quad)s.perspective=false;
+ return s
+}
+function copySettings(s=prep){return {...s,quad:s.quad?s.quad.map(v=>v.slice()):null}}
 let resultSettings=null,prep={},camera={},split=.5,pair=false,rawImage,processed,task=0,worker,queued,displayURL,displayPage,auto=false;
+let picking=false,quadDraft=[],quadError='';
 const zone=$('deskView'),modal=$('prep'),controlsMap={bend:'flat',angle:'tilt',width:'shadow',strength:'shadow',suppress:'bleed'};
-const code=geometry.toString()+'\n'+estimate.toString()+'\n'+processPage.toString()+
+const code=[normalizeQuad,homography,project,geometry,estimate,processPage].map(fn=>fn.toString()).join('\n')+
   '\nlet image; onmessage=({data:d})=>{if(d.image)image=d.image;let {width:w,height:h,data:src}=image;let a=d.auto?estimate(src,w,h):null;if(d.auto)d.p.angle=a??0;const pixels=processPage(src.slice(),w,h,d.p);postMessage({id:d.id,a,pixels},[pixels.buffer])}';
 const workerURL=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
 function getCanvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
 function ready(ok,msg){
- $('downloadPrep').disabled=$('usePrep').disabled=!ok;
+ $('layoutPrep').disabled=$('downloadPrep').disabled=$('usePrep').disabled=!ok;
  $('prepStatus').textContent=msg
 }
 function recolor(){
  for(const id of ['flat','tilt','shadow','bleed']){
   $(id).checked=prep[id];$(id).closest('article').classList.toggle('off',!prep[id])
  }
+ const on=hasQuad(prep);$('perspective').checked=on;$('perspective').closest('article').classList.toggle('off',!on);
  for(const id in controlsMap){
   $(id).value=prep[id];$(id+'Label').textContent=id==='angle'?Number(prep[id]).toFixed(2)+'°':prep[id]+'%'
  }
- $('west').classList.toggle('on',prep.side==='left');$('east').classList.toggle('on',prep.side==='right')
+ $('west').classList.toggle('on',prep.side==='left');$('east').classList.toggle('on',prep.side==='right');
+ updateQuadUI()
+}
+function updateQuadUI(){
+ const on=hasQuad(prep),hint=$('quadHint'),btn=$('pickQuad');
+ zone.classList.toggle('picking',picking);
+ btn.textContent=picking?'取消拾取':'拾取四角';btn.classList.toggle('on',picking);
+ if(quadError)hint.textContent=quadError;
+ else if(picking)hint.textContent='在左侧原页依次点按'+['左上','右上','右下','左下'][quadDraft.length]+'角（已取 '+quadDraft.length+'/4）。';
+ else if(on)hint.textContent='已取四角，可重新拾取调整；点「重置」清除透视。';
+ else hint.textContent='依次点按左上、右上、右下、左下四角，再应用到本页。'
 }
 function cancelWork(){
  task++;clearTimeout(queued);worker?.terminate();worker=null
@@ -124,6 +223,7 @@ async function prepare(p,resetView){
  try{
   const img=await loadScan(p);if(id!==task)return;
   rawImage=img;
+  if(quadError==='正在读取原页，请稍候。'){quadError='';if(modal.open)updateQuadUI()}
   if(resetView){if(!camera.line)fitScan();repaint()}
   startJob()
  }catch(e){if(id===task){ready(false,'无法载入原页，请重新生成本批次。');notify('无法读取预处理数据')}}
@@ -147,11 +247,13 @@ function startJob(){
  worker.postMessage({id,image,p:prep,auto},[image.data.buffer])
 }
 function finish(msg){
- resultSettings={...prep};
- if(modal.open){ready(true,msg||'导出后可用「对读校勘」重新识别。');repaint()}
+ resultSettings=copySettings();
+
+ if(modal.open){ready(!picking,msg||'另存并分版会新建一页，保留原稿。');repaint()}
  else if(hasEffect(prep))install()
 }
 function request(){
+ if(picking){picking=false;quadDraft=[];quadError=''}
  recolor();cancelWork();ready(false,'正在处理…');
  if(!rawImage){prepare(page,false);return}
  queued=setTimeout(startJob,95)
@@ -162,26 +264,40 @@ function setPhoto(url,p){
  $('crop').src=$('photo').src=url||p.url
 }
 function positionRows(p,settings){
- const g=geometry(p.w,p.h,settings);
+ const g=geometry(p.w,p.h,settings),quad=!!g.quad;
+ const box=(x,y,a,b)=>{
+  const pts=[[x,y],[a,y],[a,b],[x,b]].map(v=>g.forward(v[0],v[1]));
+  const xs=pts.map(v=>v[0]),ys=pts.map(v=>v[1]);
+  return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]
+ };
+ const localScale=(x,y)=>{
+  if(!quad)return g.scale;
+  const d=Math.max(.5,Math.min(p.w,p.h)*.002);
+  const ax=g.forward(x-d,y),bx=g.forward(x+d,y),ay=g.forward(x,y-d),by=g.forward(x,y+d);
+  const ux=(bx[0]-ax[0])/(2*d),uy=(bx[1]-ax[1])/(2*d),vx=(by[0]-ay[0])/(2*d),vy=(by[1]-ay[1])/(2*d);
+  return Math.sqrt(Math.abs(ux*vy-uy*vx))||g.scale
+ };
  for(const r of p.rows){
   r.orig??=r.box.slice();
   r.projected=null;r.pageScale=1;
-  if(r.cells&&(settings.flat||settings.tilt)){
-   r.pageScale=g.scale;
+  if(r.cells&&(settings.flat||settings.tilt||quad)){
+   r.pageScale=quad?localScale((r.orig[0]+r.orig[2])/2,(r.orig[1]+r.orig[3])/2):g.scale;
    r.projected=r.cells.map(([x,y,a,b])=>{
+    if(quad)return box(x,y,a,b);
     const cy=(y+b)/2,cx=(x+a)/2;
     const [l]=g.forward(x,cy),[u]=g.forward(a,cy);
     return [l,g.forward(cx,y)[1],u,g.forward(cx,b)[1]]
    })
   }
   if(!hasEffect(settings)){r.box=r.orig.slice();continue}
+  if(quad){r.box=box(r.orig[0],r.orig[1],r.orig[2],r.orig[3]);continue}
   const [x,y,a,b]=r.orig, mid=(x+a)/2,cy=(y+b)/2;
   const [X,Y]=g.forward(mid,cy),wide=Math.abs(g.forward(a,cy)[0]-g.forward(x,cy)[0])/2,high=Math.abs(g.forward(mid,b)[1]-g.forward(mid,y)[1])/2;
   r.box=[X-wide,Y-high,X+wide,Y+high]
  }
 }
 function install(){
- const p=page,settings={...prep},stamp=task;
+ const p=page,settings=copySettings(),stamp=task;
  function place(blob){
   if(page!==p||task!==stamp)return;
   if(hasEffect(settings)&&!blob){ready(false,'无法生成处理页');return}
@@ -198,7 +314,7 @@ function install(){
 function restore(p){
  cancelWork();rawImage=processed=null;auto=false;
  if(!p.cleanup){try{p.cleanup=JSON.parse(localStorage.getItem(cleanupKey(p)))}catch{}}
- prep={...blank,...p.cleanup};positionRows(p,blank);setPhoto(null,p);
+ prep=loadSettings(p.cleanup,p);positionRows(p,blank);setPhoto(null,p);
  $('prepBtn').classList.toggle('on',hasEffect(prep));
  if(hasEffect(prep))prepare(p,false)
 }
@@ -206,6 +322,25 @@ function fitScan(){
  const w=zone.clientWidth/(pair?2:1),h=zone.clientHeight;
  camera={x:page.w/2,y:page.h/2,z:Math.min((w-20)/page.w,(h-24)/page.h),fit:true};
  repaint()
+}
+function drawQuad(ctx,w,h,accent){
+ const pts=picking?quadDraft:(hasQuad(prep)?prep.quad:null);
+ if(!pts?.length)return;
+ const z=camera.z,cx=pair?w*.25:w*.5,ox=cx-camera.x*z,oy=h/2-camera.y*z;
+ ctx.save();
+ ctx.beginPath();ctx.rect(0,0,pair?w*.5:w*split,h);ctx.clip();
+ ctx.beginPath();
+ pts.forEach(([x,y],i)=>{const X=ox+x*z,Y=oy+y*z;i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)});
+ if(pts.length===4){ctx.closePath();ctx.globalAlpha=.12;ctx.fillStyle=accent;ctx.fill();ctx.globalAlpha=1}
+ ctx.strokeStyle=accent;ctx.lineWidth=1.5;ctx.setLineDash(pts.length===4?[]:[4,3]);ctx.stroke();ctx.setLineDash([]);
+ ctx.font='11px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+ pts.forEach(([x,y],i)=>{
+  const X=ox+x*z,Y=oy+y*z;
+  ctx.beginPath();ctx.arc(X,Y,10,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();
+  ctx.strokeStyle=accent;ctx.lineWidth=1.5;ctx.stroke();
+  ctx.fillStyle=accent;ctx.fillText(String(i+1),X,Y+.5)
+ });
+ ctx.restore()
 }
 function repaint(){
  if(!modal.open||!camera.z)return;
@@ -223,6 +358,8 @@ function repaint(){
   ctx.drawImage(img,center-px*z,h/2-py*z,page.w*z,page.h*z);ctx.restore()
  }
  if(pair){ctx.fillStyle='#719094';ctx.fillRect(w/2,0,1,h)}
+ const accent=getComputedStyle(document.documentElement).getPropertyValue('--inkAccent').trim()||'#161616';
+ drawQuad(ctx,w,h,accent);
  $('split').hidden=pair;$('split').style.left=split*100+'%';$('split').setAttribute('aria-valuenow',Math.round(split*100));$('preZoom').textContent=Math.round(z*100)+'%'
 }
 function lineView(){
@@ -247,8 +384,34 @@ zone.onwheel=e=>{
  magnify(Math.exp(-Math.sign(e.deltaY)*.16),(e.clientX-b.x)%w-w/2,e.clientY-b.y-b.height/2)
 };
 let drag;
+function pickCorner(e){
+ const b=zone.getBoundingClientRect(),w=zone.clientWidth,h=zone.clientHeight;
+ const cx=e.clientX-b.left,cy=e.clientY-b.top,limit=pair?w*.5:w*split;
+ if(cx<0||cy<0||cx>limit||cy>h)return;
+ const z=camera.z,center=pair?w*.25:w*.5;
+ const x=(cx-(center-camera.x*z))/z,y=(cy-(h/2-camera.y*z))/z;
+ if(x<0||y<0||x>page.w||y>page.h)return;
+ if(quadDraft.length>=4)quadDraft=[];
+ quadDraft.push([Math.round(x*100)/100,Math.round(y*100)/100]);quadError='';
+ if(quadDraft.length===4){
+  const q=normalizeQuad(quadDraft);
+  if(!q||!homography(q)){
+   quadDraft=[];quadError='四角顺序须为左上、右上、右下、左下，不得交叉、凹陷或共线。请重新拾取。'
+  }else{
+   prep.quad=q;prep.perspective=true;picking=false;auto=false;request();return
+  }
+ }
+ updateQuadUI();repaint()
+}
+function beginPick(){
+ if(!rawImage){quadError='正在读取原页，请稍候。';updateQuadUI();return}
+ picking=true;quadDraft=[];quadError='';ready(false,'请依次选取原图四角');
+ if(!pair)viewMode(true);else repaint();
+ updateQuadUI();
+}
 zone.onpointerdown=e=>{
  if(!camera.z)return;
+ if(picking){pickCorner(e);return}
  zone.setPointerCapture(e.pointerId);
  drag={divider:!!e.target.closest('#split'),x:e.clientX,y:e.clientY,cx:camera.x,cy:camera.y}
 };
@@ -262,14 +425,49 @@ zone.onlostpointercapture=zone.onpointerup=zone.onpointercancel=()=>drag=null;
 $('split').onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();split=Math.min(1,Math.max(0,split+(e.key==='ArrowLeft'?-.05:.05)));repaint()}};
 new ResizeObserver(()=>{if(modal.open)camera.fit?fitScan():repaint()}).observe(zone);
 $('prepBtn').onclick=()=>{
- prep={...blank,...page.cleanup};auto=false;split=.5;camera={fit:true};recolor();
+ picking=false;quadDraft=[];quadError='';
+ prep=loadSettings(page.cleanup,page);auto=false;split=.5;camera={fit:true};recolor();
  modal.showModal();viewMode(false);$('here').disabled=sel<0;prepare(page,true)
 };
-modal.onclose=()=>{cancelWork();rawImage=processed=null;if(page.cleanup&&hasEffect(page.cleanup)&&!displayURL)restore(page)};
+modal.onclose=()=>{
+ picking=false;quadDraft=[];quadError='';zone.classList.remove('picking');
+ cancelWork();rawImage=processed=null;if(page.cleanup&&hasEffect(page.cleanup)&&!displayURL)restore(page)
+};
 $('leave').onclick=()=>modal.close();
 $('usePrep').onclick=install;
-$('clearPrep').onclick=()=>{auto=false;prep={...blank};request()};
+$('layoutPrep').onclick=async()=>{
+ const id=crypto.randomUUID(),source=page,stamp=task
+ if(!processed)return
+ ready(false,'正在保存分版副本…')
+ try{
+  const canvas=getCanvas(source.w,source.h)
+  canvas.getContext('2d').drawImage(processed,0,0)
+  const image=await new Promise(ok=>canvas.toBlob(ok))
+  if(!image)throw Error('无法生成副本')
+  if(stamp!==task||!modal.open)return
+  await shelf('put',id,[{id:'001',key:id+'-001',name:source.name+' · 矫正页',w:source.w,h:source.h,image,page:1,proof:'',rows:[],engine:'报刊',lang:source.press?.lang||source.lang}])
+  if(stamp!==task||!modal.open)return
+  sessionStorage.setItem('pressNew/'+id,'1')
+  location.href='/read#'+id;location.reload()
+ }catch(e){ready(true,'无法保存副本　'+e.message)}
+};
+$('clearPrep').onclick=()=>{auto=false;picking=false;quadDraft=[];quadError='';prep=loadSettings(null,page);request()};
 $('autoAngle').onclick=()=>{prep.tilt=true;auto=true;request()};
+$('pickQuad').onclick=()=>{
+ if(picking){picking=false;quadDraft=[];quadError='';request();return}
+ beginPick()
+};
+$('resetQuad').onclick=()=>{
+ picking=false;quadDraft=[];quadError='';prep.quad=null;prep.perspective=false;auto=false;
+ if(rawImage)request();else{recolor();repaint()}
+};
+$('perspective').onchange=()=>{
+ auto=false;
+ if($('perspective').checked){
+  if(normalizeQuad(prep.quad)){prep.perspective=true;request()}
+  else{prep.perspective=false;recolor();beginPick()}
+ }else{picking=false;quadDraft=[];quadError='';prep.perspective=false;request()}
+};
 for(const id of ['flat','tilt','shadow','bleed'])$(id).onchange=()=>{auto=false;prep[id]=$(id).checked;request()};
 for(const [id,group] of Object.entries(controlsMap))$(id).oninput=()=>{auto=false;prep[group]=true;prep[id]=+$(id).value;request()};
 $('west').onclick=()=>{prep.side='left';request()};$('east').onclick=()=>{prep.side='right';request()};

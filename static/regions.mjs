@@ -99,7 +99,21 @@ export function parseRegions(raw,w,h,index=0){
    if(frag){
     const count=out.length
     add(rect(frag[2].split(',').map(Number)),kind,label,a.dir,[],frag[1]==='percent:')
-    if(out.length>count&&validShape(a.polygons))out.at(-1).polygons=a.polygons
+    if(out.length>count){
+     const last=out.at(-1)
+     if(validShape(a.polygons))last.polygons=a.polygons
+     if(last.kind==='column'){
+      if(a.preserve)last.preserve=true
+      if(a.rtl)last.rtl=true
+      if(['hollow','disc','inverse'].includes(a.art))last.art=a.art
+      if(typeof a.regionFont==='string')last.regionFont=a.regionFont
+      if(typeof a.transcript==='string'&&a.transcript.trim()){
+       last.transcript=a.transcript.slice(0,1000)
+       const cells=Array.isArray(a.cells)&&a.cells.every(c=>Array.isArray(c)&&c.length===4&&c.every(Number.isFinite))?a.cells.map(c=>clampBox(c.map((v,i)=>v*(i%2?h/H:w/W)),w,h)):null
+       last.rows=[makeRow(last.transcript,last.box,cells?.every(Boolean)?cells:null)]
+      }
+     }
+    }
    }
    else if(Array.isArray(a.points)&&a.points.length>=2){
     const xs=a.points.map(p=>p[0]),ys=a.points.map(p=>p[1])
@@ -120,7 +134,9 @@ export function makeRow(text,box,cells,confidence=100){
 export function annotations(regions,w,h,id){
  const source='urn:duidu:'+id
  return {'@context':'http://www.w3.org/ns/anno.jsonld',type:'AnnotationPage',id:source+':layout',width:w,height:h,
- items:regions.map(({box:[x,y,r,b],label,kind,dir,polygons,outline},i)=>({
+ items:regions.map(({box:[x,y,r,b],label,kind,dir,polygons,outline,preserve,art,rtl,regionFont,transcript,rows},i)=>({
+  ...(transcript&&rows?.[0]?.cells?{cells:rows[0].cells}:{}),
+  ...(preserve?{preserve}:{}),...(art?{art}:{}),...(rtl?{rtl}:{}),...(regionFont?{regionFont}:{}),...(transcript?{transcript}:{}),
   ...(polygons||outline?{polygons:polygons||[[outline]]}:{}),
   id:source+':region:'+i,type:'Annotation',motivation:'describing',kind,dir,
   body:{type:'TextualBody',value:label||kinds[kind]},target:source+'#xywh='+[x,y,r-x,b-y].join(',')

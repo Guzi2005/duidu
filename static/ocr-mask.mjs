@@ -2,9 +2,9 @@
 // are erased on the OCR copy and restored from the scan in the proof.
 export function protectedRects(regions){
  const out=[]
- for(const {kind,box} of regions){
-  if(kind==='column')continue
-  if(kind!=='frame'){out.push(box);continue}
+ for(const {kind,box,polygons,outline,preserve} of regions){
+  if(kind==='column'&&!preserve)continue
+  if(kind!=='frame'){out.push(polygons||outline?[...box,polygons||[[outline]]]:box);continue}
   const [x,y,r,b]=box
   const n=Math.max(1,Math.round(Math.min((r-x)/3,(b-y)/3,Math.max(5,Math.min(r-x,b-y)*.06))))
   out.push([x,y,r,y+n],[x,b-n,r,b],[x,y+n,x+n,b-n],[r-n,y+n,r,b-n])
@@ -59,5 +59,5 @@ export function ruleRects(pixels,w,h){
  return boxes
 }
 export function maskKey(column,rects,lang){
- return JSON.stringify([lang,column.dir,column.box,column.polygons||column.outline||null,!!column.darkOverprint,rects.filter(b=>intersects(b,column.box))])
+ return JSON.stringify([lang,column.dir,column.box,column.polygons||column.outline||null,!!column.darkOverprint,column.art||'',column.rtl||false,rects.filter(b=>intersects(b,column.box))])
 }

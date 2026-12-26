@@ -4,7 +4,7 @@ import {cut} from './press-ocr.js'
 let activeClip=null,sectionBox=null
 function projectRegion(box){
  const p=page.cleanup
- if(!p||!(p.flat||p.tilt)||!displayURL)return box
+ if(!p||!(p.flat||p.tilt||hasQuad(p))||!displayURL)return box
  const [x,y,r,b]=box,g=geometry(page.w,page.h,p)
  const pts=[[x,y],[x,b],[r,y],[r,b]].map(v=>g.forward(...v)),xs=pts.map(a=>a[0]),ys=pts.map(a=>a[1])
  return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]
@@ -19,7 +19,8 @@ function clipSheets(){
 }
 function selectClip(a){
  activeClip=a;clipSheets()
- rows=a?page.rows.filter(r=>inside(r.orig||r.box,a.box)):page.rows
+ const regionIndex=columns(page).indexOf(a)
+ rows=a?page.rows.filter(r=>r.regionIndex!=null?r.regionIndex===regionIndex:inside(r.orig||r.box,a.box)):page.rows
  undo=[];redoEdits=[];pick(rows.length?0:-1,-1,false);fit()
  for(const [i,el] of [...$('clipList').children].entries())el.setAttribute('aria-current',String(i===columns(page).indexOf(a)+1))
  $('clipDownload').disabled=!a
@@ -209,7 +210,7 @@ function editTiles(base,img,target,source){
 $('photo').addEventListener('load',()=>{
  if(!page)return
  clipSheets()
- pageLayer(page,$('photo'),$('facsimile'),projectRegion)
+ pageLayer(page,$('photo'),$('facsimile'),pageForward())
  if(activeClip&&mode==='fit')fit()
 })
 mountPress({getPage:()=>{if(page.joined)openPage(index);return page},save:async layout=>{
@@ -238,11 +239,20 @@ mountPress({getPage:()=>{if(page.joined)openPage(index);return page},save:async 
  location.reload()
 }})
 
-$('pressPrint').onclick=async()=>{
+import {openStudio} from './studio.js'
+import {areas,stencil} from './restore.mjs'
+function pageForward(){
+ const p=page.cleanup
+ if(displayURL&&p&&(p.flat||p.tilt||hasQuad(p)))return geometry(page.w,page.h,p).forward
+}
+function protectedText(right){
+ if(!page.press)return right
+ const {include,exclude}=areas(page.press,pageForward())
+ const paths=arr=>arr.map(d=>'<path fill-rule="evenodd" d="'+d+'"/>').join('')
+ return '<defs><mask id="typeMask" maskUnits="userSpaceOnUse" x="0" y="0" width="'+page.w+'" height="'+page.h+'"><g fill="white">'+(include.length?paths(include):'<rect width="100%" height="100%"/>')+'</g><g fill="black">'+paths(exclude)+'</g></mask></defs><g mask="url(#typeMask)">'+right+'</g>'
+}
+async function proofInk(){
  const source=$('right').querySelector('svg'),out=getCanvas(page.w,page.h),ctx=out.getContext('2d')
- ctx.fillStyle='white';ctx.fillRect(0,0,page.w,page.h)
- const layer=$('facsimile')
- if(!layer.hidden)ctx.drawImage(layer,0,0)
  await document.fonts.ready
  for(const glyph of source.querySelectorAll('text')){
   const font=getComputedStyle(glyph)
@@ -258,6 +268,19 @@ $('pressPrint').onclick=async()=>{
   ctx.fillText(...args)
   ctx.restore()
  }
+ if(page.press){
+  ctx.globalCompositeOperation='destination-in'
+  ctx.drawImage(stencil(page.w,page.h,areas(page.press,pageForward())),0,0)
+ }
+ return out
+}
+$('artPage').onclick=()=>openStudio({photo:$('photo'),name:page.name,press:page.press,forward:pageForward(),box:sectionBox,rows,proofInk,download})
+$('pressPrint').onclick=async()=>{
+ const out=await proofInk(),ctx=out.getContext('2d')
+ ctx.globalCompositeOperation='destination-over'
+ const layer=$('facsimile')
+ if(!layer.hidden)ctx.drawImage(layer,0,0)
+ ctx.fillStyle='white';ctx.fillRect(0,0,page.w,page.h)
  const label=activeClip?.label||page.name
  cut(out,sectionBox?.map(Math.round)||[0,0,page.w,page.h]).toBlob(blob=>download(blob,label+'-图文稿.png'))
 }

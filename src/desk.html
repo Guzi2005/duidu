@@ -135,7 +135,7 @@ __PRESS_STYLE__
 <button id="faceQuick" title="字体识别">字体识别</button><button id="settings" data-i="settings" title="设置"><span class="wide">设置</span></button><button id="help" data-i="help" title="操作说明"></button>
 </header>
 <nav>
-<div class="row"><button id="clipToggle" aria-expanded="false" aria-controls="clippings" title="展开或折叠栏目"><svg class="icon" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="1"/><path d="M9 3v18M5 8h1m-1 4h1m-1 4h1"/></svg>栏目</button><button id="layoutBtn">版面</button><button id="prepBtn" data-i="clean" title="对比并处理扫描页">预处理</button></div>
+<div class="row"><button id="clipToggle" aria-expanded="false" aria-controls="clippings" title="展开或折叠栏目"><svg class="icon" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="1"/><path d="M9 3v18M5 8h1m-1 4h1m-1 4h1"/></svg>栏目</button><button id="layoutBtn">版面</button><button id="artPage">嵌字</button><button id="prepBtn" data-i="clean" title="对比并处理扫描页">预处理</button></div>
 <div class="tools">
 <button id="minus" data-i="minus" title="缩小"></button><button id="zoom" title="原始大小"></button><button id="plus" data-i="plus" title="放大"></button>
 <div class="sep"></div><button id="fit" data-i="fit" title="完整页面　F"><span class="smallhide">整页</span></button><button id="focusArea" data-i="focus" title="聚焦文字块　G"><span class="smallhide">聚焦</span></button>
@@ -275,7 +275,7 @@ async function suggestPage(){
  }
 }
 $('photo').addEventListener('load',suggestPage)
-function faceFor(r){return faces.get(chosen==='auto'?inferred(r):chosen)}
+function faceFor(r){return faces.get(r?.regionFont)||faces.get(chosen==='auto'?inferred(r):chosen)}
 function syncFace(){
  document.documentElement.style.setProperty('--proofFace',faceFor(rows?.[sel]))
 }
@@ -601,11 +601,12 @@ function draw(){
  let left='',right='';
  const sizes=lineSizes(rows,latinText)
  for(let r of rows){
- if(!/^\d+$/.test(r.value))continue;
+ if(r.preserve||!/^\d+$/.test(r.value))continue;
  const title=rows.find(t=>t.box[0]<page.w*.5&&t.box[2]<r.box[0]&&Math.abs(t.box[1]-r.box[1])<5&&/^[一二三四五六七八九十]+、/.test(t.value));
  if(title)right+='<path d="M'+(title.box[2]+8)+' '+((r.box[1]+r.box[3])/2)+'H'+(r.box[0]-6)+'" stroke="#888" stroke-width="2" stroke-dasharray="2 5"/>'
  }
  rows.forEach((r,k)=>{
+ if(r.preserve)return
  let boxes=bounds(r),chars=Array.from(r.value),original=Array.from(r.text),heatMap=visibleHeat(r);
  const runs=printLine(typeMetrics,faceFor(r),r,boxes,sizes.get(r))
  boxes.forEach((q,j)=>{
@@ -628,7 +629,7 @@ function draw(){
   right+='<text class="glyph" style="font-family:'+esc(faceFor(r)).replaceAll('"','&quot;')+';font-variant-numeric:normal" x="'+x+'" y="'+y+'" font-size="'+size+'" textLength="'+width+'" lengthAdjust="spacingAndGlyphs">'+content+'</text>'
  }
  });
- panes[0].querySelector('svg').innerHTML=left;panes[1].querySelector('svg').innerHTML=right;
+ panes[0].querySelector('svg').innerHTML=left;panes[1].querySelector('svg').innerHTML=protectedText(right);
  if(!motion)paintMark(markTarget())
 }
 function update(){
@@ -904,7 +905,7 @@ $('save').onclick=()=>{
  a.download=batch[0].name+'-全卷.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 };
 document.onkeydown=e=>{
- if($('stitch').open||$('pressEdit').open||$('faceDialog').open||manual.open||modal.open||$('dialog').open||$('optionsDialog').open||e.isComposing)return;
+ if($('studio').open||$('stitch').open||$('pressEdit').open||$('faceDialog').open||manual.open||modal.open||$('dialog').open||$('optionsDialog').open||e.isComposing)return;
  if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();$('save').click();return}
  const action=historyKey(e);
  if(action&&!e.defaultPrevented&&!e.target.matches('input,textarea,[contenteditable]')){

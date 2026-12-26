@@ -40,7 +40,7 @@ footer{align-items:center}
 #prep{width:min(96vw,1680px);height:94dvh;max-height:none;padding:0;overflow:hidden}
 #prep[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
 #prep .head,#prep .base{display:flex;align-items:center;padding:12px 18px;gap:10px}
-#prep .base{border-top:1px solid var(--rule)}
+#prep .base{flex-wrap:wrap;border-top:1px solid var(--rule)}
 #prep .head{border-bottom:1px solid var(--rule)}
 #prepMain{display:grid;grid-template-columns:minmax(0,1fr) 274px;min-height:0}
 #prepControls{padding:0 18px;overflow:auto;border-left:1px solid var(--rule)}
@@ -57,6 +57,9 @@ footer{align-items:center}
 #prepControls button.on{border-color:var(--inkAccent)}
 #deskView{position:relative;overflow:hidden;min-width:0;touch-action:none;user-select:none;cursor:grab}
 #deskView:active{cursor:grabbing}
+#deskView.picking,#deskView.picking:active{cursor:crosshair}
+#prepControls #pickQuad,#prepControls #resetQuad{padding:3px 8px}
+#prepControls #quadHint{color:var(--gray);line-height:1.45}
 #deskView canvas{display:block;width:100%;height:100%}
 .badge{position:absolute;top:12px;background:var(--paper);padding:4px 12px;pointer-events:none;box-shadow:0 1px 4px #10232618}
 #beforeBadge{left:12px}#afterBadge{right:12px;color:var(--inkAccent)}

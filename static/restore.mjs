@@ -1,0 +1,146 @@
+// Page coordinates are shared by OCR, the eraser and the final ink layer.
+import {protectedRects,maskKey} from './ocr-mask.mjs'
+export function surface(w,h){
+ const c=document.createElement('canvas');c.width=w;c.height=h;return c
+}
+export function contour(a,forward=(x,y)=>[x,y]){
+ const [l,t,r,b]=a.box
+ return (a.polygons?.flat()||[a.outline||[[0,0],[1,0],[1,1],[0,1]]]).map(ring=>{
+  const pts=[]
+  ring.forEach(([x,y],i)=>{
+   const [u,v]=ring[(i+1)%ring.length]
+   const n=a.warp?Math.ceil(Math.abs(x-u)*(r-l)/32)||1:1
+   for(let j=0;j<n;j++)pts.push(forward(l+(x+(u-x)*j/n)*(r-l),t+(y+(v-y)*j/n)*(b-t)))
+  })
+  return 'M'+pts.join('L')+'Z'
+ }).join('')
+}
+export function areas(press,forward){
+ const rects=protectedRects(press.regions),cols=press.regions.filter(a=>a.kind==='column')
+ const lines=cols.flatMap(a=>a.mask===maskKey(a,rects,press.lang)?a.rules||[]:[])
+ const path=a=>contour({...a,warp:!!forward},forward)
+ return {include:cols.map(path),exclude:[...rects,...lines].map(box=>path({box,polygons:box[4]}))}
+}
+export function stencil(w,h,{include,exclude},all=false){
+ const c=surface(w,h),g=c.getContext('2d')
+ g.fillStyle='white'
+ if(all||!include.length)g.fillRect(0,0,w,h)
+ else for(const d of include)g.fill(new Path2D(d),'evenodd')
+ g.globalCompositeOperation='destination-out'
+ for(const d of exclude)g.fill(new Path2D(d),'evenodd')
+ g.globalCompositeOperation='source-over'
+ return c
+}
+export function inkWindow(w,h,paths,rows){
+ const c=surface(w,h),g=c.getContext('2d')
+ for(const r of rows)if(!r.preserve)for(const [x,y,u,v] of r.projected||r.cells||[r.box])
+  g.fillRect(Math.floor(x)-1,Math.floor(y)-1,Math.ceil(u-x)+3,Math.ceil(v-y)+3)
+ g.globalCompositeOperation='destination-in';g.drawImage(stencil(w,h,paths),0,0)
+ return c
+}
+// Split dark/light/coloured strokes from the local paper. For each damaged
+// pixel interpolate across the shortest uninterrupted pairs of clean samples.
+export function heal(data,w,h,allowed,{tone='dark',threshold=34,grow=1}={}){
+ const n=w*h,mask=new Uint8Array(n),lum=new Uint8Array(n)
+ for(let i=0;i<n;i++){
+  const k=i*4
+  lum[i]=(data[k]*54+data[k+1]*183+data[k+2]*19)>>8
+ }
+ const light=tone==='light'
+ for(let i=0;i<n;i++){
+  const k=i*4
+  if(allowed[k+3]!==255||data[k+3]===0)continue
+  if(tone==='color'){
+   mask[i]=Math.max(data[k],data[k+1],data[k+2])-Math.min(data[k],data[k+1],data[k+2])>=threshold?1:0
+   continue
+  }
+  const x=i%w,y=(i/w)|0,v=lum[i]
+  if(light?v<threshold:v>255-threshold)continue
+  let best=v
+  for(const d of [3,8,17,32]){
+   const l=Math.min(d,x),r=Math.min(d,w-1-x),t=Math.min(d,y)*w,b=Math.min(d,h-1-y)*w
+   best=(light?Math.min:Math.max)(best,lum[i-l],lum[i+r],lum[i-t],lum[i+b],lum[i-l-t],lum[i+r+b],lum[i-l+b],lum[i+r-t])
+   if(Math.abs(v-best)>=threshold){mask[i]=1;break}
+  }
+ }
+ for(let d=0;d<grow;d++){
+  const prev=mask.slice()
+  for(let i=0;i<n;i++)if(allowed[4*i+3]===255&&!prev[i]&&(i%w&&prev[i-1]||i%w<w-1&&prev[i+1]||prev[i-w]||prev[i+w]))mask[i]=1
+ }
+ const dirs=[[1,0],[0,1],[1,1],[1,-1]]
+ for(let i=0;i<n;i++)if(mask[i]){
+  const x=i%w,y=(i/w)|0
+  let weight=0,R=0,G=0,B=0
+  for(const [dx,dy] of dirs){
+   let a=0,b=0
+   for(const s of [-1,1]){
+    for(let step=1;step<=48;step++){
+     const j=step*s
+     if(x+j*dx<0||x+j*dx>=w||y+j*dy<0||y+j*dy>=h)break
+     const p=i+j*(dy*w+dx)
+     if(!mask[p]&&data[p*4+3]&&allowed[p*4+3]===255){if(s<0)a=step;else b=step;break}
+    }
+   }
+   if(!a&&!b)continue
+   const l=(i+(b&&!a?b:-a)*(dy*w+dx))*4,r=(i+(a&&!b?-a:b)*(dy*w+dx))*4
+   const k=(a&&b?1:.04)/((a+b)**2*(1+Math.abs(lum[l/4]-lum[r/4])/24))
+   const u=k*b/(a+b),v=k-u
+   R+=u*data[l]+v*data[r];G+=u*data[l+1]+v*data[r+1];B+=u*data[l+2]+v*data[r+2];weight+=k
+  }
+  if(weight){data[i*4]=R/weight;data[i*4+1]=G/weight;data[i*4+2]=B/weight}
+  else mask[i]=0
+ }
+ return mask
+}
+export function erase(canvas,selection,options){
+ const {width:w,height:h}=canvas,g=canvas.getContext('2d'),a=selection.getContext('2d')
+ // Bounded strips with overlap keep broadsheet memory below a second full RGBA copy.
+ const strips=[],pad=90
+ for(let y=0;y<h;y+=640){
+  const top=Math.max(0,y-pad),end=Math.min(h,y+640+pad)
+  const image=g.getImageData(0,top,w,end-top)
+  heal(image.data,w,end-top,a.getImageData(0,top,w,end-top).data,options)
+  strips.push([image,top,y])
+  if(strips.length>1)flush()
+ }
+ function flush(){const [im,t,y]=strips.shift();g.putImageData(im,0,t,0,y-t,w,Math.min(640,h-y))}
+ if(strips.length)flush()
+}
+export function ellipse([l,t,r,b],{side,span,depth,offset,turn}){
+ const rx=(r-l)/2,ry=(b-t)/2,cx=l+rx,cy=t+ry,sign=side==='top'?1:-1
+ const mid=turn*Math.PI/180+(sign===1?-Math.PI/2:Math.PI/2),angle=span*Math.PI/180
+ const point=(u,v=.5)=>{
+  const a=mid+sign*(u-.5)*angle,k=1-(offset+depth*(sign===1?v:1-v))/100
+  return [cx+rx*k*Math.cos(a),cy+ry*k*Math.sin(a)]
+ }
+ const path=new Path2D()
+ for(let j=0;j<=360;j++)path.lineTo(...point(j/360,0))
+ for(let j=360;j>=0;j--)path.lineTo(...point(j/360,1))
+ path.closePath()
+ return {point,path,width:Math.max(1,Math.round(angle*(rx+ry)/2*(1-(offset+depth/2)/100))),height:Math.max(1,Math.round(ry*depth/100))}
+}
+
+// An oval's inner and outer rules are seldom concentric. Follow connected
+// ink across the whole badge, not just the selected sector.
+export function ringGuard(data,w,h,tone,threshold){
+ const n=w*h,state=new Uint8Array(n),queue=new Int32Array(n)
+ for(let i=0;i<n;i++){
+  const k=i*4,lo=Math.min(data[k],data[k+1],data[k+2]),hi=Math.max(data[k],data[k+1],data[k+2])
+  if(data[k+3]>100&&(tone==='color'?hi-lo>=threshold:tone==='light'?lo>160:hi<155))state[i]=1
+ }
+ for(let i=0;i<n;i++){
+  if(state[i]!==1)continue
+  let l=i%w,r=l,t=(i/w)|0,b=t,end=1
+  queue[0]=i;state[i]=2
+  for(let head=0;head<end;head++){
+   const p=queue[head],x=p%w,y=(p/w)|0
+   l=Math.min(x,l);r=Math.max(x,r);t=Math.min(y,t);b=Math.max(y,b)
+   for(let yy=Math.max(0,y-1);yy<=Math.min(h-1,y+1);yy++)for(let xx=Math.max(0,x-1);xx<=Math.min(w-1,x+1);xx++){
+    const j=yy*w+xx
+    if(state[j]===1){queue[end++]=j;state[j]=2}
+   }
+  }
+  if(r-l>w*.45||b-t>h*.45)for(let j=0;j<end;j++)state[queue[j]]=3
+ }
+ return state
+}

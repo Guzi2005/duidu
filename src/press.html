@@ -1,10 +1,10 @@
 <dialog id="pressEdit" aria-label="报刊版面">
-<div class="pressTop"><strong>报刊版面</strong><button id="pressImport">导入标注</button><input hidden id="markFile" type="file" accept=".json,.xml,.html,.htm,.hocr,.jsonld"><button id="pressExport">导出标注</button><span class="grow"></span><button id="pressCancel">取消</button><button class="solid" id="pressSave">识别并应用</button></div>
+<div class="pressTop"><strong>报刊版面</strong><button id="artRegion">消除与嵌字</button><button id="pressImport">导入标注</button><input hidden id="markFile" type="file" accept=".json,.xml,.html,.htm,.hocr,.jsonld"><button id="pressExport">导出标注</button><span class="grow"></span><button id="pressCancel">取消</button><button class="solid" id="pressSave">识别并应用</button></div>
 <div class="pressBody">
 <section id="pressTools">
 <h3>框选区域</h3>
-<div id="pressKinds"></div>
-<div id="shapeMode" aria-label="文字区选取"><button data-shape="rect">矩形</button><button data-shape="lasso">套索</button><button data-combine="new">新建</button><button data-combine="add">叠加</button><button data-combine="subtract">减去</button><button id="pathDone">闭合</button></div>
+<div id="pressKinds"></div><small>艺术标题请框为栏目，勾选「只识别，保留原字」。</small>
+<div id="shapeMode" aria-label="区域轮廓"><button data-shape="rect">矩形</button><button data-shape="lasso">套索</button><button data-combine="new">新建</button><button data-combine="add">叠加</button><button data-combine="subtract">减去</button><button id="pathDone">闭合</button></div>
 <label id="keepRest"><input type="checkbox" id="pressKeep"> 保留文字框以外的原图</label>
 <div class="pressLine"><select id="pressLang" aria-label="识别字库"><option value="chi_tra">繁体中文</option><option value="chi_sim">简体中文</option><option value="eng">英语</option><option value="rus">俄语</option><option value="deu">德语</option><option value="fra">法语</option><option value="spa">西班牙语</option></select><select id="pressDir" aria-label="阅读方向"><option value="v">竖排　右起</option><option value="vl">竖排　左起</option><option value="h">横排</option></select></div>
 <div class="pressLine"><button id="pressAuto">智能分区</button><button id="pressOCR">重新识别</button></div>
@@ -12,7 +12,16 @@
 <div id="pressOrder"></div>
 <div id="pressItem" hidden>
 <select id="pressType" aria-label="选中区域的类型"></select><div class="pressLine"><input id="pressLabel" placeholder="栏目名称" maxlength="100" aria-label="区域名称"><button id="pressTitle" style="flex:none;margin-bottom:7px">OCR 取名</button></div>
-<div class="pressLine"><button id="splitX">左右切分</button><button id="splitY">上下切分</button><button id="mergeBox">合并</button></div>
+<div id="letterTools">
+<label><input id="keepLetter" type="checkbox"> 只识别，保留原字</label>
+<div class="pressLine"><select id="letterStyle" aria-label="艺术字识别"><option value="">普通字</option><option value="hollow">空心字补笔</option><option value="disc">圆内镂空字</option><option value="inverse">深底反白字</option></select><label><input id="letterRTL" type="checkbox"> 横排右起</label></div>
+<select id="letterFace" aria-label="本栏嵌字字体"></select>
+<div class="pressLine"><button id="readLetter">单栏识别</button><button id="showLetter">预览字形</button></div>
+<div class="pressLine"><button id="letterOvis">本机候选</button><button id="applyLetter" hidden>采用候选</button></div>
+<small id="letterReading"></small>
+<input id="letterText"  placeholder="单行题字，可直接校改" aria-label="题字转录" maxlength="1000">
+</div>
+<div class="pressLine"><button id="fineCut">细分</button><button id="splitX">左右切分</button><button id="splitY">上下切分</button><button id="mergeBox">合并</button></div>
 <div class="pressLine"><button id="pressUp">前移</button><button id="pressDown">后移</button><button id="pressRemove">删除</button></div>
 </div>
 </section>
@@ -37,3 +46,33 @@
 <button id="joinSplit">拆回原栏</button>
 </section></div>
 </dialog>
+<dialog id="studio" aria-label="消除与嵌字">
+<div class="pressTop"><strong>消除与嵌字</strong><button id="artOrig">原稿</button><button id="artMask">选区</button><button id="artClear">一　消除</button><button id="artSet">二　嵌字</button><span class="grow"></span><button id="artExit">关闭</button><button class="solid" id="artSave">导出底图</button></div>
+<div id="artGrid"><section id="artPanel">
+<label>范围<select id="artMode"><option value="rows">已识别字位</option><option value="h">横排</option><option value="v">竖排</option><option value="top">上弧 · 顺时针</option><option value="bottom">下弧 · 逆时针</option></select></label>
+<small id="artGuide"></small>
+<div id="artOrbit">
+<label>跨度 °<input type="number" id="artSpan" min="2" max="360"></label>
+<label>转角 °<input type="number" id="artTurn" min="-360" max="360" value="0"></label>
+<label>外留白 %<input type="number" id="artOffset" min="0" max="85" value="4"></label>
+<label>环宽 %<input type="number" id="artDepth" min="2" max="95" value="30"></label>
+<label>保护连续环线<input type="checkbox" id="artRing" checked></label>
+</div>
+<label>字迹<select id="artTone"><option value="dark">深字浅底</option><option value="light">浅字深底</option><option value="color">彩色字迹</option></select></label>
+<label>色差阈值<input type="number" min="5" max="220" id="artThreshold" value="34"></label>
+<label>扩边 px<input type="number" min="0" max="5" id="artGrow" value="1"></label>
+<div id="artType">
+<div class="pressLine"><select id="artLang" aria-label="字库"><option value="chi_sim">简体</option><option value="chi_tra">繁体</option><option value="eng">英文</option></select><button id="artOCR">识别选区</button></div>
+<div class="pressLine"><button id="artOvis">本机识读整图</button><select id="artLines" aria-label="本机整图候选" hidden></select></div>
+<canvas id="artStrip"></canvas>
+<button id="artAttach" title="把此处文字与原图位置一同加入版面，不改动底图">加入版面 · 保留原字</button>
+<textarea id="artText" rows="2" placeholder="输入一行文字，或识别后校对" aria-label="嵌字内容"></textarea>
+<label>字体<select id="artFont"></select></label>
+<label>墨色 · 点图吸取<input type="color" id="artColor" value="#181818"></label>
+<label>字高 %<input type="number" min="20" max="140" id="artSize" value="88"></label>
+<label>字距 px<input type="number" min="-20" max="120" value="0" id="artTrack"></label>
+</div>
+<div class="pressLine"><button id="artLayer">导出原字</button><button id="artCommit">合入底图</button><button id="artUndo">撤销合入</button></div>
+<small id="artMsg" role="status"></small></section>
+<div id="artView"><canvas id="artCanvas"></canvas></div></div>
+<div class="pressTop"><button id="artLess">−</button><button id="artFit">适合窗口</button><button id="artMore">＋</button><span class="grow"></span><small>仅在本机处理，关闭前请导出</small></div></dialog>

@@ -35,13 +35,14 @@ for(const dir of ['cmaps','standard_fonts','wasm'])vendor('pdfjs-dist/'+dir)
 writeFileSync('dist/LGPL.txt',JSON.parse(read('node_modules/spdx-license-list/licenses/LGPL-3.0-only.json')).licenseText)
 
 
-import {printFonts} from './static/print-fonts.mjs'
+import {printFonts,brushFonts} from './static/print-fonts.mjs'
 vendor('polygon-clipping/dist/polygon-clipping.umd.min.js','polygon.js')
 vendor('polygon-clipping/LICENSE.md','polygon-license.txt')
 let sheet=''
 const catalog=['sc','tc','hk','jp'].map(tag=>[tag,'noto-serif-'+tag])
 catalog.push(['zen','zen-old-mincho'],['ship','shippori-mincho'],['wen','lxgw-wenkai-tc'],['sans','noto-sans-sc'],['thin','noto-serif-sc',300],['bold','noto-serif-sc',700])
 catalog.push(['latin-serif','noto-serif',400,true],['baskerville','libre-baskerville',400,true],['roboto','roboto',400,true])
+for(const [pkg] of brushFonts)catalog.push([pkg,pkg])
 for(const {pkg,weight,font} of printFonts)catalog.push([pkg,pkg,weight,true,font[2]])
 for(const [tag,name,weight=400,latin,alias] of catalog){
  const pkg='node_modules/@fontsource/'+name+'/'

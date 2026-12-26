@@ -1,3 +1,5 @@
+import {artInk} from './art-ink.mjs'
+import {containsCentre} from './selection.mjs'
 import {outlinePath} from './paper-layout.mjs'
 import {protectedRects,intersects,ruleRects} from './ocr-mask.mjs'
 import {makeRow,horizontal} from './regions.mjs'
@@ -36,6 +38,10 @@ function verticalCells(g,line,n,x,y,right){
 }
 export function maskedColumn(image,column,rects){
  const [x,y]=column.box,c=cut(image,column.box),g=c.getContext('2d')
+ if(column.art){
+  const im=g.getImageData(0,0,c.width,c.height)
+  artInk(im.data,c.width,c.height,column.art);g.putImageData(im,0,0)
+ }
  g.fillStyle='white'
  if(column.outline||column.polygons){
   const outside=outlinePath(column,true)
@@ -54,9 +60,11 @@ export function maskedColumn(image,column,rects){
  for(const box of rects){
   if(!intersects(box,column.box))continue
   const [l,t,r,b]=box
-  g.fillRect(l-x,t-y,r-l,b-t)
+  if(box[4]){
+   g.save();g.translate(-x,-y);g.fill(outlinePath({box,polygons:box[4]}),'evenodd');g.restore()
+  }else g.fillRect(l-x,t-y,r-l,b-t)
  }
- const lines=ruleRects(g.getImageData(0,0,c.width,c.height).data,c.width,c.height)
+ const lines=column.single||column.art?[]:ruleRects(g.getImageData(0,0,c.width,c.height).data,c.width,c.height)
  for(const [l,t,r,b] of lines)g.fillRect(l,t,r-l,b-t)
  return {c,lines:lines.map(([l,t,r,b])=>[x+l,y+t,x+r,y+b])}
 }
@@ -68,35 +76,55 @@ export async function recognize(image,regions,language,status,jobs=regions.filte
  const rects=protectedRects(regions),results=[]
  let worker,lang
  try{
-  for(const [i,region] of jobs.entries()){
+  const queue=jobs.map((region,i)=>({region,i,vert:region.dir!=='h'}))
+  if(language.startsWith('chi_'))queue.sort((a,b)=>a.vert-b.vert)
+  for(const [n,{region,i}] of queue.entries()){
    const vertical=region.dir!=='h',key=language+(vertical&&language.startsWith('chi_')?'_vert':'')
-   status('载入字库　'+(i+1)+' / '+jobs.length)
+   status('载入字库　'+(n+1)+' / '+jobs.length)
    if(lang!==key){
     await worker?.terminate();worker=null
     worker=await Tesseract.createWorker(key,1,{workerPath:'/vendor/worker.min.js',workerBlobURL:false,langPath:location.origin+'/vendor',corePath:location.origin+'/vendor'})
     lang=key
    }
-   const [x,y,r]=region.box,{c,lines:rules}=maskedColumn(image,region,rects),g=c.getContext('2d')
+   const [x,y,r]=region.box,{c,lines:rules}=maskedColumn(image,region,region.preserve?[]:rects),g=c.getContext('2d')
    // Vertical traineddata reads a counterclockwise rotated column as a horizontal line.
    let input=c
    if(vertical){
     input=document.createElement('canvas');input.width=c.height;input.height=c.width
     const ctx=input.getContext('2d');ctx.translate(0,c.width);ctx.rotate(-Math.PI/2);ctx.drawImage(c,0,0)
    }
-   status('识别栏目　'+(i+1)+' / '+jobs.length)
-   const {data}=await worker.recognize(input,{tessedit_pageseg_mode:'6'},{blocks:true})
+   status('识别栏目　'+(n+1)+' / '+jobs.length)
+   const title=region.preserve&&!vertical&&(region.rtl||region.art)
+   const psm=title&&input.width<input.height*1.45?'10':region.single||title?'7':'6'
+   await worker.setParameters({tessedit_pageseg_mode:psm})
+   const {data}=await worker.recognize(input,{},{blocks:true})
+   if(title){
+    const chars=Array.from(data.text.replace(/\s+/g,''))
+    if(region.rtl)chars.reverse()
+    const text=chars.join('')||'□'
+    const cells=Array.from(text,(_,j)=>{
+     const k=region.rtl?chars.length-1-j:j
+     return chars.length?[x+(r-x)*k/chars.length,y,x+(r-x)*(k+1)/chars.length,region.box[3]]:region.box
+    })
+    results[i]={rows:[makeRow(text,region.box,cells,0)],rules};continue
+   }
    const map=({x0,y0,x1,y1})=>vertical?[r-y1,y+x0,r-y0,y+x1]:[x+x0,y+y0,x+x1,y+y1]
    const lines=[]
    for(const block of data.blocks||[])for(const para of block.paragraphs)for(const line of para.lines){
     const text=line.text.replace(/\s+/g,'')
     if(!text)continue
-    if(!vertical){lines.push(horizontal(line,map));continue}
+    const regionBox=map(line.bbox)
+    if(!containsCentre(region,regionBox)&&!line.words.some(w=>containsCentre(region,map(w.bbox))))continue
+    if(!vertical){
+     const row=horizontal(line,map)
+     lines.push(row);continue
+    }
     const row=makeRow(text,map(line.bbox),verticalCells(g,line.bbox,Array.from(text).length,x,y,r),line.confidence)
     if(vertical)row.em=Math.min(row.box[2]-row.box[0],(row.box[3]-row.box[1])/Array.from(text).length)*1.07
     lines.push(row)
    }
    if(vertical)lines.sort((a,b)=>region.dir==='vl'?a.box[0]-b.box[0]:b.box[0]-a.box[0])
-   results.push({rows:lines,rules})
+   results[i]={rows:lines,rules}
   }
  }finally{await worker?.terminate()}
  return results

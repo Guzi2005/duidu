@@ -145,16 +145,7 @@ if(new URLSearchParams(location.search).get('target')==='metadata'){
 const connector=$('connect'),code=$('accessCode'),state=$('connection')
 let token=sessionStorage.getItem('ovisToken')||''
 const paired=()=>{ $('batch').textContent=token?'OvisOCR3 已接入':'接入OvisOCR3';$('disconnect').hidden=!token }
-async function localRequest(key,path,body){
- let response
- try{
-  response=await fetch('http://127.0.0.1:18736/'+path,{method:'POST',headers:{Authorization:'Bearer '+key},body,credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(body?1230000:10000)})
- }catch{throw Error('未连接到本机。请启动连接器，检查浏览器的本地网络权限后重试。')}
- if(response.status===403)throw Error('接入码无效，请使用当前启动窗口中的接入码。')
- if(response.status===409)throw Error('本机正在识别其他页面，请稍后重试。')
- if(!response.ok)throw Error('本机识别未完成，请查看连接器窗口。')
- return response.json()
-}
+import {localRequest} from './ovis.js'
 function disconnect(){
  token='';sessionStorage.removeItem('ovisToken');paired()
  code.value='';state.textContent='已断开本页连接。'

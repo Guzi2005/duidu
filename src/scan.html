@@ -5,9 +5,10 @@
 <div id="prepControls">
 <article><div class="row">书脊方向<span class="grow"></span><button id="west">左侧</button><button id="east">右侧</button></div></article>
 <article><label><input id="flat" type="checkbox">曲面展平</label><div class="range"><input type="range" id="bend" aria-label="弯曲补偿" min="-100" max="100"><output id="bendLabel"></output></div><small>按书脊附近的行弯曲方向，向左或向右调节。</small></article>
-<article><div class="row"><label><input id="tilt" type="checkbox">倾斜校正</label><span class="grow"></span><button id="autoAngle">自动</button></div><div class="range"><input type="range" id="angle" aria-label="旋转角度" min="-8" max="8" step=".05"><output id="angleLabel"></output></div><small>自动检测适合横排文字，可手动微调。</small></article>
+<article><div class="row"><label><input id="tilt" type="checkbox">倾斜校正</label><span class="grow"></span><button id="autoAngle">自动</button></div><div class="range"><input type="range" id="angle" aria-label="旋转角度" min="-8" max="8" step=".05"><output id="angleLabel"></output></div><small>自动检测适合横排与竖排报刊，可手动微调。</small></article>
+<article><div class="row"><label><input id="perspective" type="checkbox">四角透视</label><span class="grow"></span><button id="pickQuad">拾取四角</button><button id="resetQuad">重置</button></div><small id="quadHint">依次点按左上、右上、右下、左下四角，再应用到本页。</small></article>
 <article><label><input id="shadow" type="checkbox">书脊阴影消除</label><div class="range"><input type="range" id="strength" aria-label="阴影消除强度" min="0" max="100"><output id="strengthLabel"></output></div><small>作用范围</small><div class="range"><input type="range" id="width" aria-label="书脊范围" min="5" max="60"><output id="widthLabel"></output></div></article>
 <article><label><input id="bleed" type="checkbox">背页透印抑制</label><div class="range"><input type="range" id="suppress" aria-label="透印抑制强度" min="0" max="100"><output id="suppressLabel"></output></div><small>减淡浅色墨迹。请留意细笔画和铅笔批注。</small></article>
 </div></div>
-<div class="base"><button id="clearPrep">还原原页</button><span id="prepStatus" role="status"></span><span class="grow"></span><button id="downloadPrep" data-i="download">导出识别用 PNG</button><button id="usePrep" class="solid">应用到本页</button></div>
+<div class="base"><button id="clearPrep">还原原页</button><span id="prepStatus" role="status"></span><span class="grow"></span><button id="downloadPrep" data-i="download">导出识别用 PNG</button><button id="layoutPrep" title="存为新稿，保留原书和现有校勘">另存并分版</button><button id="usePrep" class="solid">应用到本页</button></div>
 </dialog>
