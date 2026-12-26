@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {japaneseAlternates,japaneseForms,jpReviewTargets,jpRank,jpTensor,japaneseGrid,japanesePrintCells,japaneseGap} from '../static/japanese.mjs'
+import {japaneseAlternates,japaneseForms,jpReviewTargets,jpRank,jpTensor,japaneseGrid,japanesePrintCells,japaneseGap,japaneseMark,isJapaneseMark,japaneseMarkChoices,glyphSignature,glyphIndex,nearestGlyphs,penPunctuation} from '../static/japanese.mjs'
 
 test('参考写法双向可查，保留底稿和字位',()=>{
  const rows=[{text:'吉実際、用いて',value:'\u{20bb7}實際、用ゐて'}]
@@ -11,7 +11,7 @@ test('参考写法双向可查，保留底稿和字位',()=>{
   assert.deepEqual(japaneseAlternates(b),[a])
  }
  assert.deepEqual(japaneseAlternates('之'),[])
- assert.deepEqual(jpReviewTargets(rows).map(t=>t.at),[0,1,2,4,5])
+ assert.deepEqual(jpReviewTargets(rows).map(t=>t.at),[0,1,2,3,4,5])
  assert.deepEqual(rows,copy)
 })
 
@@ -83,4 +83,38 @@ test('漏字只在相邻字可定位时补读，歧义时保留原稿',()=>{
  assert.equal(japaneseGap('切紙を用て下さい',choices).text,'切紙を用□て下さい')
  assert.equal(japaneseGap('あああああ',candidates('ああああああ')),undefined)
  assert.equal(japaneseGap('示例',candidates('見本稿')),undefined)
+})
+
+test('竖排字形、全角和半角标点可逐字选择，不改底字',()=>{
+ for(const [a,b] of [['﹁','「'],['﹂','」'],['︒','。'],['︑','、'],['︙','…'],['︕','！'],['︖','？'],['︵','（'],['︶','）']]){
+  assert.equal(japaneseMark(a),b)
+  assert.equal(isJapaneseMark(a),true)
+  assert.ok(japaneseMarkChoices(b).includes(a))
+ }
+ assert.ok(japaneseMarkChoices('!').includes('！'))
+ assert.ok(japaneseMarkChoices('，').includes(','))
+ assert.equal(isJapaneseMark('□'),false)
+ assert.deepEqual(japaneseAlternates('實'),['実'])
+})
+test('手写标点保留分笔信息，小点和方向有助于区分叹号与竖线',()=>{
+ assert.equal(penPunctuation([[[50,40],[53,310]],[[51,370],[54,380]]])[0],'！')
+ assert.equal(penPunctuation([[[80,30],[80,510]]],true)[0],'ー')
+ assert.equal(penPunctuation([[[80,30],[80,510]]])[0],'｜')
+ assert.equal(penPunctuation([[[50,30]],[[48,200]],[[52,370]]],true)[0],'…')
+ assert.equal(penPunctuation([[[50,10],[100,60],[50,110],[0,60],[50,10]]])[0],'。')
+})
+test('日本汉字索引覆盖四个水准，补充平面与兼容汉字独立',()=>{
+ const {info}=glyphIndex(readFileSync(new URL('../static/japanese/kanji.dat',import.meta.url)))
+ const chars=new Set(info.map(g=>g.glyph))
+ assert.equal(chars.size,13743)
+ assert.equal(new Set(info.filter(g=>g.flag===1).map(g=>g.glyph)).size,10050)
+ for(const c of '吉\u{20bb7}﨑崎高髙實実梅梅辻鱗匂凪峠榊')assert.ok(chars.has(c),c)
+})
+test('标点索引能从独立墨迹中匹配竖排括号，拒绝空图和坏索引',()=>{
+ const index=glyphIndex(readFileSync(new URL('../static/japanese/marks.dat',import.meta.url)))
+ const bracket=paper(50,40,[[5,6,44,9],[41,6,44,24]])
+ const top=nearestGlyphs(index,glyphSignature(bracket),true,true,4)
+ assert.ok(top.some(x=>x.glyph==='「'))
+ assert.deepEqual(nearestGlyphs(index,glyphSignature(paper(18,20)),true),[])
+ assert.throws(()=>glyphIndex(new Uint8Array(116)))
 })

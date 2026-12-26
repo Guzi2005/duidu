@@ -18,6 +18,25 @@
 #reverseList small{white-space:nowrap;margin-right:10px}
 #reverseList button{font:24px var(--proofFace);padding:4px 7px}
 #inkList:empty{display:none}
+
+/* The handwriting pad must keep the same origin between strokes. */
+#manual:is([data-input=type],[data-input=write]) #inkList{
+ display:flex;height:61px;min-height:61px;flex-wrap:nowrap;overflow-y:hidden;overflow-x:scroll;scrollbar-width:thin;
+}
+#manual:is([data-input=type],[data-input=write]) #inkList button{
+ flex:0 0 43px;min-width:43px;height:43px;padding:0;font:27px/1 DuiduKana,"Yu Mincho","Noto Serif JP",var(--serif)
+}
+#manual:is([data-input=type],[data-input=write]) #inkHint{height:22px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#manual #inkScript{display:none;font:14px var(--serif);color:inherit;background:transparent;border:0;border-bottom:1px solid var(--rule);padding:3px 0;width:100%;max-width:100%}
+#manual:is([data-input=type],[data-input=write]) #inkScript{display:block}
+#manual:is([data-input=type],[data-input=write]) .inkCols{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)}
+#inkList{overscroll-behavior-x:contain}
+@media(max-width:500px){
+ #manual:is([data-input=type],[data-input=write]) .inkCols{grid-template-columns:minmax(0,1fr)}
+ #manual:is([data-input=type],[data-input=write]) #inkScript{width:calc(100% - 126px)}
+ #manual:is([data-input=type],[data-input=write]) #inkPad{width:min(60vw,32dvh)}
+}
+
 #inkModes{gap:2px}
 #inkModes button[aria-pressed=true],#shapeLock[aria-pressed=true]{background:var(--inkAccent);color:white}
 #manual.shaping{width:min(790px,97vw)}

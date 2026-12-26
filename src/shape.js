@@ -254,7 +254,7 @@ function modeForm(mode){
    $('firstPart').value=$('nextPart').value=entry.value='';entry.placeholder='请选择候选';typedInk();$('firstPart').focus();return
   }
   if(mode==='type'){entry.placeholder='输入一个字';validInk()}
-  if(mode==='write'){suggestInk();pad.tabIndex=0;pad.focus({preventScroll:true})}
+  if(mode==='write'){entry.placeholder='待选字';suggestInk();pad.tabIndex=0;pad.focus({preventScroll:true})}
   else{entry.focus();entry.select()}
  }
 }

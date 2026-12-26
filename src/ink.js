@@ -54,21 +54,30 @@ function matchInk(paths){
  }
  return ranks.sort((a,b)=>a[1]-b[1]).slice(0,14).map(x=>x[0])
 }
+let inkRevision=0;
 function choicesInk(chars){
- $('inkList').replaceChildren();
- for(const c of chars){
-  const b=document.createElement('button');b.textContent=c;
-  b.onclick=()=>chooseTyped(c);$('inkList').append(b)
- }
+ const list=$('inkList'),unique=[...new Set(chars)];
+ const buttons=unique.map((c,i)=>{
+  const b=list.children[i]||document.createElement('button');
+  if(b.textContent!==c){
+   b.textContent=c;b.title='U+'+c.codePointAt(0).toString(16).toUpperCase();
+   b.onclick=()=>{inkRevision++;chooseTyped(c)}
+  }
+  return b
+ });
+ // Update existing slots in place. No empty frame between two results.
+ for(const b of buttons)if(!b.parentElement)list.append(b);
+ while(list.children.length>buttons.length)list.lastElementChild.remove();
+ list.scrollLeft=0
 }
 function validInk(){
  const v=entry.value.trim(),ok=Array.from(v).length===1;
  $('inkApply').disabled=!ok;
- $('inkHint').textContent=ok?'':v?'请选择一个字，或只输入一个字。':'可输入部件，如 足+先';
+ $('inkHint').textContent=ok?'':v?'请选择一个字，或只输入一个字。':manual.dataset.input==='write'?'从下方选择候选字':'可输入部件，如 足+先';
  return ok
 }
 function typedInk(){
- clearTimeout(inkTimer);validInk();
+ inkRevision++;clearTimeout(inkTimer);validInk();
  const key=entry.value.trim().replace(/[+＋\s]/g,'');
  if(Array.from(key).length>1)choicesInk(window.inkParts?.[key]||'');
  else choicesInk([])
@@ -115,12 +124,62 @@ function paintInk(){
  $('inkCount').textContent=paths.length?paths.length+' 笔':'在格内写一个字';
  $('inkBack').disabled=!inkPast.length;$('inkClear').disabled=!paths.length
 }
-function suggestInk(){
- clearTimeout(inkTimer);paintInk();choicesInk([]);
- if(paths.length)inkTimer=setTimeout(()=>{
-  if(inkIndex&&manual.open&&pointer===null)choicesInk(matchInk(paths))
- },180)
+function penRaster(){
+ // Repaint the actual pen paths only. Do not feed the red tracing underlay to OCR.
+ const c=getCanvas(180,180),g=c.getContext('2d');
+ g.fillStyle='white';g.fillRect(0,0,180,180);
+ g.scale(.3,.3);g.lineWidth=19;g.lineCap=g.lineJoin='round';
+ for(const line of paths){
+  g.beginPath();g.moveTo(...line[0]);
+  for(const pt of line)g.lineTo(...pt);
+  g.lineTo(line.at(-1)[0]+.01,line.at(-1)[1]);g.stroke()
+ }
+ const rgb=g.getImageData(0,0,180,180).data,data=new Uint8Array(180*180);
+ for(let i=0;i<data.length;i++)data[i]=rgb[i*4];
+ return {w:180,h:180,data}
 }
+function suggestInk(){
+ clearTimeout(inkTimer);paintInk();
+ const request=++inkRevision;
+ if(!paths.length){choicesInk([]);return}
+ const current=()=>request===inkRevision&&manual.open&&pointer===null&&manual.dataset.input==='write';
+ inkTimer=setTimeout(()=>{
+  if(!current())return;
+  const kind=$('inkScript').value;
+  const traditional=()=>inkIndex?matchInk(paths):[];
+  const r=rows[sel],vertical=kind==='vmark'||kind!=='mark'&&r.box[3]-r.box[1]>r.box[2]-r.box[0];
+  if(kind==='zh'){
+   const base=traditional();
+   choicesInk([...base.slice(0,3),...penPunctuation(paths,vertical),...base.slice(3)]);return
+  }
+  const fallback=()=>{
+   const base=traditional(),marks=penPunctuation(paths,vertical);
+   choicesInk(kind==='jp'?[...base.slice(0,3),...marks,...base.slice(3)]:[...'。、，．？！「」『』（）【】…：；・',...base])
+  };
+  // If a cold model download is slow, leave a usable first row.
+  if(!$('inkList').children.length)inkTimer=setTimeout(()=>{if(current())fallback()},600);
+  try{
+   recognizePen(penRaster(),kind,vertical,({guess,kanji,symbols,error})=>{
+    if(!current())return;
+    clearTimeout(inkTimer);
+    if(error){fallback();$('inkHint').textContent='扩展字库不可用，仍可选字。';return}
+    const marks=[...new Set([...penPunctuation(paths,vertical),...symbols.map(r=>r.glyph)])];
+    const variants=marks.flatMap(c=>japaneseMarkChoices(c));
+    const shapes=kanji.map(r=>r.glyph);
+    const base=kind==='jp'?traditional():[];
+    const topMarks=paths.length<=3&&symbols[0]?.score>.6?marks.slice(0,3):[];
+    const leading=kanji[0]?.score>.86?shapes.slice(0,2):[];
+    choicesInk(kind==='jp'?[...leading,...guess.slice(0,2),...topMarks,...base.slice(0,2),...shapes,...guess,...marks.slice(0,4),...base]:
+     [...marks.slice(0,3),...variants.slice(0,4),...marks,...variants,...'。、，．！？「」『』（）【】…：；・'])
+   })
+  }catch{clearTimeout(inkTimer);fallback()}
+ },190)
+}
+$('inkScript').onchange=()=>{
+ if(manual.dataset.input!=='write')modeForm('write');
+ else suggestInk();
+ pad.focus({preventScroll:true})
+};
 function inkPoint(e){
  const b=pad.getBoundingClientRect();
  return [(e.clientX-b.left)*600/b.width,(e.clientY-b.top)*600/b.height]
@@ -128,7 +187,7 @@ function inkPoint(e){
 pad.onpointerdown=e=>{
  if(pointer!==null||e.button!==0||paths.length>=40)return;
  if(manual.dataset.input!=='write')modeForm('write');
- pointer=e.pointerId;pad.setPointerCapture(pointer);clearTimeout(inkTimer);pad.focus({preventScroll:true});rememberInk();
+ inkRevision++;pointer=e.pointerId;pad.setPointerCapture(pointer);clearTimeout(inkTimer);pad.focus({preventScroll:true});rememberInk();
  entry.value='';validInk();paths.push([inkPoint(e)]);paintInk()
 };
 pad.onpointermove=e=>{if(pointer===e.pointerId){paths.at(-1).push(inkPoint(e));paintInk()}};
@@ -192,12 +251,15 @@ function manualEdit(){
  $('inkPhoto').src=$('photo').src;
  const w=(a-x)*z*100/1.75,h=(b-y)*z*100;
  Object.assign($('inkOriginal').querySelector('i').style,{left:(100-w)/2+'%',top:(100-h)/2+'%',width:w+'%',height:h+'%'});
+ const japanese=page.lang==='jpn'||rows.some(row=>/[ぁ-ヿ]/.test(row.value));
+ const target=Array.from(r.value)[char];
+ $('inkScript').value=isJapaneseMark(target)?(r.box[3]-r.box[1]>r.box[2]-r.box[0]?'vmark':'mark'):japanese?'jp':'zh';
  inkPast=[];inkFuture=[];paths=[];pointer=null;composing=false;entry.value=Array.from(r.value)[char];validInk();suggestInk();
  startForm();manual.showModal();updateGuide();entry.focus();entry.select();
  loadInk().then(()=>{if(!manual.open)return;if(manual.dataset.input==='parts')$('firstPart').oninput({});else if(paths.length)suggestInk();else typedInk()}).catch(()=>$('inkHint').textContent='手写字库未载入，可直接打字。')
 }
 $('inkCancel').onclick=()=>manual.close();
-manual.onclose=()=>{endForm();clearTimeout(inkTimer);pointer=null};
+manual.onclose=()=>{inkRevision++;endForm();clearTimeout(inkTimer);pointer=null};
 $('inkApply').onclick=()=>{
  if(composing||!validInk())return;
  const chars=Array.from(rows[sel].value);chars[char]=entry.value.trim();

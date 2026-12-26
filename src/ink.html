@@ -10,6 +10,10 @@
 <label for="inkInput" id="inputLabel">打字或拆字</label>
 <input id="inkInput" autocomplete="off" placeholder="足+先" spellcheck="false">
 <small id="inkHint" role="status"></small>
+<select id="inkScript" aria-label="手写识别范围">
+<option value="zh">中文笔顺</option><option value="jp">日文汉字与假名</option>
+<option value="mark">横排标点</option><option value="vmark">竖排标点</option>
+</select>
 <div id="shapeTools" hidden>
 <div class="row"><button id="shapeLoad">载入选字</button><button id="shapeTrace">原字提骨架</button><button id="shapeBlank">空白</button></div>
 <div class="row"><label for="shapeRad">偏旁</label><input id="shapeRad" placeholder="如 足" autocomplete="off"><button id="shapeLock" aria-pressed="false">锁定</button></div>

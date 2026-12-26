@@ -168,6 +168,10 @@ export async function recognize(image,regions,language,status,jobs=regions.filte
     lines.push(row)
    }
    if(vertical)lines.sort((a,b)=>region.dir==='vl'?a.box[0]-b.box[0]:b.box[0]-a.box[0])
+   if(language==='jpn'&&lines.length){
+    const {readJapaneseSymbols}=await import('./japanese.mjs')
+    await readJapaneseSymbols(correction?c:image,lines,vertical)
+   }
    results[i]=output(lines)
   }
  }finally{await worker?.terminate()}

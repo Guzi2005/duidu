@@ -316,7 +316,7 @@ function reading(r){
  if(r.evidenceText===r.value)return r.votes;
  const a=Array.from(r.value), sources=Object.entries(r.variants).map(([label,t])=>[label,align(r.value,t.replace(/\s/g,""))]);
  let i=0;
- const mapped=r.shape||r.jpSupplement?sourceMap(r):null;
+ const mapped=r.shape||r.jpSupplement||r.jpMarks?sourceMap(r):null;
  r.votes=a.map((c,j)=>{
   const options=new Map();
   if(c.trim()){
@@ -324,6 +324,11 @@ function reading(r){
     const v=letters[i];if(!v)continue;
     if(!options.has(v))options.set(v,[]);
     options.get(v).push(name)
+   }
+   const mark=r.jpMarks?.[mapped[j]]
+   if(mark){
+    if(!options.has(mark))options.set(mark,[])
+    options.get(mark).push('标点比对')
    }
    if(r.jpSupplement&&mapped[j]===r.jpSupplement.at&&r.jpSupplement.glyph!=='□'){
     const extra=r.jpSupplement.glyph
@@ -622,6 +627,15 @@ function draw(){
  if(heat)right+=rect([l,t+pad,u,v-pad],colors[heat]);
  let fs=r.em?((chosen==='auto'&&r.titleEm)||r.em)*(r.pageScale||1):Math.min((v-t)*.8,(u-l)*(/[\x00-\x7f]/.test(c)?1.63:.96));
  if(runs||!c.trim())return;
+ if(r.box[3]-r.box[1]>r.box[2]-r.box[0]&&isJapaneseMark(c)&&japaneseMark(c)===c){
+  const em=r.box[2]-r.box[0],tight=Math.min(u-l,v-t)<em*.62;
+  const cx=(l+u)/2,cy=(t+v)/2;
+  const size=tight?Math.min(em,Math.max(u-l,v-t)*(/^[。、，．・]$/.test(c)?3:1.28)):fs;
+  const corner=tight&&/^[。、，．・]$/.test(c)&&c!=='・';
+  const dx=corner?-.28*size:0,dy=corner?.28*size:0;
+  right+='<text class="glyph" lang="ja" style="writing-mode:vertical-rl;text-orientation:mixed;font-family:'+esc(faceFor(r)).replaceAll('"','&quot;')+';fill:'+(heat===3?'white':'#111')+'" text-anchor="middle" x="'+(cx+dx)+'" y="'+(cy+dy)+'" font-size="'+size+'">'+esc(c)+'</text>';
+  return
+ }
  if(r.cells&&!r.em&&c===original[j]&&chars.length===original.length&&['Tesseract','报刊'].includes(page.engine)&&u>l&&v>t){
   right+=fittedGlyph(c,faceFor(r),q,heat===3?'white':'#111')
   return
@@ -921,7 +935,7 @@ $('save').onclick=()=>{
  a.href=URL.createObjectURL(new Blob([batch.map(output).join('\n\n')],{type:'text/plain;charset=utf-8'}))
  a.download=batch[0].name+'-全卷.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 };
-import {openJapaneseDesk,japaneseAlternates} from './japanese.mjs'
+import {openJapaneseDesk,japaneseAlternates,recognizePen,isJapaneseMark,japaneseMarkChoices,japaneseMark,penPunctuation} from './japanese.mjs'
 $('jpProof').onclick=async()=>{
  closeChoices()
  const target=page

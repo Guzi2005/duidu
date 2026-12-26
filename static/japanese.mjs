@@ -31,6 +31,7 @@ export function japaneseForms(glyph){
  return historic.filter(item=>Array.from(sounds).some(c=>item.kana.includes(c)))
 }
 export function japaneseAlternates(glyph){
+ if(isJapaneseMark(glyph))return japaneseMarkChoices(glyph)
  const entry=historicEntry(glyph)
  if(entry)return Array.from(entry.kana)
  const other=jpVariants.get(glyph)||kanaPairs[glyph]
@@ -41,7 +42,7 @@ export function jpReviewTargets(rows){
  rows.forEach((r,row)=>{
   const letters=Array.from(r.value??r.text)
   letters.forEach((c,at)=>{
-   if(historicEntry(c)||jpVariants.has(c)||/\p{Script=Han}/u.test(c)||'いえイエゐゑヰヱゝゞヽヾ□'.includes(c))
+   if(historicEntry(c)||isJapaneseMark(c)||jpVariants.has(c)||/\p{Script=Han}/u.test(c)||'いえイエゐゑヰヱゝゞヽヾ□'.includes(c))
     found.push({row,at,glyph:c,context:letters.slice(Math.max(0,at-2),at+3).join('')})
   })
  })
@@ -256,11 +257,13 @@ export async function japaneseManuscript(image,vertical=false,mode='hand',onProg
   }
  }
  let n=0
- return grid.map(cells=>{
+ const rows=grid.map(cells=>{
   const line=readings.slice(n,n+=cells.length),text=line.map(s=>s.glyph).join('')
   const box=[0,1,2,3].map(i=>(i<2?Math.min:Math.max)(...cells.map(c=>c[i])))
   return {text,box,cells,variants:{[engine]:text},heat:line.map(s=>s.level)}
  })
+ if(!kuzu&&rows.length)await readJapaneseSymbols(image,rows,vertical,true)
+ return rows
 }
 
 export function openJapaneseDesk({rows,index,at,image,bounds,pick,change,reading,notify,kuzu=false}){
@@ -279,6 +282,8 @@ export function openJapaneseDesk({rows,index,at,image,bounds,pick,change,reading
  #jpDesk [data-j=letters]{display:flex;overflow:auto;gap:0;padding:0 0 5px}
  #jpDesk button[lang=ja]{font:22px/1.25 DuiduKana,"Yu Mincho","Noto Serif CJK JP",serif;padding:4px 6px;flex:none}
  #jpDesk .jpCandidates{display:flex;flex-wrap:wrap;min-height:36px;margin:4px 0 7px}
+ #jpDesk [data-j=guesses],#jpDesk [data-j=similar]{height:44px;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+ #jpDesk [data-j=other]{flex-wrap:wrap}
  #jpDesk [aria-current=true],#jpDesk button[lang=ja]:hover{background:#076c6c;color:white}
  #jpDesk [data-j=status]{min-height:2.8em;overflow-wrap:anywhere}
  #jpDesk [data-j=forms] button[lang=ja]{font:36px/1.4 DuiduKana,serif;flex-direction:column;min-width:50px;gap:1px}
@@ -296,9 +301,11 @@ export function openJapaneseDesk({rows,index,at,image,bounds,pick,change,reading
  <small style="margin-top:5px">拖框重选单字，可避开邻字或注音。</small>
  <button data-j="reset">还原字框</button></div>
  <div>
- <div class="jpFlex"><select data-j="mode" aria-label="选择日文识别模型"><option value="hand">手写、旧字与假名</option><option value="kuzu">古籍草写假名 · 49 类</option></select></div>
+ <div class="jpFlex"><select data-j="mode" aria-label="选择日文识别模型"><option value="hand">手写、旧字与假名</option><option value="mark">横排与全角标点</option><option value="vmark">竖排标点</option><option value="kuzu">古籍草写假名 · 49 类</option></select></div>
  <small data-j="status" role="status"></small>
  <div class="jpCandidates" data-j="guesses"></div>
+ <small data-j="caption">日本汉字字形比对</small>
+ <div class="jpCandidates" data-j="similar"></div>
  <small data-j="original"></small>
  <div class="jpFlex" style="margin:7px 0"><small>新旧写法参考</small><div data-j="other" style="display:flex"></div></div>
  <small>点字即采纳。参考写法不计入识别票数。</small>
@@ -371,21 +378,29 @@ export function openJapaneseDesk({rows,index,at,image,bounds,pick,change,reading
   flagged.clear();rebuild()
   scan.textContent='停止'
   try{
+   const [marks,kanji]=await Promise.all([loadVisual('marks'),loadVisual('kanji')])
    for(let start=0;start<targets.length;start+=16){
     if(id!==scanID||!dialog.open)return
-    report.textContent='正在检查新旧字形　'+start+' / '+targets.length
+    report.textContent='正在检查字形与标点　'+start+' / '+targets.length
     const work=[]
     for(const p of targets.slice(start,start+16)){
      const r=rows[p.row]
      if(!boxes.has(r))boxes.set(r,bounds(r))
      const roi=initialBox(r,p.at,boxes.get(r))
-     const input=jpTensor(grayRaster(image,roi))
-     if(input)work.push({p,input})
+     const raster=grayRaster(image,roi)
+     if(isJapaneseMark(p.glyph)){
+      const vertical=r.box[3]-r.box[1]>r.box[2]-r.box[0]
+      const guess=nearestGlyphs(marks,glyphSignature(raster),true,vertical,1)[0]
+      if(guess?.score>=.8&&guess.glyph!==japaneseMark(p.glyph))flagged.set(p.row+','+p.at,guess.glyph)
+      continue
+     }
+     const input=jpTensor(raster)
+     if(input)work.push({p,input,raster})
     }
-    if(!work.length)continue
+    if(!work.length){rebuild();continue}
     const {labels,logits}=await infer('hand',work.map(w=>w.input))
     if(id!==scanID||!dialog.open)return
-    work.forEach(({p},i)=>{
+    work.forEach(({p,raster},i)=>{
      const r=rows[p.row]
      if(r.checked?.has(p.at)||letters(p.row)[p.at]!==p.glyph)return
      const {guesses}=jpRank(logits.subarray(i*labels.length,(i+1)*labels.length),labels,3)
@@ -395,6 +410,10 @@ export function openJapaneseDesk({rows,index,at,image,bounds,pick,change,reading
      const alt=guesses.find(g=>japaneseAlternates(p.glyph).includes(g.glyph)||p.glyph==='□')
       ||(top?.score>.55&&jpVariants.has(top.glyph)&&/\p{Script=Han}/u.test(p.glyph)?top:null)
      if(alt&&alt.score>.06&&guesses[0].glyph!==p.glyph)flagged.set(p.row+','+p.at,alt.glyph)
+     if(top?.score<.45||p.glyph==='□'){
+      const [first,next]=nearestGlyphs(kanji,glyphSignature(raster),false,false,2)
+      if(first?.score>.86&&first.glyph!==p.glyph&&first.score-(next?.score||0)>.025)flagged.set(p.row+','+p.at,first.glyph)
+     }
     })
     rebuild()
     await new Promise(r=>setTimeout(r,0))
@@ -419,23 +438,47 @@ export function openJapaneseDesk({rows,index,at,image,bounds,pick,change,reading
   el('note').textContent=(old===c?'已确认「'+c+'」':'已将「'+old+'」改为「'+c+'」')+'，关闭后可撤销。'
  }
  function button(c,fn){
-  const b=document.createElement('button');b.lang='ja';b.textContent=c;b.onclick=fn
+  const b=document.createElement('button');b.lang='ja';b.textContent=c;b.onclick=fn;b.title='U+'+c.codePointAt(0).toString(16).toUpperCase()
   return b
+ }
+ function busy(){
+  for(const container of [el('guesses'),el('similar')])container.inert=true
  }
  async function recognize(){
   const task=++token
-  const status=el('status'),out=el('guesses')
-  out.replaceChildren();status.textContent='正在识别字形，首次使用会加载模型…'
+  const status=el('status'),out=el('guesses'),similar=el('similar')
+  const [i,j]=positions[pos],row=rows[i],mark=mode.value.endsWith('mark'),grass=mode.value==='kuzu'
+  const vertical=mark?mode.value==='vmark':row.box[3]-row.box[1]>row.box[2]-row.box[0]
+  busy();status.textContent='正在识别字形，首次使用会加载字库…'
+  function offer(section,letters){
+   section.replaceChildren(...letters.map(glyph=>button(glyph,()=>apply(glyph))))
+   section.inert=false;section.scrollLeft=0
+  }
   try{
-   const {guesses,reject}=await japaneseGlyph(image,box,mode.value)
+   const [model,similarity]=await Promise.all([
+    mark?null:japaneseGlyph(image,box,mode.value).catch(e=>({error:e.message,guesses:[]})),
+    grass?null:visualJapanese(image,box,vertical,mark).catch(e=>({error:e.message,kanji:[],marks:[]}))
+   ])
    if(task!==token||!dialog.open)return
-   status.textContent=!guesses.length?'没有辨出笔画，请重新框选。':reject?'首选不确定，请对照原图。':mode.value==='kuzu'?'以下是草写假名的读法，具体字形请展开下方对照。':'按图像相似度排列，请核对后采纳。'
-   if(mode.value==='kuzu'&&guesses[0]&&!el('historic').open)showForms(guesses[0].glyph)
-   guesses.forEach(({glyph})=>out.append(button(glyph,()=>apply(glyph))))
-  }catch(e){if(task===token)status.textContent='识别失败。'+e.message}
+   const guesses=mark?similarity.marks:model.guesses
+   const candidates=guesses.map(g=>g.glyph)
+   const variants=mark?Array.from(new Set(candidates.slice(0,4).flatMap(japaneseMarkChoices))).filter(c=>!candidates.includes(c)):similarity?.kanji.map(g=>g.glyph)||[]
+   el('caption').textContent=mark?'相关全角、半角和竖排字形':'日本汉字字形比对'
+   el('caption').hidden=similar.hidden=grass
+   offer(out,candidates);offer(similar,variants)
+   status.textContent=similarity?.error||model?.error||(!guesses.length?'没有辨出笔画，请重新框选。':mark?'请对照标点的方向和宽度。竖写可保留通用码位。':model.reject?'首选不确定，请对照原图。':grass?'草写假名的读法，具体字形请展开下方对照。':'按图像相似度排列，请核对后采纳。')
+   if(grass&&guesses[0]&&!el('historic').open)showForms(guesses[0].glyph)
+  }catch(e){
+   if(task===token){offer(out,[]);offer(similar,[]);status.textContent='识别失败。'+e.message}
+  }
  }
+ let lastMark=false
  function display(){
   const [i,j]=positions[pos],row=rows[i],a=letters(i)
+  const punct=isJapaneseMark(a[j])
+  if(punct&&!lastMark)mode.value=row.box[3]-row.box[1]>row.box[2]-row.box[0]?'vmark':'mark'
+  if(!punct&&lastMark&&mode.value.endsWith('mark'))mode.value=kuzu?'kuzu':'hand'
+  lastMark=punct
   drag=null;line.value=String(i);jump.value='';el('manual').value=''
   el('prev').disabled=!pos;el('next').disabled=pos===positions.length-1
   el('note').textContent=mode.value==='kuzu'?'草写模型只读 49 类假名。汉字、片假名请切回手写模型。':'保留历史假名遣和原字。现代写法仅供比对。'
@@ -463,7 +506,7 @@ export function openJapaneseDesk({rows,index,at,image,bounds,pick,change,reading
  }
  canvas.onpointerdown=e=>{
   if(!e.isPrimary||e.button!==0)return
-  canvas.setPointerCapture(e.pointerId);drag={p:point(e),before:box};token++;el('guesses').replaceChildren()
+  canvas.setPointerCapture(e.pointerId);drag={p:point(e),before:box};token++;busy()
  }
  canvas.onpointermove=e=>{
   if(!drag||!e.isPrimary)return
@@ -555,4 +598,246 @@ export async function repairJapanesePrint(image,rows,vertical){
   row.heat.splice(repair.k,0,3)
   row.jpSupplement={at:repair.k,glyph:repair.glyph}
  }
+ await readJapaneseSymbols(image,rows,vertical)
+}
+
+// Horizontal text is the interchange form. Vertical presentation forms
+// remain available as explicit alternatives for diplomatic transcription.
+const verticalMarkPairs='︐，︑、︒。︓：︔；︕！︖？︗〖︘〗︙…︰‥︱—︲–︳＿︴＿︵（︶）︷｛︸｝︹〔︺〕︻【︼】︽《︾》︿〈﹀〉﹁「﹂」﹃『﹄』﹇［﹈］﹏～'.match(/../gu)
+const markMap=new Map(verticalMarkPairs.map(p=>[p[0],p[1]]))
+const markGroup=['、､','。｡','，,','．.','！!','？?','：:','；;','「｢','」｣','・･','（(','）)','［[','］]','｛{','｝}','～~〜','ー―—─｜|','…⋯','‥︰','／/','＼\\','＋+','－-','＝=','＜<','＞>','＃#','＄$','％%','＆&','＊*','＠@','＿_','＂"','＇\'','○〇','゛〃']
+export function japaneseMark(c){return markMap.get(c)||c}
+export function isJapaneseMark(c){return !!c&&c!=='□'&&(markMap.has(c)||'、。，．！？：；・…‥—―ー～〜「」『』（）〔〕［］｛｝【】〈〉《》〖〗〘〙〚〛“”‘’〝〟％＆＃＊＋－＝／＼｜＠＄＾＿｀＂＇＜＞｡､｢｣･々〻ゝゞヽヾ〆゛゜※○◎〇●×△□☆♪〜〳〴〵'.includes(c)||/^[.,!?:;()\[\]{}]$/.test(c))}
+export function japaneseMarkChoices(c){
+ const base=japaneseMark(c)
+ const equivalents=markGroup.find(g=>g.includes(base))||base
+ return [...new Set([...equivalents,...verticalMarkPairs.filter(p=>equivalents.includes(p[1])).map(p=>p[0])])].filter(g=>g!==c)
+}
+// 20x20 area averages of a cropped glyph. Keep the aspect ratio separate
+// so that even a very thin vertical bracket can be compared with a model.
+export function glyphSignature(raster){
+ const {data,w,h}=raster,[dark,paper]=levels(raster)
+ if(w<1||h<1)return
+ const solid=paper-dark<24
+ if(solid&&paper>112)return
+ const limit=solid?255:dark+(paper-dark)*.68
+ let l=w,t=h,r=-1,b=-1
+ for(let i=0;i<data.length;i++)if(data[i]<limit){
+  const x=i%w,y=Math.floor(i/w)
+  l=Math.min(x,l);r=Math.max(x,r);t=Math.min(y,t);b=Math.max(y,b)
+ }
+ if(l>r||t>b)return
+ const width=r-l+1,height=b-t+1
+ const values=new Float32Array(400)
+ let norm=0
+ for(let j=0;j<20;j++)for(let i=0;i<20;i++){
+  const x0=l+i*width/20,y0=t+j*height/20,x1=l+(i+1)*width/20,y1=t+(j+1)*height/20
+  let sum=0
+  for(let y=Math.floor(y0);y<y1;y++)for(let x=Math.floor(x0);x<x1;x++){
+   const ink=solid?1:Math.min(1,Math.max(0,(paper-data[y*w+x])/(paper-dark)))
+   sum+=ink*(Math.min(x1,x+1)-Math.max(x0,x))*(Math.min(y1,y+1)-Math.max(y0,y))
+  }
+  values[j*20+i]=sum;norm+=sum*sum
+ }
+ if(!norm)return
+ const scale=1/Math.sqrt(norm)
+ for(let i=0;i<400;i++)values[i]*=scale
+ return {values,aspect:width/(width+height),width,height,
+  cx:(l+r+1)/(2*w),cy:(t+b+1)/(2*h),extent:Math.max(width,height)/Math.max(w,h)}
+}
+export function glyphIndex(bytes){
+ if(!bytes.length||bytes.length%206)throw Error('字形索引不完整')
+ const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length)
+ const count=bytes.length/206,values=new Uint8Array(count*400),info=[]
+ for(let p=0,k=0;p<bytes.length;p+=206){
+  let norm=0
+  for(let j=p+6;j<p+206;j++){
+   const a=bytes[j]>>4,b=bytes[j]&15
+   values[k++]=a;values[k++]=b;norm+=a*a+b*b
+  }
+  info.push({glyph:String.fromCodePoint(view.getUint32(p,true)),flag:bytes[p+4],aspect:bytes[p+5]/255,scale:1/Math.sqrt(norm||1)})
+ }
+ return {values,info}
+}
+export function nearestGlyphs(index,signature,marks=false,vertical=false,count=6){
+ if(!signature)return []
+ const vector=signature.values,out=[]
+ const corner=marks&&signature.extent<.52&&(vertical
+  ?signature.cx>.57&&signature.cy<.43:signature.cx<.43&&signature.cy>.57)
+ let cutoff=0
+ for(let i=0;i<index.info.length;i++){
+  const {aspect,flag,scale,glyph}=index.info[i]
+  const diff=Math.abs(signature.aspect-aspect)
+  if(!marks&&diff>.21)continue
+  let dot=0
+  for(let k=i*400,j=0;j<400;j++)dot+=index.values[k++]*vector[j]
+  const score=dot*scale-diff*(marks?1.3:.6)-(marks&&((flag===2)!==vertical)?.045:0)
+    -(marks&&'゜〇○〳〴〵ゝゞヽヾ'.includes(glyph)?.09:0)
+    -(marks&&'｀＇＂'.includes(glyph)?.05:0)
+    +(corner&&'。、'.includes(japaneseMark(glyph))?.13:0)
+  if(score<cutoff)continue
+  const c=marks?({'｡':'。','､':'、','｢':'「','｣':'」','･':'・'}[glyph]||japaneseMark(glyph)):glyph
+  const previous=out.findIndex(item=>item.glyph===c)
+  if(previous!==-1){
+   if(score<=out[previous].score)continue
+   out.splice(previous,1)
+  }
+  out.push({glyph:c,score})
+  out.sort((a,b)=>b.score-a.score)
+  if(out.length>count)out.pop()
+  if(out.length===count)cutoff=out.at(-1).score
+ }
+ return out
+}
+async function loadVisual(name){return cached(name,async()=>glyphIndex(await localBytes(name+'.dat')))}
+export async function visualJapanese(image,box,vertical=false,onlyMarks=false){
+ const signature=glyphSignature(grayRaster(image,box))
+ if(!signature)return {kanji:[],marks:[]}
+ const [marks,kanji]=await Promise.all([loadVisual('marks'),onlyMarks?null:loadVisual('kanji')])
+ return {marks:nearestGlyphs(marks,signature,true,vertical,8),kanji:kanji?nearestGlyphs(kanji,signature):[]}
+}
+
+// Keep shape search and ONNX inference away from pointermove. The parent
+// supplies assets because an offline file:// worker cannot fetch siblings.
+function japanesePenWorker(){
+ const pending=new Map()
+ let sequence=0
+ self.loadAsset=file=>new Promise((resolve,reject)=>{
+  const request=++sequence
+  pending.set(request,{resolve,reject})
+  postMessage({file,request})
+ })
+ let active=false,next
+ self.onmessage=async({data})=>{
+  if(data.request){
+   const job=pending.get(data.request)
+   pending.delete(data.request)
+   if(data.error)job.reject(Error(data.error))
+   else job.resolve(data.bytes)
+   return
+  }
+  next=data
+  if(active)return
+  active=true
+  while(next){
+   const {ticket,raster,vertical,kind}=next
+   next=null
+   try{
+    const signature=glyphSignature(raster)
+    const labels=kind==='jp'
+    const [marks,index,guess]=await Promise.all([
+     loadVisual('marks'),
+     labels?loadVisual('kanji'):null,
+     labels?handwritingGuess(raster):[]
+    ])
+    const symbols=nearestGlyphs(marks,signature,true,vertical,10)
+    const kanji=index?nearestGlyphs(index,signature,false,false,5):[]
+    postMessage({ticket,symbols,kanji,guess})
+   }catch(e){postMessage({ticket,error:e.message})}
+  }
+  active=false
+ }
+}
+async function handwritingGuess(raster){
+ const batch=[.72,.81].map(fill=>jpTensor(raster,false,.58,fill)).filter(Boolean)
+ if(!batch.length)return []
+ const {labels,logits}=await infer('hand',batch)
+ const combined=new Float32Array(labels.length)
+ for(let j=0;j<logits.length;j++)combined[j%combined.length]+=logits[j]/batch.length
+ return jpRank(combined,labels,7).guesses.map(item=>item.glyph)
+}
+let penWorker,penTicket=0,penJob
+export function recognizePen(raster,kind,vertical,done){
+ if(!penWorker){
+  const source=[
+   'const jpLoads=new Map(),markMap=new Map('+JSON.stringify(Array.from(markMap))+');',
+   'const localBytes=file=>self.loadAsset(file);',
+   ...[cached,runtime,getClassifier,jpRank,levels,jpTensor,infer,handwritingGuess,japaneseMark,glyphSignature,glyphIndex,nearestGlyphs,loadVisual].map(f=>f.toString()),
+   '('+japanesePenWorker.toString()+')()'
+  ].join('\n')
+  const url=URL.createObjectURL(new Blob([source],{type:'text/javascript'}))
+  try{penWorker=new Worker(url)}finally{URL.revokeObjectURL(url)}
+  const worker=penWorker
+  worker.onmessage=async({data})=>{
+   if(data.file){
+    const request=data.request
+    try{
+     const bytes=await localBytes(data.file)
+     worker.postMessage({request,bytes},[bytes.buffer])
+    }catch(e){worker.postMessage({request,error:e.message})}
+   }else if(data.ticket===penTicket)penJob(data)
+  }
+  worker.onerror=()=>{
+   worker.terminate()
+   if(worker===penWorker){penWorker=null;penJob?.({error:'无法启动手写识别'})}
+  }
+ }
+ penJob=done
+ penWorker.postMessage({ticket:++penTicket,raster,kind,vertical},[raster.data.buffer])
+}
+
+// Tiny dots and long straight strokes easily become indistinguishable
+// after bounding-box normalisation. Use the original pen movements too.
+export function penPunctuation(lines,vertical=false){
+ if(!lines.length||lines.length>4)return []
+ const parts=lines.map(points=>{
+  let x=Infinity,y=Infinity,r=-Infinity,b=-Infinity
+  for(const [u,v] of points){x=Math.min(x,u);r=Math.max(r,u);y=Math.min(y,v);b=Math.max(b,v)}
+  return {x,y,w:r-x,h:b-y,cx:(x+r)/2,cy:(y+b)/2,length:Math.max(r-x,b-y),points}
+ })
+ const [first,last]=parts.slice().sort((a,b)=>b.length-a.length)
+ if(parts.length===1){
+  const {points,w,h,length}=first
+  const [x,y]=points[0],[u,v]=points.at(-1)
+  if(length<24)return ['・','．','。']
+  if(Math.min(w,h)>.55*length&&Math.hypot(x-u,y-v)<length*.25)return ['。','〇','○']
+  if(length<170&&w>.15*h&&h>.2*w)return ['、','，']
+  if(h>8*w)return vertical?['ー','―','｜']:['｜','！']
+  if(w>8*h)return ['―','ー','－']
+ }
+ if(parts.length===2&&last.length<Math.max(20,first.length*.35)&&first.length>70&&last.cy>first.cy+first.h*.48){
+  if(first.w<first.h*.25&&Math.abs(first.cx-last.cx)<first.h*.3)return ['！','!']
+  if(first.w>first.h*.35&&Math.abs(first.cx-last.cx)<first.w*.65)return ['？','?']
+ }
+ if(parts.length>=2&&parts.every(s=>s.length<65)){
+  const spread=k=>Math.max(...parts.map(p=>p[k]))-Math.min(...parts.map(p=>p[k]))
+  const upright=spread('cx')<spread('cy')*.4
+  if(parts.length===3)return upright?['…','︙']:['…','⋯']
+  if(parts.length===2)return upright?['：','‥']:['‥','：','゛']
+ }
+ return []
+}
+
+// Retain the source engine's text. Fill a tentative reading only when
+// the image supports it, and mark that position for manual review.
+export async function readJapaneseSymbols(image,rows,vertical,handwritten=false){
+ const index=await loadVisual('marks')
+ for(const row of rows){
+  const chars=Array.from(row.text),cells=row.cells
+  if(!cells||cells.length!==chars.length)continue
+  const [l,t,r,b]=row.box,em=vertical?r-l:b-t
+  for(let i=0;i<chars.length;i++){
+   const old=chars[i],box=cells[i]
+   const w=box[2]-box[0],h=box[3]-box[1]
+   const thin=Math.min(w,h)<em*.54,unknown=old==='□'||old==='�'
+   if(!isJapaneseMark(old)&&!unknown&&!thin&&row.heat[i]<2)continue
+   const signature=glyphSignature(grayRaster(image,box.map(Math.round)))
+   if(!signature)continue
+   const hits=nearestGlyphs(index,signature,true,vertical,3)
+   const best=hits[0]
+   if(!best||best.glyph===old||best.score<.8)continue
+   const logical=best.glyph
+   if(!'。、「」『』，．！？：；（）【】［］《》〈〉…‥・'.includes(logical))continue
+   if(!isJapaneseMark(old)&&!unknown&&(!thin||best.score<.9))continue
+   if(!thin&&'。、，．・'.includes(logical))continue
+   if(['。','、','，','．','・'].includes(logical)&&Math.max(w,h)>.58*em)continue
+   if(!unknown&&isJapaneseMark(old)&&!/^([.,!?:;()[\]{}]|[｡-ﾟ])$/.test(old))continue
+   if(!unknown&&!isJapaneseMark(old)&&!handwritten&&row.heat[i]===0)continue
+   if(best.score-hits[1]?.score<.025&&best.score<.9)continue
+   ;(row.jpMarks??={})[i]=logical
+   chars[i]=logical;row.heat[i]=3
+  }
+  row.text=chars.join('')
+ }
+ return rows
 }

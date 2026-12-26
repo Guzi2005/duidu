@@ -32,3 +32,11 @@ Unicode License V3 in Unicode-LICENSE.txt.
 Noto Serif Hentaigana, The Noto Project Authors, kana-extended regular
 subset from @fontsource/noto-serif-hentaigana 6.0.0. SIL OFL 1.1 in
 Noto-LICENSE.txt. https://github.com/notofonts/hentaigana
+
+kanji.dat and marks.dat
+Quantised glyph comparison features made from Noto Sans JP 2.04 and
+Noto Serif JP 2.02 by tools/index_japanese.py. SIL OFL 1.1, copyright
+and terms in Noto-JP-LICENSE.txt. https://github.com/notofonts/noto-cjk
+JIS coverage is checked against the four kanji levels of JIS X 0213:2004
+with Python's euc_jis_2004 codec. Some code points share identical outlines.
+This reference index is separate from KanjiDNN labels and scores.
