@@ -35,3 +35,18 @@ test('顺、逆斜排的字符中心逆变换回原始版面',()=>{
   assert(Math.abs(x-290)<1e-6&&Math.abs(y-130)<1e-6)
  }
 })
+
+import {trimDivider} from '../static/deskew.mjs'
+test('斜排副本隔离边线外的角码，保留两侧都有正文的分栏',()=>{
+ const w=150,h=300
+ for(const both of [false,true]){
+  const a=new Uint8ClampedArray(w*h*4).fill(255)
+  function ink(x,y){a.fill(0,(y*w+x)*4,(y*w+x)*4+3)}
+  for(let y=65;y<210;y++)ink(45,y)
+  ink(12,122)
+  for(let y=30;y<260;y+=20)for(let x=65;x<105;x++){ink(x,y);if(both)ink(x-64,y)}
+  trimDivider(a,w,h)
+  assert.equal(a[(122*w+12)*4],both?0:255)
+  assert.equal(a[(110*w+80)*4],0)
+ }
+})

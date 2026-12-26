@@ -114,7 +114,7 @@ export async function recognize(image,regions,language,status,jobs=regions.filte
     lang=key
    }
    const {c:raw,lines:rules}=maskedColumn(image,region,region.preserve?[]:rects)
-   const c=upright(raw,region.turn),g=c.getContext('2d')
+   const c=upright(raw,region.turn,region),g=c.getContext('2d')
    const correction=region.turn?rotation(region.box,region.turn):null
    const [x,y,r]=correction?[0,0,c.width]:region.box
    function output(rows){

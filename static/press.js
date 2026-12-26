@@ -197,7 +197,7 @@ export function mountPress({getPage,save}){
   preview.hidden=!a.turn
   if(a.turn){
    try{
-    const c=upright(maskedColumn(img,a,[]).c,a.turn)
+    const c=upright(maskedColumn(img,a,[]).c,a.turn,a)
     preview.width=c.width;preview.height=c.height;preview.getContext('2d').drawImage(c,0,0)
    }catch(err){preview.hidden=true;say(err.message)}
   }
@@ -551,7 +551,7 @@ export function mountPress({getPage,save}){
     const ctx=input.getContext('2d')
     ctx.fillStyle='white';ctx.fillRect(0,0,input.width,input.height);ctx.drawImage(c,pad,pad)
    }
-   if(a.turn||!a.art&&(a.outline||a.polygons))input=upright(maskedColumn(img,a,[]).c,a.turn)
+   if(a.turn||!a.art&&(a.outline||a.polygons))input=upright(maskedColumn(img,a,[]).c,a.turn,a)
    const lines=await readLocal(input)
    if(!regions.includes(a)||!dlg.open||original!==JSON.stringify([a.box,a.turn,a.dir,a.outline,a.polygons,a.art,a.rtl]))return
    a.localReading=lines.map(s=>a.rtl?Array.from(s).reverse().join(''):s).join('\n')
