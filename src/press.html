@@ -2,13 +2,21 @@
 <div class="pressTop"><strong>报刊版面</strong><button id="pointSticker">点取贴纸</button><button id="cutSticker">按选区提取</button><button id="artRegion">消除与嵌字</button><button id="pressImport">导入标注</button><input hidden id="markFile" type="file" accept=".json,.xml,.html,.htm,.hocr,.jsonld"><button id="pressExport">导出标注</button><span class="grow"></span><button id="pressCancel">取消</button><button class="solid" id="pressSave">识别并应用</button></div>
 <div class="pressBody">
 <section id="pressTools">
-<h3>框选区域</h3>
-<div id="pressKinds"></div><small>艺术标题请框为栏目，勾选「只识别，保留原字」。</small>
+<div class="pressLine"><label><input type="checkbox" id="quickRead" checked> 框完即识别</label><button id="clearHints">撤下建议框</button></div>
+<div class="pressLine"><select id="textRole" aria-label="新框文本类型"></select><select id="cornerCut" aria-label="新框范围"><option value="">完整选框</option><option value="bl">左下斜排</option><option value="br">右下斜排</option><option value="tl">左上斜排</option><option value="tr">右上斜排</option></select></div>
+<label id="newDirection"><input id="newRTL" type="checkbox"> 新框横排右起</label><div id="pressKinds"></div>
 <div id="shapeMode" aria-label="区域轮廓"><button data-shape="rect">矩形</button><button data-shape="lasso">套索</button><button data-combine="new">新建</button><button data-combine="add">叠加</button><button data-combine="subtract">减去</button><button id="pathDone">闭合</button></div>
 <label id="keepRest"><input type="checkbox" id="pressKeep"> 保留文字框以外的原图</label>
 <div class="pressLine"><select id="pressLang" aria-label="识别字库"><option value="chi_tra">繁体中文</option><option value="chi_sim">简体中文</option><option value="eng">英语</option><option value="rus">俄语</option><option value="deu">德语</option><option value="fra">法语</option><option value="spa">西班牙语</option></select><select id="pressDir" aria-label="阅读方向"><option value="v">竖排　右起</option><option value="vl">竖排　左起</option><option value="h">横排</option></select></div>
 <div class="pressLine"><button id="pressAuto">智能分区</button><button id="pressOCR">重新识别</button></div>
-<small id="pressMsg" role="status">在原稿上拖出选框。双击已有区域可选中。</small>
+<small id="pressMsg" role="status">拖框识别，按住 Shift 可在已有框内另框。</small>
+<div id="readBox" hidden>
+<div class="pressLine"><select id="boxRole" aria-label="所选文本类型"></select><label>转正 <input id="boxTurn" type="number" min="-180" max="180" step="0.5" value="0" aria-label="顺时针转正角度">°</label></div>
+<div class="pressLine"><button data-turn="-45">↶ 45°</button><button data-turn="0">原向</button><button data-turn="45">↷ 45°</button></div>
+<canvas id="uprightPreview" hidden title="转正后的识别副本"></canvas>
+<div class="pressLine"><button id="readBoxNow">识别此框</button><button id="nextBox">下一文字框</button></div>
+<div class="pressLine"><button id="letterOvis">本机候选</button><button id="applyLetter" hidden>采用候选</button></div><small id="letterReading"></small>
+<div id="readLines" aria-label="逐行校改"></div></div>
 <div id="pressOrder"></div>
 <div id="pressItem" hidden>
 <select id="pressType" aria-label="选中区域的类型"></select><div class="pressLine"><input id="pressLabel" placeholder="栏目名称" maxlength="100" aria-label="区域名称"><button id="pressTitle" style="flex:none;margin-bottom:7px">OCR 取名</button></div>
@@ -16,9 +24,8 @@
 <label><input id="keepLetter" type="checkbox"> 只识别，保留原字</label>
 <div class="pressLine"><select id="letterStyle" aria-label="艺术字识别"><option value="">普通字</option><option value="hollow">空心字补笔</option><option value="disc">圆内镂空字</option><option value="inverse">深底反白字</option></select><label><input id="letterRTL" type="checkbox"> 横排右起</label></div>
 <select id="letterFace" aria-label="本栏嵌字字体"></select>
-<div class="pressLine"><button id="readLetter">单栏识别</button><button id="showLetter">预览字形</button></div>
-<div class="pressLine"><button id="letterOvis">本机候选</button><button id="applyLetter" hidden>采用候选</button></div>
-<small id="letterReading"></small>
+<div class="pressLine"><button id="showLetter">预览字形</button></div>
+
 <input id="letterText"  placeholder="单行题字，可直接校改" aria-label="题字转录" maxlength="1000">
 </div>
 <div class="pressLine"><button id="fineCut">细分</button><button id="splitX">左右切分</button><button id="splitY">上下切分</button><button id="mergeBox">合并</button></div>

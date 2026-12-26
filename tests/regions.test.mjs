@@ -19,3 +19,19 @@ test('多边形外接框按来源图尺寸缩放',()=>{
  const data={imageWidth:500,imageHeight:500,shapes:[{label:'版画',points:[[5,4],[50,2],[40,42]]}]}
  assert.deepEqual(parseRegions(JSON.stringify(data),1000,1500)[0].box,[10,6,100,126])
 })
+
+import {rotation,corners} from '../static/deskew.mjs'
+test('斜排角度和六列校改可随标注往返，字位随图缩放',()=>{
+ const rows=Array.from({length:6},(_,i)=>({text:'字',box:[10+i,20,24+i,34],cells:[[10+i,20,24+i,34]]}))
+ const column={box:[0,0,200,200],kind:'column',role:'caption',turn:45,reviewed:true,outline:corners.bl,dir:'v',rows}
+ const [a]=parseRegions(JSON.stringify(annotations([column],200,200,'case')),400,400)
+ assert.equal(a.turn,45);assert.equal(a.role,'caption');assert(a.preserve&&a.reviewed)
+ assert.equal(a.rows.length,6);assert.deepEqual(a.rows[5].cells,[[30,40,58,68]])
+})
+test('顺、逆斜排的字符中心逆变换回原始版面',()=>{
+ for(const angle of [45,-45,27.5,90]){
+  const {width,height,a,inverse}=rotation([100,50,420,190],angle)
+  const [x,y]=inverse(width/2+30*Math.cos(a)-10*Math.sin(a),height/2+30*Math.sin(a)+10*Math.cos(a))
+  assert(Math.abs(x-290)<1e-6&&Math.abs(y-130)<1e-6)
+ }
+})

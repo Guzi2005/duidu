@@ -7,7 +7,8 @@ import {paperLayout,outlinePath} from './paper-layout.mjs'
 import {protectedRects,maskKey} from './ocr-mask.mjs'
 import {readLocal} from './ovis.js'
 import {fontSelect} from './match.js'
-import {kinds,makeRow,inside,clampBox,parseRegions,annotations} from './regions.mjs'
+import {upright,corners} from './deskew.mjs'
+import {roles,kinds,makeRow,inside,clampBox,parseRegions,annotations} from './regions.mjs'
 import {blocks} from './news.mjs'
 import {cut,detect,recognize,maskedColumn} from './press-ocr.js'
 const $=id=>document.getElementById(id)
@@ -25,7 +26,7 @@ export function arrange(p){
  for(const [regionIndex,a] of order.entries()){
   const list=a.rows.length?a.rows.map(r=>{const row={...r,at:next,regionIndex,preserve:!!a.preserve,regionFont:a.regionFont};next+=r.text.length+1;return row}):base.filter(t=>containsCentre(a,t.box)&&!result.includes(t))
   const vertical=a.dir!=='h'
-  list.sort((r,s)=>vertical?(a.dir==='v'?-1:1)*(r.box[0]-s.box[0])||r.box[1]-s.box[1]:r.box[1]-s.box[1]||r.box[0]-s.box[0])
+  if(!a.turn)list.sort((r,s)=>vertical?(a.dir==='v'?-1:1)*(r.box[0]-s.box[0])||r.box[1]-s.box[1]:r.box[1]-s.box[1]||r.box[0]-s.box[0])
   if(!a.rows.length)for(const r of list){r.regionIndex=regionIndex;r.preserve=!!a.preserve;r.regionFont=a.regionFont}
   result.push(...list)
  }
@@ -97,12 +98,12 @@ export function mountPress({getPage,save}){
    remember()
    if(op==='new'){
     selected=regions.length
-    regions.push({...shape,kind,rows:[],label:'',dir:$('pressDir').value})
+    regions.push({...newBox(),...shape})
    }else{
     Object.assign(a,shape,{rows:[],auto:false})
-    delete a.mask;delete a.transcript;delete a.outline;delete a.rules;delete a.imported
+    delete a.mask;delete a.transcript;delete a.reviewed;delete a.outline;delete a.rules;delete a.imported
    }
-   resetPath();refresh();say('已更新选区。可继续增减选区，或查看 OCR 预览。')
+   resetPath();refresh();say('已更新选区。');queueBox(regions[selected])
   }catch(e){say(e.message);resetPath();paint()}
  }
  for(const b of $('shapeMode').children)b.onclick=()=>{
@@ -140,13 +141,157 @@ export function mountPress({getPage,save}){
   return true
  }
 
+ $('uprightPreview').onclick=()=>{
+  const dlg=document.createElement('dialog'),c=$('uprightPreview'),copy=document.createElement('canvas')
+  copy.width=c.width;copy.height=c.height;copy.getContext('2d').drawImage(c,0,0)
+  copy.style.cssText='display:block;max-width:85vw;max-height:82dvh;cursor:zoom-out'
+  dlg.setAttribute('aria-label','转正预览，点击关闭')
+  dlg.append(copy);document.body.append(dlg);dlg.onclick=()=>dlg.close();dlg.onclose=()=>dlg.remove();dlg.showModal()
+ }
+ const pending=new Map()
+ let timer,running=false
+ for(const id of ['textRole','boxRole'])for(const [key,title] of Object.entries(roles))$(id).add(new Option(title,key))
+ function newBox(){
+  const a={kind,rows:[],label:'',dir:$('pressDir').value}
+  if(kind==='column'){
+   a.role=$('textRole').value
+   if(a.dir==='h'&&$('newRTL').checked){a.rtl=true;a.preserve=true}
+   const corner=$('cornerCut').value
+   if(corner&&shaping==='rect'){
+    a.outline=corners[corner];a.preserve=true
+    a.turn=['bl','tr'].includes(corner)?45:-45
+   }
+  }
+  return a
+ }
+ $('newRTL').onchange=()=>{selected=-1;tool('column');$('pressDir').value='h';refresh()}
+ for(const id of ['textRole','cornerCut'])$(id).onchange=()=>{
+  selected=-1;tool('column');resetPath();shaping='rect';op='new';refresh()
+  say('拖框选取'+roles[$('textRole').value]+'。斜排按框内所选的半边识别。')
+ }
+ function highlight(row){
+  paint()
+  g.save();g.fillStyle='rgba(0,171,218,.32)'
+  g.beginPath()
+  for(const [l,t,r,b] of row.cells||[row.box])g.rect(l,t,r-l,b-t)
+  g.fill();g.restore()
+ }
+ function editLine(a,i,text){
+  const row=a.rows[i]
+  if(!text||text===row.text)return
+  remember()
+  a.rows[i]=makeRow(text,row.box,row.cells,100)
+  a.auto=false;a.imported=true;a.reviewed=true
+  if(a.rows.length===1&&!a.turn)a.transcript=text
+  $('letterText').value=a.rows.map(r=>r.text).join(' ')
+  pending.delete(a)
+  $('pressUndo').disabled=false;$('pressRedo').disabled=true
+  say('已保存这一行。应用时保留校改。')
+ }
+ function showBox(a){
+  const panel=$('readBox')
+  panel.hidden=a?.kind!=='column'
+  if(panel.hidden)return
+  $('boxRole').value=a.role||'body';$('boxTurn').value=a.turn||0
+  const preview=$('uprightPreview')
+  preview.hidden=!a.turn
+  if(a.turn){
+   try{
+    const c=upright(maskedColumn(img,a,[]).c,a.turn)
+    preview.width=c.width;preview.height=c.height;preview.getContext('2d').drawImage(c,0,0)
+   }catch(err){preview.hidden=true;say(err.message)}
+  }
+  const lines=$('readLines')
+  const candidates=a.localReading?.split('\n')
+  lines.replaceChildren(...a.rows.map((row,i)=>{
+   const input=document.createElement('input')
+   input.value=row.text;input.setAttribute('aria-label','校改第 '+(i+1)+' 行')
+   input.title=row.text
+   input.onmouseenter=input.onfocus=()=>highlight(row)
+   input.onmouseleave=input.onblur=()=>paint()
+   input.onchange=()=>{editLine(a,i,input.value.trim());input.value=input.title=a.rows[i].text}
+   input.onkeydown=e=>{
+    if(e.isComposing||e.key!=='Enter')return
+    e.preventDefault()
+    const next=lines.querySelectorAll('input')[i+(e.shiftKey?-1:1)]
+    if(next){next.focus();next.select()}else input.blur()
+   }
+   if(candidates?.length!==a.rows.length||candidates[i]===row.text)return input
+   const pair=document.createElement('div'),choice=document.createElement('button')
+   choice.textContent=candidates[i];choice.title='采用本机这一行';choice.type='button'
+   choice.onmouseenter=()=>highlight(row);choice.onmouseleave=paint
+   choice.onclick=()=>{editLine(a,i,candidates[i]);refresh()}
+   pair.append(input,choice)
+   return pair
+  }))
+ }
+ $('nextBox').onclick=()=>{
+  for(let n=1;n<=regions.length;n++){
+   const i=(selected+n)%regions.length
+   if(regions[i].kind==='column'){selected=i;refresh();center(regions[i].box);return}
+  }
+ }
+ $('boxRole').onchange=e=>{
+  const a=regions[selected];remember();a.role=e.target.value;a.auto=false
+  refresh();queueBox(a)
+ }
+ function turnBox(value){
+  const a=regions[selected]
+  if(!Number.isFinite(value)||value< -180||value>180){$('boxTurn').value=a.turn||0;return}
+  remember();a.turn=value;a.auto=false;delete a.localReading
+  if(value)a.preserve=true
+  refresh();queueBox(a)
+ }
+ $('boxTurn').onchange=e=>turnBox(e.target.valueAsNumber)
+ for(const b of dlg.querySelectorAll('[data-turn]'))b.onclick=()=>turnBox(Number(b.dataset.turn))
+ $('readBoxNow').onclick=()=>applyLayout(false,regions[selected])
+ function queueBox(a){
+  if(!$('quickRead').checked||a?.kind!=='column'||a.transcript||a.reviewed||a.imported)return
+  pending.set(a,true);say('已排队，可继续框选。')
+  clearTimeout(timer);timer=setTimeout(flush,240)
+ }
+ async function flush(){
+  if(!dlg.open){pending.clear();return}
+  if(!pending.size||running)return
+  if(busy||drag||path.length){timer=setTimeout(flush,200);return}
+  const lang=$('pressLang').value,rects=protectedRects(regions)
+  const jobs=[...pending.keys()].filter(a=>regions.includes(a)&&!a.imported&&!a.transcript)
+  pending.clear()
+  if(!jobs.length)return
+  running=true
+  const keys=jobs.map(a=>maskKey(a,rects,lang)),previous=jobs.map(a=>a.rows)
+  try{
+   const results=await recognize(img,regions,lang,msg=>{if(dlg.open&&regions.includes(jobs[0])&&!busy)say(msg+' · 可继续框选')},structuredClone(jobs))
+   jobs.forEach((a,i)=>{
+    if(busy&&regions.includes(a)&&!a.imported&&a.rows===previous[i]){pending.set(a,true);return}
+    if(!dlg.open||!regions.includes(a)||a.imported||a.transcript||a.rows!==previous[i]||a.kind!=='column')return
+    if(keys[i]!==maskKey(a,protectedRects(regions),$('pressLang').value)){queueBox(a);return}
+    const {rows,rules}=results[i]
+    a.rows=rows;a.rules=rules;a.mask=keys[i]
+    const button=$('pressOrder').children[regions.indexOf(a)]
+    if(button)button.textContent=button.textContent.replace(/　\d+ 行$/,'')+'　'+rows.length+' 行'
+    if(a===regions[selected]&&!drag&&!$('readLines').contains(document.activeElement)){
+     showBox(a)
+     $('letterText').hidden=rows.length>1
+     $('letterText').value=rows.map(r=>r.text).join(' ')
+     say(rows.length?'识别完成。悬停定位，改字后按回车换行。':'未读出文字，请调整选框或方向。')
+    }
+   })
+  }catch(e){if(dlg.open&&!busy)say('识别失败　'+e.message)}
+  finally{running=false;if(pending.size)flush()}
+ }
+ dlg.addEventListener('close',()=>{clearTimeout(timer);pending.clear()})
+ $('quickRead').onchange=()=>{if(!$('quickRead').checked)pending.clear()}
+
  function refresh(){
   modeUI()
   action=''
   const a=regions[selected]
+  showBox(a)
+  $('clearHints').disabled=!regions.some(r=>r.auto&&!r.rows.length&&!r.transcript)
   $('pressOrder').replaceChildren(...regions.map((r,i)=>{
    const b=document.createElement('button')
-   b.textContent=(i+1)+'　'+(r.label||kinds[r.kind])+(r.preserve?' · 原字':'')+(r.kind==='column'?'　'+({v:'竖右',vl:'竖左',h:'横'}[r.dir])+(r.rows.length?'　'+r.rows.length+' 行':''):'')
+   b.textContent=(i+1)+'　'+(r.kind==='column'?(roles[r.role]||'正文')+(r.label?' · '+r.label:'')+(r.turn?' · '+r.turn+'°':''):(r.label||kinds[r.kind]))+(r.preserve?' · 原字':'')+(r.kind==='column'?'　'+({v:'竖右',vl:'竖左',h:'横'}[r.dir])+(r.rows.length?'　'+r.rows.length+' 行':''):'')
    b.setAttribute('aria-current',i===selected);b.onclick=()=>{selected=i;refresh();center(r.box)}
    return b
   }))
@@ -158,16 +303,20 @@ export function mountPress({getPage,save}){
    $('letterFace').value=a.regionFont||''
    $('letterFace').hidden=!!a.preserve
    $('letterRTL').checked=!!a.rtl;$('letterRTL').disabled=a.dir!=='h'
-   $('letterReading').textContent=a.localReading||''
+   $('letterReading').textContent=a.localReading?(a.localReading.split('\n').length===a.rows.length?'点湖蓝色候选替换对应行。':a.localReading):''
    $('applyLetter').hidden=!a.localReading
-   $('letterText').hidden=a.rows.length>1&&!a.preserve
+   $('letterText').hidden=a.rows.length>1
    $('letterText').value=a.transcript||a.rows.map(r=>r.text).join(' ')
   }
   $('fineCut').hidden=$('pressTitle').hidden=a?.kind!=='column';$('pressItem').hidden=!a;$('pressLabel').value=a?.label||''
   if(a?.kind==='column')$('pressDir').value=a.dir
   $('pressUp').disabled=selected<=0;$('pressDown').disabled=selected>=regions.length-1
   $('pressUndo').disabled=!past.length;$('pressRedo').disabled=!future.length
-  $('pressOrder').children[selected]?.scrollIntoView({block:'nearest'})
+  const order=$('pressOrder'),current=order.children[selected]
+  if(current){
+   const dy=current.getBoundingClientRect().top-order.getBoundingClientRect().top
+   if(dy<0||dy+current.offsetHeight>order.clientHeight)order.scrollTop+=dy
+  }
   paint()
  }
  function center([x,y,r,b]){
@@ -215,6 +364,7 @@ export function mountPress({getPage,save}){
  }
  $('layoutBtn').onclick=async()=>{
   resetPath();shaping='rect';op='new'
+  $('newRTL').checked=false;$('textRole').value='body';$('cornerCut').value=''
   preview=false;$('pressPreview').setAttribute('aria-pressed','false')
   p=getPage();img=new Image();img.src=p.url;await img.decode()
   regions=structuredClone(p.press?.regions||[]);selected=-1;past=[];future=[];busy=false;drag=null
@@ -227,9 +377,9 @@ export function mountPress({getPage,save}){
   dlg.showModal();zoom();refresh()
   if(p.engine==='报刊'&&!p.press&&!regions.length){
    regions=paperLayout(p.paperSample,p.w,p.h)
-   if(!regions.length)analyse()
+   if(!regions.length)say('先选文本类型，再拖框。需要整版建议时点「智能分区」。')
    else{
-    $('pressDir').value=regions.find(r=>r.kind==='column')?.dir||'h';refresh()
+    $('pressDir').value=regions.find(r=>r.kind==='column'&&!r.preserve)?.dir||'h';refresh()
     say('示范分区，可调整。点「智能分区」比较自动结果，撤销可恢复。')
    }
   }
@@ -291,7 +441,7 @@ export function mountPress({getPage,save}){
     const [u,v,m,n]=other.box
     const joined=[Math.min(l,u),Math.min(t,v),Math.max(r,m),Math.max(b,n)]
     if(regions.some(z=>z!==a&&z!==other&&z.kind!=='rule'&&inside(z.box,joined))){say('合并范围内还有其他板块，请先调整边界。');return}
-    remember();delete a.polygons;delete a.outline;a.box=joined;a.auto=false;a.rows=[];delete a.transcript;delete a.imported
+    remember();delete a.polygons;delete a.outline;a.box=joined;a.auto=false;a.rows=[];delete a.transcript;delete a.imported;delete a.reviewed;delete a.localReading
     regions.splice(index,1);selected=regions.indexOf(a)
    }else{
     const along=op==='splitX'
@@ -302,14 +452,14 @@ export function mountPress({getPage,save}){
      const next=parts.map(box=>{
       const [x,y,r,b]=box
       const part=a.polygons||a.outline?combine(globalThis.polygonClipping,a,[[x,y],[r,y],[r,b],[x,b]],'intersect'):{box}
-      return {...a,uid:undefined,transcript:undefined,outline:undefined,mask:undefined,rules:undefined,imported:false,auto:false,...part,rows:[]}
+      return {...a,uid:undefined,transcript:undefined,outline:undefined,mask:undefined,rules:undefined,reviewed:false,localReading:undefined,imported:false,auto:false,...part,rows:[]}
      })
      remember();regions.splice(selected,1,...next)
     }catch(err){say(err.message);return}
    }
    refresh();say('范围已调整，请重新识别栏目。');return
   }
-  const resize=box&&Math.hypot(x-box[2],y-box[3])*scale<13
+  const resize=!e.shiftKey&&box&&Math.hypot(x-box[2],y-box[3])*scale<13
   const move=!resize&&box&&g.isPointInPath(outlinePath(a),x,y,'evenodd')&&!e.shiftKey
   drag={before:copy(),start:[x,y],resize,move,box,id:e.pointerId}
   canvas.setPointerCapture(e.pointerId)
@@ -323,7 +473,7 @@ export function mountPress({getPage,save}){
   const box=clampBox(drag.resize?[l,t,x,y]:drag.move?[l+dx,t+dy,r+dx,v+dy]:[Math.min(x,a),Math.min(y,b),Math.max(x,a),Math.max(y,b)],p.w,p.h)
   if(!box)return
   if(!drag.changed&&!drag.resize&&!drag.move){
-   selected=regions.length;regions.push({kind,label:'',dir:$('pressDir').value,rows:[]})
+   selected=regions.length;regions.push(newBox())
   }
   drag.changed=true;regions[selected].box=box;paint()
  }
@@ -339,9 +489,10 @@ export function mountPress({getPage,save}){
    regions[selected].auto=false;delete regions[selected].localReading
    past.push(drag.before);if(past.length>32)past.shift();future=[]
    if(regions[selected].transcript)regions[selected].rows=[makeRow(regions[selected].transcript,regions[selected].box)]
-   else if(regions[selected].rows.length){regions[selected].rows=[];say('范围变化，请重新识别本栏。')}
+   else if(regions[selected].rows.length){delete regions[selected].reviewed;delete regions[selected].imported;regions[selected].rows=[];say('范围变化，请重新识别本栏。')}
   }else selected=hit(point(e))
-  drag=null;refresh()
+  const changed=drag.changed;drag=null;refresh()
+  if(changed)queueBox(regions[selected])
  }
  canvas.onpointercancel=canvas.onlostpointercapture=()=>{
   if(pencil){resetPath();paint()}
@@ -353,7 +504,7 @@ export function mountPress({getPage,save}){
   if(!a)return
   remember();a.kind=e.target.value;a.rows=[]
   delete a.transcript;delete a.imported;delete a.mask
-  a.preserve=false;a.art='';a.rtl=false
+  delete a.reviewed;a.preserve=false;a.art='';a.rtl=false;delete a.turn;delete a.role
   if(a.auto)a.label=''
   a.auto=false
   if(a.kind==='column')a.dir=$('pressDir').value
@@ -361,7 +512,7 @@ export function mountPress({getPage,save}){
  }
  fontSelect($('letterFace'),'all',[new Option('本栏字体 · 跟随校勘台','')])
  $('keepLetter').onchange=e=>{
-  const a=regions[selected];remember();a.preserve=e.target.checked;a.auto=false;refresh()
+  const a=regions[selected];remember();a.preserve=e.target.checked||!!a.turn;a.auto=false;refresh()
  }
  $('letterFace').onchange=e=>{
   const a=regions[selected];remember();a.regionFont=e.target.value;a.auto=false;refresh()
@@ -374,8 +525,8 @@ export function mountPress({getPage,save}){
  }
  for(const id of ['letterStyle','letterRTL'])$(id).onchange=()=>{
   const a=regions[selected];remember();delete a.localReading;a.auto=false;a.art=$('letterStyle').value;a.rtl=$('letterRTL').checked
-  if(a.art)a.preserve=true
-  if(!a.transcript){delete a.imported;delete a.mask;a.rows=[]}
+  if(a.art||a.rtl)a.preserve=true
+  if(!a.transcript&&!a.reviewed){delete a.imported;delete a.mask;a.rows=[];queueBox(a)}
   refresh();say('只处理识别副本，原图不变。可预览字形或单栏识别。')
  }
  $('showLetter').onclick=()=>{
@@ -388,7 +539,7 @@ export function mountPress({getPage,save}){
   paint()
  }
  $('letterOvis').onclick=async()=>{
-  const a=regions[selected]
+  const a=regions[selected],original=JSON.stringify([a.box,a.turn,a.dir,a.outline,a.polygons,a.art,a.rtl])
   $('letterOvis').disabled=true;say('正在本机识读选区…')
   try{
    let input=cut(img,a.box,3000)
@@ -400,16 +551,22 @@ export function mountPress({getPage,save}){
     const ctx=input.getContext('2d')
     ctx.fillStyle='white';ctx.fillRect(0,0,input.width,input.height);ctx.drawImage(c,pad,pad)
    }
+   if(a.turn||!a.art&&(a.outline||a.polygons))input=upright(maskedColumn(img,a,[]).c,a.turn)
    const lines=await readLocal(input)
-   if(!regions.includes(a)||!dlg.open)return
-   a.localReading=lines.map(s=>a.rtl?Array.from(s).reverse().join(''):s).join(' ')
+   if(!regions.includes(a)||!dlg.open||original!==JSON.stringify([a.box,a.turn,a.dir,a.outline,a.polygons,a.art,a.rtl]))return
+   a.localReading=lines.map(s=>a.rtl?Array.from(s).reverse().join(''):s).join('\n')
    refresh();say('本机候选尚未采用，请与原图核对。')
   }catch(e){say(e.message)}finally{$('letterOvis').disabled=false}
  }
  $('applyLetter').onclick=()=>{
-  $('letterText').value=regions[selected].localReading;$('letterText').onchange()
+  const a=regions[selected],lines=a.localReading.split('\n')
+  if(lines.length>1&&lines.length===a.rows.length){
+   remember();a.rows=a.rows.map((r,i)=>makeRow(lines[i],r.box,r.cells,0))
+   delete a.transcript;a.reviewed=true;a.imported=true;a.auto=false;refresh()
+   say('已按行采用本机候选，请核对字形。')
+  }else{$('letterText').value=lines.join(' ');$('letterText').onchange()}
  }
- $('readLetter').onclick=()=>applyLayout(false,regions[selected])
+
  $('fineCut').onclick=()=>{
   const a=regions[selected]
   if(a?.kind!=='column')return say('请先选中一个文字栏目。')
@@ -423,7 +580,7 @@ export function mountPress({getPage,save}){
    let geo
    try{geo=combine(globalThis.polygonClipping,a,[[x,y],[r,y],[r,b],[x,b]],'intersect')}
    catch{continue}
-   parts.push({...geo,kind:item.kind,dir:item.dir==='v'?a.dir:item.dir,label:item.label||a.label,rows:[],auto:false,preserve:a.preserve,art:a.art,regionFont:a.regionFont,rtl:a.rtl})
+   parts.push({...geo,kind:item.kind,dir:item.dir==='v'?a.dir:item.dir,label:item.label||a.label,role:a.role,turn:a.turn,rows:[],auto:false,preserve:a.preserve,art:a.art,regionFont:a.regionFont,rtl:a.rtl})
   }
   if(parts.filter(p=>p.kind==='column').length<2)return say('没有找到可靠的分隔，请用左右或上下切分。')
   if(a.dir==='vl')parts.sort((a,b)=>a.box[0]-b.box[0])
@@ -449,7 +606,11 @@ export function mountPress({getPage,save}){
  $('pressLang').onchange=()=>{
   if(!$('pressLang').value.startsWith('chi')&&!regions.some(a=>a.kind==='column'))$('pressDir').value='h'
  }
- $('pressDir').onchange=e=>{if(regions[selected]?.kind==='column'){remember();regions[selected].auto=false;regions[selected].dir=e.target.value;refresh()}}
+ $('pressDir').onchange=e=>{
+  if(e.target.value!=='h')$('newRTL').checked=false
+  const a=regions[selected]
+  if(a?.kind==='column'){remember();a.auto=false;a.dir=e.target.value;delete a.localReading;refresh();queueBox(a)}
+ }
  for(const [id,shift] of [['pressUp',-1],['pressDown',1]])$(id).onclick=()=>{
   remember();const a=regions.splice(selected,1)[0];a.auto=false;selected+=shift;regions.splice(selected,0,a);refresh()
  }
@@ -461,7 +622,7 @@ export function mountPress({getPage,save}){
  },true)
  dlg.onkeydown=e=>{
   if(pathKey(e)){e.preventDefault();return}
-  if(e.target.matches('input,select')||busy)return
+  if(e.target.matches('input,select,textarea')||busy)return
   if(action&&e.key==='Escape'){e.preventDefault();action='';say('已取消。');return}
   if((e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase())){e.preventDefault();$(e.shiftKey||e.key.toLowerCase()==='y'?'pressRedo':'pressUndo').click()}
   if(e.key==='Delete')$('pressRemove').click()
@@ -486,6 +647,10 @@ export function mountPress({getPage,save}){
   selected=-1;refresh()
   const n=regions.filter(r=>r.kind==='column').length,m=regions.filter(r=>r.kind==='image'||r.kind==='heading').length
   say('文字区 '+n+'　图像及报头 '+m+'　'+(result.dir==='h'?'横排':'竖排右起')+'。单击调整，确认后识别栏目。')
+ }
+ $('clearHints').onclick=()=>{
+  remember();regions=regions.filter(r=>!r.auto||r.rows.length||r.transcript)
+  selected=-1;tool('column');refresh();say('已撤下未识别的建议框。可撤销。')
  }
  $('pressAuto').onclick=()=>{
   if(p.engine==='报刊')return analyse()
@@ -515,13 +680,14 @@ export function mountPress({getPage,save}){
  $('pressExport').onclick=()=>download(new Blob([JSON.stringify(annotations(regions,p.w,p.h,p.key),null,2)],{type:'application/json'}),p.name+'-'+p.id+'-版面.json')
  async function applyLayout(apply,one){
   if(busy)return
+  if(one)pending.delete(one);else pending.clear()
   const lang=$('pressLang').value,rects=protectedRects(regions)
   const text=regions.filter(a=>a.kind==='column')
   const news=p.engine==='报刊'
   if(!text.length&&(!apply||news&&!regions.length)){
    say('请先框选要识别的栏目。');return
   }
-  const jobs=one?[one]:text.filter(a=>!a.transcript&&(!apply||news&&(!a.rows.length||!a.imported&&a.mask!==maskKey(a,rects,lang))))
+  const jobs=one?[one]:text.filter(a=>!a.reviewed&&!a.transcript&&(!apply||news&&(!a.rows.length||!a.imported&&a.mask!==maskKey(a,rects,lang))))
   busy=true
   const controls=Array.from(dlg.querySelectorAll('button,select,input')).filter(el=>!el.disabled)
   controls.forEach(el=>el.disabled=true)
@@ -532,8 +698,8 @@ export function mountPress({getPage,save}){
     let total=0
     jobs.forEach((a,i)=>{
      const {rows,rules}=results[i]
-     if(a.transcript&&(!rows.length||rows.every(r=>r.text==='□')))return
-     delete a.transcript;delete a.imported;a.rows=rows;a.rules=rules;a.mask=maskKey(a,rects,lang)
+     if((a.transcript||a.reviewed)&&(!rows.length||rows.every(r=>r.text==='□')))return
+     delete a.transcript;delete a.reviewed;delete a.imported;a.rows=rows;a.rules=rules;a.mask=maskKey(a,rects,lang)
      total+=rows.length
     })
     say('已识别 '+jobs.length+' 栏，共 '+total+' 行。')

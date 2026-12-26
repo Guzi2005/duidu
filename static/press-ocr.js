@@ -1,3 +1,4 @@
+import {rotation,upright} from './deskew.mjs'
 import {artInk} from './art-ink.mjs'
 import {containsCentre} from './selection.mjs'
 import {outlinePath} from './paper-layout.mjs'
@@ -64,9 +65,35 @@ export function maskedColumn(image,column,rects){
    g.save();g.translate(-x,-y);g.fill(outlinePath({box,polygons:box[4]}),'evenodd');g.restore()
   }else g.fillRect(l-x,t-y,r-l,b-t)
  }
- const lines=column.single||column.art?[]:ruleRects(g.getImageData(0,0,c.width,c.height).data,c.width,c.height)
+ const lines=column.single||column.art||column.turn?[]:ruleRects(g.getImageData(0,0,c.width,c.height).data,c.width,c.height)
  for(const [l,t,r,b] of lines)g.fillRect(l,t,r-l,b-t)
  return {c,lines:lines.map(([l,t,r,b])=>[x+l,y+t,x+r,y+b])}
+}
+// Compact widely spaced newspaper dates without mirroring the glyphs.
+// Keep the source spans for highlighting on the original page.
+function dateStrip(c,rtl){
+ const {width:w,height:h}=c,g=c.getContext('2d'),ink=g.getImageData(0,0,w,h).data
+ const runs=[],gap=Math.max(3,Math.round(h*.13))
+ for(let x=0;x<w;x++){
+  let count=0
+  for(let y=0;y<h;y++)if(ink[4*(y*w+x)+1]<135)count++
+  if(count<2)continue
+  if(!runs.length||x-runs.at(-1)[1]>gap)runs.push([x,x])
+  else runs.at(-1)[1]=x
+ }
+ const spans=runs.filter(([l,r])=>r-l>=h*.08)
+ if(spans.length<3||spans.some(([l,r])=>r-l>h*1.35)||spans.length*h>w*1.15)return
+ if(rtl)spans.reverse()
+ const input=document.createElement('canvas')
+ input.width=24+spans.reduce((a,[l,r])=>a+r-l+7,0);input.height=h+20
+ const ctx=input.getContext('2d')
+ ctx.fillStyle='white';ctx.fillRect(0,0,input.width,input.height)
+ let x=12
+ for(const [l,r] of spans){
+  ctx.drawImage(c,l,0,r-l+1,h,x,10,r-l+1,h)
+  x+=r-l+7
+ }
+ return {input,spans}
 }
 export async function recognize(image,regions,language,status,jobs=regions.filter(r=>r.kind==='column')){
  if(!window.Tesseract)await new Promise((ok,fail)=>{
@@ -86,7 +113,17 @@ export async function recognize(image,regions,language,status,jobs=regions.filte
     worker=await Tesseract.createWorker(key,1,{workerPath:'/vendor/worker.min.js',workerBlobURL:false,langPath:location.origin+'/vendor',corePath:location.origin+'/vendor'})
     lang=key
    }
-   const [x,y,r]=region.box,{c,lines:rules}=maskedColumn(image,region,region.preserve?[]:rects),g=c.getContext('2d')
+   const {c:raw,lines:rules}=maskedColumn(image,region,region.preserve?[]:rects)
+   const c=upright(raw,region.turn),g=c.getContext('2d')
+   const correction=region.turn?rotation(region.box,region.turn):null
+   const [x,y,r]=correction?[0,0,c.width]:region.box
+   function output(rows){
+    if(correction)for(const row of rows){
+     row.box=correction.box(row.box)
+     if(row.cells)row.cells=row.cells.map(correction.box)
+    }
+    return {rows,rules}
+   }
    // Vertical traineddata reads a counterclockwise rotated column as a horizontal line.
    let input=c
    if(vertical){
@@ -94,19 +131,25 @@ export async function recognize(image,regions,language,status,jobs=regions.filte
     const ctx=input.getContext('2d');ctx.translate(0,c.width);ctx.rotate(-Math.PI/2);ctx.drawImage(c,0,0)
    }
    status('识别栏目　'+(n+1)+' / '+jobs.length)
-   const title=region.preserve&&!vertical&&(region.rtl||region.art)
-   const psm=title&&input.width<input.height*1.45?'10':region.single||title?'7':'6'
+   const compact=!vertical&&region.role==='date'&&dateStrip(c,region.rtl)
+   if(compact)input=compact.input
+   const title=!vertical&&(compact||region.rtl||region.art&&region.preserve)
+   const psm=compact?'6':title&&input.width<input.height*1.45?'10':region.single||title||['date','folio','byline'].includes(region.role)?'7':'6'
    await worker.setParameters({tessedit_pageseg_mode:psm})
    const {data}=await worker.recognize(input,{},{blocks:true})
    if(title){
     const chars=Array.from(data.text.replace(/\s+/g,''))
-    if(region.rtl)chars.reverse()
+    if(region.rtl&&!compact)chars.reverse()
     const text=chars.join('')||'□'
     const cells=Array.from(text,(_,j)=>{
+     if(compact&&chars.length===compact.spans.length){
+      const [l,u]=compact.spans[j]
+      return [x+l,y,x+u+1,y+c.height]
+     }
      const k=region.rtl?chars.length-1-j:j
-     return chars.length?[x+(r-x)*k/chars.length,y,x+(r-x)*(k+1)/chars.length,region.box[3]]:region.box
+     return chars.length?[x+(r-x)*k/chars.length,y,x+(r-x)*(k+1)/chars.length,y+c.height]:region.box
     })
-    results[i]={rows:[makeRow(text,region.box,cells,0)],rules};continue
+    results[i]=output([makeRow(text,[x,y,r,y+c.height],chars.length?cells:null,0)]);continue
    }
    const map=({x0,y0,x1,y1})=>vertical?[r-y1,y+x0,r-y0,y+x1]:[x+x0,y+y0,x+x1,y+y1]
    const lines=[]
@@ -114,7 +157,7 @@ export async function recognize(image,regions,language,status,jobs=regions.filte
     const text=line.text.replace(/\s+/g,'')
     if(!text)continue
     const regionBox=map(line.bbox)
-    if(!containsCentre(region,regionBox)&&!line.words.some(w=>containsCentre(region,map(w.bbox))))continue
+    if(!correction&&!containsCentre(region,regionBox)&&!line.words.some(w=>containsCentre(region,map(w.bbox))))continue
     if(!vertical){
      const row=horizontal(line,map)
      lines.push(row);continue
@@ -124,7 +167,7 @@ export async function recognize(image,regions,language,status,jobs=regions.filte
     lines.push(row)
    }
    if(vertical)lines.sort((a,b)=>region.dir==='vl'?a.box[0]-b.box[0]:b.box[0]-a.box[0])
-   results[i]={rows:lines,rules}
+   results[i]=output(lines)
   }
  }finally{await worker?.terminate()}
  return results

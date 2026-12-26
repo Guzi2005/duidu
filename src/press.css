@@ -115,3 +115,18 @@
 #pointResult.dark{background:#45697b;color:white}
 #pointResult canvas{max-width:100%;max-height:100%;object-fit:contain}
 @media(max-width:700px){#pointGrid{grid-template-columns:100%;grid-template-rows:60% 40%;height:76dvh}#pointGrid aside{display:grid;grid-template-columns:54% 46%;grid-template-rows:auto 1fr}#pointResult{grid-row:1/3}#pointDialog button{font-size:14px;padding:4px}#pointGrid small{font-size:12px;padding:5px}#pointPage img{max-width:100%}}
+#readBox{border-block:1px solid var(--rule);padding:7px 0}
+#readBox .pressLine{margin:4px 0;font-size:14px}
+#boxTurn{width:65px;background:transparent;border:1px solid var(--rule);font:inherit;padding:4px;color:inherit}
+#uprightPreview{max-width:100%;max-height:180px;object-fit:contain;cursor:zoom-in}
+#readLines{max-height:185px;overflow:auto;scrollbar-width:thin}
+#readLines input{display:block;width:100%;border:0;background:transparent;color:inherit;padding:5px;font:inherit}
+#readLines input:hover,#readLines input:focus{background:#00abda22}
+#letterReading{white-space:pre-wrap;display:block}
+#pressTools>.pressLine:first-child{font-size:14px}
+#pressTools>*:not(#pressOrder){flex-shrink:0}
+#pressTools .pressLine button{padding-inline:4px}
+@media(max-width:650px){#readBox,#pressMsg,#pressTools>.pressLine:first-child,#pressTools>.pressLine:nth-child(2){grid-column:1/-1}#pressTools{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#newDirection{font-size:14px}
+#pressTools #readLines button{color:#007d9d;padding:2px 5px;white-space:normal;text-align:left;width:100%;overflow-wrap:anywhere}
+#readLines button:hover{background:#00abda1a}

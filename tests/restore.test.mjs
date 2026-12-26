@@ -46,7 +46,7 @@ test('申报广告版保留斜排图注，正文绕开包装，原始样张不�
  const ad=set.find(r=>r.label.includes('绕图'))
  assert(!containsCentre(ad,[556,700,590,740]))
  assert(containsCentre(ad,[556,824,590,860]))
- assert(set.some(a=>a.kind==='keep'&&a.outline))
+ assert(set.some(a=>a.kind==='column'&&a.role==='caption'&&a.turn===45&&a.preserve&&a.outline))
 })
 
 import {artInk} from '../static/art-ink.mjs'

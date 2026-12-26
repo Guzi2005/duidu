@@ -1,6 +1,7 @@
 import {validShape} from './selection.mjs'
 import {spacing} from './typeset.mjs'
 // The editor uses original pixel edges [left,top,right,bottom].
+export const roles={body:'正文',title:'标题',subtitle:'副标题',date:'日期',byline:'署名',caption:'图注',folio:'版次页码',ad:'广告',note:'附注',masthead:'报头'}
 export const kinds={column:'栏目',image:'插图',rule:'分隔线',heading:'装饰题头',frame:'装饰框',keep:'原图'}
 export const inside=([x,y,r,b],[l,t,u,v])=>(x+r)/2>=l&&(x+r)/2<=u&&(y+b)/2>=t&&(y+b)/2<=v
 export function clampBox(box,w,h){
@@ -103,10 +104,22 @@ export function parseRegions(raw,w,h,index=0){
      const last=out.at(-1)
      if(validShape(a.polygons))last.polygons=a.polygons
      if(last.kind==='column'){
+      if(Object.hasOwn(roles,a.role))last.role=a.role
+      if(Number.isFinite(a.turn)&&Math.abs(a.turn)<=180&&a.turn){last.turn=a.turn;last.preserve=true}
       if(a.preserve)last.preserve=true
       if(a.rtl)last.rtl=true
       if(['hollow','disc','inverse'].includes(a.art))last.art=a.art
       if(typeof a.regionFont==='string')last.regionFont=a.regionFont
+      if(Array.isArray(a.readings)){
+       const scaled=c=>Array.isArray(c)&&c.length===4&&c.every(Number.isFinite)?clampBox(c.map((v,i)=>v*(i%2?h/H:w/W)),w,h):null
+       for(const row of a.readings){
+        const box=scaled(row?.box)
+        if(!box||typeof row.text!=='string'||!row.text.trim())continue
+        const cells=Array.isArray(row.cells)?row.cells.map(scaled):null
+        last.rows.push(makeRow(row.text,box,cells?.every(Boolean)?cells:null))
+       }
+       if(last.rows.length){last.imported=true;last.reviewed=!!a.reviewed}
+      }
       if(typeof a.transcript==='string'&&a.transcript.trim()){
        last.transcript=a.transcript.slice(0,1000)
        const cells=Array.isArray(a.cells)&&a.cells.every(c=>Array.isArray(c)&&c.length===4&&c.every(Number.isFinite))?a.cells.map(c=>clampBox(c.map((v,i)=>v*(i%2?h/H:w/W)),w,h)):null
@@ -134,7 +147,9 @@ export function makeRow(text,box,cells,confidence=100){
 export function annotations(regions,w,h,id){
  const source='urn:duidu:'+id
  return {'@context':'http://www.w3.org/ns/anno.jsonld',type:'AnnotationPage',id:source+':layout',width:w,height:h,
- items:regions.map(({box:[x,y,r,b],label,kind,dir,polygons,outline,preserve,art,rtl,regionFont,transcript,rows},i)=>({
+ items:regions.map(({box:[x,y,r,b],label,kind,dir,role,turn,reviewed,polygons,outline,preserve,art,rtl,regionFont,transcript,rows},i)=>({
+  ...(!transcript&&rows?.length?{readings:rows.map(({text,box,cells})=>({text,box,cells})),reviewed:!!reviewed}:{}),
+  ...(role?{role}:{}),...(turn?{turn}:{}),
   ...(transcript&&rows?.[0]?.cells?{cells:rows[0].cells}:{}),
   ...(preserve?{preserve}:{}),...(art?{art}:{}),...(rtl?{rtl}:{}),...(regionFont?{regionFont}:{}),...(transcript?{transcript}:{}),
   ...(polygons||outline?{polygons:polygons||[[outline]]}:{}),
