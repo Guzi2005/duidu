@@ -25,3 +25,21 @@ test('申报药瓶为各自独立的轮廓，避开左右邻栏',()=>{
  assert.deepEqual(bottles.map(a=>a.box),[[89,1970,376,2363],[1204,1971,1491,2367]])
  assert(bottles.every(a=>a.outline.length>20&&a.outline.flat().every(v=>v>=0&&v<=1)))
 })
+
+import {pointCut} from '../static/point-cut.mjs'
+test('仅用原图和点击位置分离两幅插图，保留内部纸色，排除邻栏',()=>{
+ const w=400,h=250,im=new Uint8ClampedArray(w*h*4).fill(255)
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const d=Math.hypot(x-100,y-120)
+  if((d<60&&d>52)||(x>200&&x<335&&y>80&&y<190)||x===180){
+   const k=4*(y*w+x);im.fill(0,k,k+3)
+  }
+ }
+ const a=pointCut(im,w,h,100,120),b=pointCut(im,w,h,260,130)
+ assert.deepEqual([a.x,a.y,a.width,a.height],[41,61,119,119])
+ assert.deepEqual([b.x,b.y,b.width,b.height],[201,81,134,109])
+ assert.equal(a.data[3],0)
+ assert.equal(a.data[(59*a.width+59)*4+3],255)
+ assert.equal(a.data[(59*a.width+59)*4],255)
+ assert.equal(pointCut(im,w,h,399,0),null)
+})

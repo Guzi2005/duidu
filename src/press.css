@@ -105,3 +105,13 @@
 #cutSheet.dark{background:#476373}
 #cutSheet canvas{max-width:100%;max-height:calc(60dvh - 36px);min-width:0;object-fit:contain}
 #stickerDialog .pressTop:last-child{border:0;border-top:1px solid var(--rule);font-size:14px}
+#pointDialog{padding:0;width:min(1300px,96vw);max-height:96dvh;border:1px solid var(--ink)}
+#pointGrid{display:grid;grid-template-columns:60% 40%;height:79dvh}
+#pointPage{overflow:auto;background:#eee;min-width:0}
+#pointPage img{display:block;margin:auto;max-width:none;max-height:100%;cursor:crosshair}
+#pointGrid aside{min-height:0;display:flex;flex-direction:column}
+#pointGrid small{padding:8px 14px}
+#pointResult{min-height:0;flex:1;display:flex;align-items:center;justify-content:center;padding:14px;background:repeating-conic-gradient(#eee 0 25%,white 0 50%) 0 0/22px 22px}
+#pointResult.dark{background:#45697b;color:white}
+#pointResult canvas{max-width:100%;max-height:100%;object-fit:contain}
+@media(max-width:700px){#pointGrid{grid-template-columns:100%;grid-template-rows:60% 40%;height:76dvh}#pointGrid aside{display:grid;grid-template-columns:54% 46%;grid-template-rows:auto 1fr}#pointResult{grid-row:1/3}#pointDialog button{font-size:14px;padding:4px}#pointGrid small{font-size:12px;padding:5px}#pointPage img{max-width:100%}}
