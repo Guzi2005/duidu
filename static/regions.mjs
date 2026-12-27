@@ -140,6 +140,20 @@ export function parseRegions(raw,w,h,index=0){
  if(!out.length)throw Error('未找到有效区域，请检查文件格式和页码')
  return out
 }
+// Never assign a line mean to individual glyphs. Ligatures or changed text
+// without a one-to-one symbol mapping have no usable character score.
+export function withSymbolScores(row,words,reverse=false){
+ const symbols=words.flatMap(w=>w.symbols||[]).filter(s=>s.text.trim())
+ if(reverse)symbols.reverse()
+ const chars=Array.from(row.text),ink=chars.filter(c=>c.trim())
+ if(!ink.length||ink.length!==symbols.length||ink.some((c,i)=>symbols[i].text!==c))return row
+ let j=0
+ row.scores=chars.map(c=>{
+  const score=c.trim()?symbols[j++].confidence:null
+  return Number.isFinite(score)&&score>=0&&score<=100?score:null
+ })
+ return row
+}
 export function makeRow(text,box,cells,confidence=100){
  const chars=Array.from(text)
  return {box,text,variants:{'版面识别':text.replace(/\s/g,'')},heat:chars.map(()=>confidence<65?1:0),...(cells?.length===chars.length?{cells}:{})}
@@ -164,6 +178,7 @@ export function horizontal(line,map=b=>[b.x0,b.y0,b.x1,b.y1]){
  const text=spacing(line.text.trim().replace(/\s+/g,' ').replace(/(?<=\p{Script=Han}) (?=\p{Script=Han})/gu,''))
  const chars=Array.from(text),syms=line.words.flatMap(w=>w.symbols||[]).filter(s=>s.text.trim())
  const box=map(line.bbox),r=makeRow(text,box,null,line.confidence)
+ withSymbolScores(r,line.words)
  r.variants={Tesseract:text}
  if(syms.map(s=>s.text).join('')!==text.replace(/ /g,'')||syms.length!==chars.filter(c=>c!==' ').length)return r
  const boxes=syms.map(s=>map(s.bbox))

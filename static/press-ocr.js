@@ -3,7 +3,7 @@ import {artInk} from './art-ink.mjs'
 import {containsCentre} from './selection.mjs'
 import {outlinePath} from './paper-layout.mjs'
 import {protectedRects,intersects,ruleRects} from './ocr-mask.mjs'
-import {makeRow,horizontal} from './regions.mjs'
+import {makeRow,horizontal,withSymbolScores} from './regions.mjs'
 export function cut(image,[x,y,r,b],limit=Infinity){
  const c=document.createElement('canvas'),scale=Math.min(1,limit/Math.max(r-x,b-y))
  c.width=Math.max(1,Math.round((r-x)*scale));c.height=Math.max(1,Math.round((b-y)*scale))
@@ -159,7 +159,9 @@ export async function recognize(image,regions,language,status,jobs=regions.filte
      const k=region.rtl?chars.length-1-j:j
      return chars.length?[x+(r-x)*k/chars.length,y,x+(r-x)*(k+1)/chars.length,y+c.height]:region.box
     })
-    results[i]=output([makeRow(text,[x,y,r,y+c.height],chars.length?cells:null,0)]);continue
+    const words=(data.blocks||[]).flatMap(b=>b.paragraphs.flatMap(p=>p.lines.flatMap(l=>l.words)))
+    const row=makeRow(text,[x,y,r,y+c.height],chars.length?cells:null,0)
+    results[i]=output([withSymbolScores(row,words,region.rtl&&!compact)]);continue
    }
    const map=({x0,y0,x1,y1})=>vertical?[r-y1,y+x0,r-y0,y+x1]:[x+x0,y+y0,x+x1,y+y1]
    const lines=[]
@@ -179,6 +181,7 @@ export async function recognize(image,regions,language,status,jobs=regions.filte
      lines.push(row);continue
     }
     const row=makeRow(text,map(line.bbox),verticalCells(g,line.bbox,Array.from(text).length,x,y,r),line.confidence)
+    withSymbolScores(row,line.words)
     if(vertical)row.em=Math.min(row.box[2]-row.box[0],(row.box[3]-row.box[1])/Array.from(text).length)*1.07
     lines.push(row)
    }

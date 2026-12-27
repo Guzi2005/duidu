@@ -29,9 +29,9 @@ article{background:#eeefed;border-right:1px solid var(--line)}nav,.bar,footer{pa
 <article><div class="bar"><span id="location"></span><span class="grow"></span><button id="zoomOut">−</button><button id="zoomIn">＋</button><button id="fit">整版</button><button id="focus">跟随字位</button></div>
 <div id="paper"><canvas id="source"></canvas><canvas id="mini" width="200"></canvas></div>
 <footer>滚轮缩放 · 拖动查看原稿 · 湖蓝色显示字位。漏字、斜排和断笔的字位可能有偏差。</footer></article>
-<aside><nav><select id="zone" aria-label="选区"></select><select id="filter" aria-label="核对范围"><option value="open">待核</option><option value="diff">全部分歧</option><option value="gap">缺字</option><option value="done">已校</option><option value="same">一致</option><option value="all">全部</option></select><button id="next">下一处</button></nav>
+<aside><nav><select id="zone" aria-label="选区"></select><select id="filter" aria-label="核对范围"><option value="open">待核</option><option value="question">？存疑</option><option value="diff">全部分歧</option><option value="gap">缺字</option><option value="done">已校</option><option value="same">一致</option><option value="all">全部</option></select><button id="defer" title="标为存疑并跳过" aria-label="标为存疑并跳过">？</button><button id="next">下一处</button></nav>
 <div class="legend"><span>原字</span><span>上下文</span><span>浏览器</span><span>本机</span><span>校定</span></div>
-<div id="items"></div><div class="bar" id="status" role="status"></div><footer>单击选字，双击改字。缺表示该侧无字，采用即略去。按 1 / 2 选字，↑ ↓ 移动，回车改字。</footer></aside></main>
+<div id="items"></div><div class="bar" id="status" role="status"></div><footer>单击选字，双击改字。缺表示该侧无字，采用即略去。按 1 / 2 选字，按 ? 存疑并跳过。未核字导出为「？」。</footer></aside></main>
 <script type="application/json" id="payload">${payload}</script><script>(${reviewApp.toString()})()</script></html>`
 }
 function reviewApp(){
@@ -47,14 +47,21 @@ function reviewApp(){
   }
  }
  applyPositions(positions)
- const total=entries.length,auto=entries.filter(e=>e.same).length
+ const low=e=>Number.isFinite(e.browserScore)&&e.browserScore<65
+ const autoPass=e=>e.same&&!low(e)&&!['?','？'].includes(e.a)
+ const total=entries.length,auto=entries.filter(autoPass).length
  let hash=2166136261
- for(const ch of JSON.stringify(sections))hash=Math.imul(hash^ch.charCodeAt(0),16777619)
+ for(const ch of JSON.stringify(sections,(k,v)=>k==='browserScore'?undefined:v))hash=Math.imul(hash^ch.charCodeAt(0),16777619)
  const key='duidu-pair-v1/'+name+'/'+(hash>>>0)
  let choices={},history=[],active,visible=[],cursor=0,editor=null,scale=1,manual=false,paintToken=0
- const has=e=>Object.hasOwn(choices,e.id),value=e=>has(e)?choices[e.id]:Object.hasOwn(verified,e.id)?verified[e.id]:e.same?e.a:null,open=e=>value(e)===null
+ const has=e=>Object.hasOwn(choices,e.id),value=e=>has(e)?choices[e.id]:Object.hasOwn(verified,e.id)?verified[e.id]:autoPass(e)?e.a:null,open=e=>value(e)===null
+ const placeholder=c=>['?','？','□','〓','�'].includes(c)
+ const question=e=>open(e)&&(has(e)||(!suggestions[e.id]&&(
+  low(e)||Object.hasOwn(verified,e.id)||(!e.a&&!e.b)||placeholder(e.a)||placeholder(e.b)
+ )))
+ const display=e=>value(e)??(question(e)?'？':suggestions[e.id]||e.b||e.a||'□')
  const rect=$('paper'),canvas=$('source'),mini=$('mini'),center=[0,0]
- function valid(a){return a&&typeof a==='object'&&Object.entries(a).every(([k,v])=>/^\d+$/.test(k)&&entries[k]&&typeof v==='string'&&v.length<500)}
+ function valid(a,allowDeferred=false){return a&&typeof a==='object'&&Object.entries(a).every(([k,v])=>/^\d+$/.test(k)&&entries[k]&&((allowDeferred&&v===null)||typeof v==='string'&&v.length<500))}
  function importReview(data){
   if(!data?.verified||!Object.keys(data.verified).length)return
   if(!Object.entries(data.verified).every(([k,v])=>/^\d+$/.test(k)&&entries[k]&&(v===null||typeof v==='string'&&v.length<500)))throw Error()
@@ -67,7 +74,7 @@ function reviewApp(){
  const reviewKey=key+'/review'
  try{
   const a=JSON.parse(localStorage.getItem(key))
-  if(valid(a))choices=a
+  if(valid(a,true))choices=a
   if(!Object.keys(verified).length)importReview(JSON.parse(localStorage.getItem(reviewKey)))
  }catch{}
  function persist(){
@@ -78,7 +85,8 @@ function reviewApp(){
   const left=sections.map(()=>0)
   entries.forEach(e=>{if(open(e))left[e.i]++})
   const n=left.reduce((a,b)=>a+b,0)
-  $('count').textContent=Object.keys(verified).length?'已核 '+(total-n)+'　待核 '+n+' / '+total:'一致 '+auto+'　已核 '+(total-n-auto)+'　待核 '+n+' / '+total
+  $('count').textContent=Object.keys(verified).length||entries.some(e=>has(e)&&choices[e.id]===null)?'已核 '+(total-n)+'　待核 '+n+' / '+total:'自动通过 '+auto+'　已核 '+(total-n-auto)+'　待核 '+n+' / '+total
+  filter.querySelector('[value=question]').textContent='？存疑 '+entries.filter(e=>question(e)&&(zone.value===''||e.i===Number(zone.value))).length
   $('meter').firstElementChild.style.width=100*(total-n)/Math.max(1,total)+'%'
   $('undo').disabled=!history.length
   zone.options[0].text='整版 · '+sections.length+' 框'
@@ -130,9 +138,9 @@ function reviewApp(){
   info.textContent=sections[e.i].label+' · '+(e.line+1)+(e.estimated?' 估位':'')
   const span=document.createElement('div');span.className='context';span.append(info)
   const mark=document.createElement('mark')
-  mark.textContent=value(e)??(suggestions[e.id]||e.b||e.a||'□')
+  mark.textContent=display(e)
   if(!mark.textContent)mark.textContent='∅'
-  const text=(s,t)=>cells.slice(s,t).map((c,k)=>value(entries[e.id-e.j+s+k])??(suggestions[e.id-e.j+s+k]||c.b||c.a||'□')).join('')
+  const text=(s,t)=>cells.slice(s,t).map((c,k)=>display(entries[e.id-e.j+s+k])).join('')
   span.append(text(Math.max(0,e.j-3),e.j),mark,text(e.j+1,e.j+5))
   return span
  }
@@ -146,7 +154,7 @@ function reviewApp(){
  let clickTimer,delayed
  function flush(){if(delayed){clearTimeout(clickTimer);const f=delayed;delayed=null;f()}}
  function choose(e,text){
-  const old=has(e)?choices[e.id]:null
+  const old=has(e)?choices[e.id]:undefined
   if(text===old)return
   history.push([e.id,old]);choices[e.id]=text;persist();count();update(e)
  }
@@ -156,11 +164,14 @@ function reviewApp(){
   row.classList.toggle('done',!open(e))
   if(row.querySelector('input'))return
   for(const btn of row.querySelectorAll('button[data-side]'))btn.classList.toggle('chosen',!open(e)&&value(e)===e[btn.dataset.side])
-  const button=row.querySelector('.value'),hint=open(e)&&suggestions[e.id]
-  button.textContent=open(e)?hint||'改':value(e)||'∅'
+  const button=row.querySelector('.value'),hint=open(e)&&!question(e)&&suggestions[e.id]
+  button.textContent=open(e)?hint||(question(e)?'？':'改'):value(e)||'∅'
   button.title=hint?'校读建议 · 单击采用，双击修改':'编辑校定文字'
-  button.style.color=hint?'var(--blue)':''
-  row.querySelector('.context').replaceWith(context(e))
+  button.style.color=hint||question(e)?'var(--blue)':''
+  for(let i=Math.max(0,e.id-4);i<=Math.min(entries.length-1,e.id+3);i++){
+   const target=$('row'+i)
+   if(target&&entries[i].i===e.i)target.querySelector('.context').replaceWith(context(entries[i]))
+  }
  }
  function edit(e,seed){
   if(editor)return
@@ -195,6 +206,7 @@ function reviewApp(){
    btn.textContent=e[side]||'缺';btn.dataset.side=side
    btn.disabled=!e.a&&!e.b
    btn.title=(side==='a'?'浏览器':'本机')+' · '+(e[side]?'单击采用，双击改字':'采用空缺，略去此位')
+   if(side==='a'&&Number.isFinite(e.browserScore))btn.title+=' · 字分 '+e.browserScore
    if(!e[side])btn.className='empty'
    btn.onclick=ev=>{
     if(ev.detail>1)return
@@ -204,7 +216,7 @@ function reviewApp(){
    row.append(btn)
   }
   const v=document.createElement('button');v.className='value';v.title='编辑校定文字';v.onclick=ev=>{
-   if(!open(e)||!suggestions[e.id])return edit(e)
+   if(!open(e)||question(e)||!suggestions[e.id])return edit(e)
    if(ev.detail>1)return
    flush();locate(e);delayed=()=>choose(e,suggestions[e.id]);delayed.cell=e;clickTimer=setTimeout(flush,320)
   }
@@ -222,8 +234,8 @@ function reviewApp(){
   locate(e);$('row'+e.id)?.scrollIntoView({block:'nearest'})
  }
  function list(){
-  flush()
-  visible=entries.filter(e=>(zone.value===''||e.i===Number(zone.value))&&({open:open(e),done:has(e)||(!open(e)&&Object.hasOwn(verified,e.id)),gap:!e.a||!e.b,diff:!e.same,same:e.same,all:true})[filter.value])
+  flush();count()
+  visible=entries.filter(e=>(zone.value===''||e.i===Number(zone.value))&&({open:open(e),question:question(e),done:!open(e)&&(has(e)||Object.hasOwn(verified,e.id)),gap:!e.a||!e.b,diff:!e.same,same:e.same,all:true})[filter.value])
   items.replaceChildren();items.scrollTop=0;cursor=0;active=null;more()
   if(visible.length)select(visible[0])
   else{items.textContent='当前筛选下没有条目。';render()}
@@ -237,18 +249,25 @@ function reviewApp(){
   }
   if(onlyOpen){zone.value='';filter.value='open';list()}
  }
+ $('defer').onclick=()=>{
+  if(!active)return
+  flush();choose(active,null);advance(1,true)
+ }
  $('next').onclick=()=>advance(1,true)
  $('undo').onclick=()=>{
   flush()
   const h=history.pop();if(!h)return
   const [id,old]=h
-  if(old===null)delete choices[id];else choices[id]=old
+  if(old===undefined)delete choices[id];else choices[id]=old
   count();persist();update(entries[id]);if(visible.includes(entries[id]))select(entries[id])
  }
  document.onkeydown=e=>{
   if(editor||e.isComposing||e.target.matches('select,input'))return
   if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();$('undo').click();return}
   if(!active)return
+  if(e.key==='?'||e.key==='？'){
+   e.preventDefault();$('defer').click();return
+  }
   if(['1','2','ArrowDown','ArrowUp','Enter'].includes(e.key))e.preventDefault()
   if(['1','2'].includes(e.key)&&(active.a||active.b)){flush();choose(active,e.key==='1'?active.a:active.b);advance(1,true)}
   else if(e.key==='Enter')edit(active)
@@ -265,7 +284,7 @@ function reviewApp(){
    if(prev!==e.i){s+='\n\n【'+sections[e.i].label+'】\n';prev=e.i}
    else if(line!==e.line)s+='\n'
    line=e.line
-   s+=value(e)??('〔'+(e.a||'缺')+'｜'+(e.b||'缺')+'〕')
+   s+=value(e)??'？'
   }
   download(s.trim()+'\n','-校稿.txt')
  }
@@ -274,7 +293,7 @@ function reviewApp(){
   const f=$('file').files[0];if(!f)return
   try{
    const data=JSON.parse(await f.text())
-   if(data.key!==key||!valid(data.choices))throw Error()
+   if(data.key!==key||!valid(data.choices,true))throw Error()
    if(Object.keys(choices).length&&!confirm('用导入的进度替换当前校改？'))return
    importReview(data)
    if(data.verified&&Object.keys(data.verified).length){
@@ -288,7 +307,7 @@ function reviewApp(){
  }
  zone.add(new Option('整版',''));sections.forEach((s,i)=>zone.add(new Option(s.label,i)))
  zone.onchange=filter.onchange=list
- if(Object.keys(suggestions).length)$('status').nextElementSibling.textContent='校定栏蓝字是校读建议。单击采用，双击修改。缺表示略去此位。'
- img.onload=()=>{mini.height=Math.round(200*img.height/img.width);count();list();status('单击采用候选，双击改字，回车保存。已处理项暂留原位。')}
+ if(Object.keys(suggestions).length)$('status').nextElementSibling.textContent='校定栏蓝字是校读建议。单击采用，双击修改。按 ? 存疑并跳过。未核字导出为「？」。'
+ img.onload=()=>{mini.height=Math.round(200*img.height/img.width);count();list();status('单击选字，双击修改。按 ? 暂留存疑，导出时未核字以「？」占位。')}
  img.src=photo
 }

@@ -63,7 +63,7 @@ function sliceBox(box,i,n,region){
 }
 function browserChars(row,line,a){
  const chars=Array.from(row.text)
- return chars.map((char,j)=>({char,line,box:row.cells?.[j]||sliceBox(row.box,j,chars.length,a),estimated:!row.cells?.[j]})).filter(t=>letters(t.char).length)
+ return chars.map((char,j)=>({char,line,score:row.scores?.[j],box:row.cells?.[j]||sliceBox(row.box,j,chars.length,a),estimated:!row.cells?.[j]})).filter(t=>letters(t.char).length)
 }
 export function compareBox(region,rows,local){
  const groups=rows.map((r,i)=>browserChars(r,i,region))
@@ -88,7 +88,7 @@ export function compareBox(region,rows,local){
     else if(last&&after&&last.line===after.line)box=last.box.map((v,j)=>(v+after.box[j])/2)
     else box=after?.box||last?.box||sliceBox(bounds,i,pairs.length,region)
    }
-   cells.push({a,b,line:k,box:box.map(v=>Math.round(v*10)/10),same,estimated:!!useModel||!token||token.estimated||!!region.turn||!!region.rtl})
+   cells.push({a,b,...(Number.isFinite(token?.score)?{browserScore:token.score}:{}),line:k,box:box.map(v=>Math.round(v*10)/10),same,estimated:!!useModel||!token||token.estimated||!!region.turn||!!region.rtl})
    if(token)last=token
   })
  }

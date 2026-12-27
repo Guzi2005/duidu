@@ -49,3 +49,13 @@ test('复核层保留空缺、待核和估位，不覆盖原始双稿',()=>{
  assert(html.includes('"positions":{"0":[1,2,3,4]}'))
  assert.equal(original[0].cells[0].a,'甲')
 })
+import {withSymbolScores} from '../static/regions.mjs'
+test('双读保留逐字分数，忽略空白并按右起字序反转',()=>{
+ const words=[{symbols:[{text:'甲',confidence:0},{text:'𠀀',confidence:65}]}]
+ const r=withSymbolScores(row('𠀀 甲'),words,true)
+ assert.deepEqual(r.scores,[65,null,0])
+ const {cells}=compareBox(region,[r],['𠀀甲'])
+ assert.deepEqual(cells.map(c=>c.browserScore),[65,0])
+ assert.equal(withSymbolScores(row('甲乙'),words).scores,undefined)
+ assert.equal(withSymbolScores(row('甲'),[]).scores,undefined)
+})
