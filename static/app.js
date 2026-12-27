@@ -72,7 +72,7 @@ async function refresh(){
    entry.onclick=()=>location.href='/metadata#'+item.id
    div.append(entry)
   }
-  if(item.engine==='Tesseract'||item.ocrLanguage?.startsWith('ja-')){
+  if(item.engine!=='报刊'&&item.engine!=='示例'){
    const retry=document.createElement('button')
    retry.textContent='重新识别';retry.title='用原图另存一份，保留已有校勘稿'
    retry.onclick=()=>run(async()=>{
@@ -143,11 +143,12 @@ if(new URLSearchParams(location.search).get('target')==='metadata'){
  document.querySelector('p.docOnly').textContent='选择同一册的图片或 PDF 页码，识别后进入扉页核验。多页可在核验时用「选页」合并。'
 }
 const connector=$('connect'),code=$('accessCode'),state=$('connection')
+let ndlReady=false
 let token=sessionStorage.getItem('ovisToken')||''
-const paired=()=>{ $('batch').textContent=token?'OvisOCR3 已接入':'接入OvisOCR3';$('disconnect').hidden=!token }
+const paired=()=>{ $('batch').textContent=token?(ndlReady?'本机双引擎已接入':'OvisOCR3 已接入'):'接入本机引擎';$('disconnect').hidden=!token }
 import {localRequest} from './ovis.js'
 function disconnect(){
- token='';sessionStorage.removeItem('ovisToken');paired()
+ ndlReady=false;token='';sessionStorage.removeItem('ovisToken');paired()
  code.value='';state.textContent='已断开本页连接。'
 }
 async function verify(key){
@@ -158,8 +159,8 @@ async function verify(key){
  try{
   const data=await localRequest(key,'check')
   if(data.service!=='OvisOCR3')throw Error('连接器版本不匹配。')
-  token=key;sessionStorage.setItem('ovisToken',key);paired();code.value=''
-  state.textContent='已连接本机。选择图片或 PDF 后即可使用 OvisOCR3。'
+  ndlReady=!!data.ndl;token=key;sessionStorage.setItem('ovisToken',key);paired();code.value=''
+  state.textContent=ndlReady?'已连接 OvisOCR3 和 NDLOCR-Lite。':'已连接 OvisOCR3。安装 NDLOCR-Lite 并重启连接器后可用日文引擎。'
   $('closeConnect').textContent='完成'
  }catch(e){
   if(key===token)disconnect()
@@ -184,11 +185,13 @@ if(location.hash.startsWith('#ovis=')){
  showConnect();verify(key)
 }else if(token){
  const saved=token
- localRequest(saved,'check').catch(()=>{if(token===saved)disconnect()})
+ localRequest(saved,'check').then(data=>{if(token===saved){ndlReady=!!data.ndl;paired()}}).catch(()=>{if(token===saved)disconnect()})
 }
 $('ocrEngine').onchange=()=>{
- $('languageField').hidden=$('ocrEngine').value==='ovis'
- $('localNote').hidden=!$('languageField').hidden
+ const engine=$('ocrEngine').value
+ $('languageField').hidden=engine!=='web'
+ $('localNote').hidden=engine==='web'&&ndlReady
+ $('localNote').textContent=engine==='ndl'?'本机识别日文印刷体，按阅读顺序保留行框。':engine==='ovis'?'仅发送到本机连接器，保留双引擎校勘结果。':token?'本机未启用 NDLOCR-Lite，请更新连接器并安装引擎。':'启动「接入对读.cmd」后可选本机引擎。'
 }
 
 for(const key of ['files','folder'])$(key).onchange=e=>{
@@ -301,8 +304,11 @@ async function* inputs(files){
 }
 function chooseLanguage(source,previous){
  const dialog=$('ocrSetup'),select=$('ocrLanguage')
- $('engineField').hidden=!token
- $('ocrEngine').value=token&&!previous?'ovis':'web'
+ $('engineField').hidden=false
+ const engines=$('ocrEngine')
+ engines.querySelector('[value=ovis]').disabled=!token
+ engines.querySelector('[value=ndl]').disabled=!ndlReady
+ engines.value=previous==='ndl'&&ndlReady?'ndl':token&&(!previous||previous==='ovis')?'ovis':'web'
  $('ocrEngine').onchange()
  $('ocrSource').textContent=source
  if(previous)select.value=previous
@@ -310,7 +316,7 @@ function chooseLanguage(source,previous){
  dialog.returnValue=''
  $('ocrCancel').onclick=()=>dialog.close('cancel')
  return new Promise((resolve,reject)=>{
-  dialog.onclose=()=>dialog.returnValue==='start'?resolve($('ocrEngine').value==='ovis'?'ovis':select.value):reject(new DOMException('取消','AbortError'))
+  dialog.onclose=()=>dialog.returnValue==='start'?resolve(engines.value==='web'?select.value:engines.value):reject(new DOMException('取消','AbortError'))
   dialog.showModal()
  })
 }
@@ -331,12 +337,13 @@ async function readFiles(files,originals,asPress=press,previous){
     localKey=token
     bar.hidden=false
    }
-   if(language==='ovis'){
-    $('message').textContent='本机 OvisOCR3 正在识别第 '+(pages.length+1)+' 页…'
-    const result=await localRequest(localKey,'ocr',image)
+   if(language==='ovis'||language==='ndl'){
+    const engine=language==='ndl'?'NDLOCR-Lite':'OvisOCR3'
+    $('message').textContent='本机 '+engine+' 正在识别第 '+(pages.length+1)+' 页…'
+    const result=await localRequest(localKey,language==='ndl'?'ndl':'ocr',image)
     const png=new Blob([Uint8Array.from(atob(result.png),c=>c.charCodeAt(0))],{type:'image/png'})
     const [item]=await importProof(result.pages,()=>png)
-    pages.push({...item,name,page:n})
+    pages.push({...item,name,page:n,engine,ocrLanguage:language,...(language==='ndl'?{lang:'jpn'}:{})})
     continue
    }
    if(language.startsWith('ja-')){

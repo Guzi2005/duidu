@@ -4,6 +4,7 @@
   "description": "对读 文献校勘台",
   "scripts": {
     "test": "node --test",
+    "sync:wiki": "node tools/sync-wiki.mjs",
     "build": "node build.mjs",
     "deploy": "npm run build && wrangler deploy"
   },

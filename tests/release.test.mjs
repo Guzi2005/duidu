@@ -46,9 +46,9 @@ test('文献与报刊直达链接共用切换内容，首屏选中状态对应�
 test('本机连接与已有批次入口放在接入窗口内',()=>{
  const s=readFileSync('dist/index.html','utf8')
  assert.doesNotMatch(s,/如何接入本机 OvisOCR3/)
- assert.match(s,/id="batch">接入OvisOCR3/)
+ assert.match(s,/id="batch">接入本机引擎/)
  assert.match(s,/id="connect"[\s\S]*id="accessCode" type="password"[\s\S]*id="offlineImport"/)
- assert.match(s,/id="ocrSetup"[\s\S]*id="ocrEngine"/)
+ assert.match(s,/id="ocrSetup"[\s\S]*id="ocrEngine"[\s\S]*value="ovis"[\s\S]*value="ndl">NDLOCR-Lite[\s\S]*value="web"/)
 })
 
 test('扉页核验使用公共入口，发布文件不包含本地核验数据',()=>{

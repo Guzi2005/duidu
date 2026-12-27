@@ -142,7 +142,7 @@ __PRESS_STYLE__
 <div class="sep"></div><button id="fit" data-i="fit" title="完整页面　F"><span class="smallhide">整页</span></button><button id="focusArea" data-i="focus" title="聚焦文字块　G"><span class="smallhide">聚焦</span></button>
 <button id="toggle" data-i="link" title="同步缩放与拖动" class="on"></button>
 </div>
-<div class="row"><span class="roman">II</span><h3>校勘稿</h3><button id="jpProof" title="识别手写、旧字和草写假名">日文</button><button id="rubyNotes" title="独立核对读音、假名和拼音">注音</button><button id="legend" title="分歧由浅至深，点击显隐">异读　<i style="background:var(--low)"></i><i style="background:var(--mid)"></i><i style="background:var(--high)"></i></button></div>
+<div class="row"><span class="roman">II</span><h3>校勘稿</h3><button id="wordProof" title="收录原书用词，关联 Wiki 规范词条">词典</button><button id="jpProof" title="识别手写、旧字和草写假名">日文</button><button id="rubyNotes" title="独立核对读音、假名和拼音">注音</button><button id="legend" title="分歧由浅至深，点击显隐">异读　<i style="background:var(--low)"></i><i style="background:var(--mid)"></i><i style="background:var(--high)"></i></button></div>
 </nav>
 <div id="deskSpace"><aside id="clippings" hidden><div class="row"><strong>栏目</strong><button id="clipDownload" title="下载本栏原图">存图</button><button id="clipClose" aria-label="折叠栏目">‹</button></div><button id="pressPrint">导出图文稿</button><div id="clipActions"><button id="clipName">改名</button><button id="clipPair">拼接</button></div><div id="clipList"></div></aside><main id="pages"><div class="pane"><div class="sheet" id="left"><img draggable="false" id="photo"><svg></svg></div></div><div class="pane"><div class="sheet" id="right"><canvas id="facsimile" hidden></canvas><svg></svg></div></div></main></div>
 __PRESS_UI__
@@ -356,7 +356,7 @@ function ballot(options,weights=prefs){
  for(const names of options.values())for(const source of names){
   let key=model(source);counts.set(key,(counts.get(key)||0)+1)
  }
- const weight=key=>key==='OvisOCR3'?weights.ovis:key==='字形匹配'?weights.shapeWeight:weights.rapid;
+ const weight=key=>key==='NDLOCR-Lite'?40:key==='OvisOCR3'?weights.ovis:key==='字形匹配'?weights.shapeWeight:weights.rapid;
  let total=0;
  for(const [letter,names] of options){
   const amount=names.reduce((n,s)=>n+weight(model(s))/counts.get(model(s)),0);
@@ -452,6 +452,36 @@ batch.forEach((p,i)=>{
  r.flags=r.heat;r.value=e?.[1]??r.text;r.checked=new Set(Array.isArray(e?.[2])?e[2]:e?.[2]?Array.from(r.value,(_,j)=>j):[])});
  const b=document.createElement('button');b.innerHTML='<img loading="lazy" src="'+p.url+'"><i></i><span>'+p.id+'</span>';b.title=pageTitle(p);b.onclick=()=>{$('dialog').close();openPage(i)};$('rail').append(b);
 });
+import {attachReadings} from './ndl.mjs'
+import {localRequest as requestNDL} from './ovis.js'
+const extraKey=p=>storeKey(p)+'/ndl'
+for(const p of batch){
+ try{
+  const lines=JSON.parse(localStorage.getItem(extraKey(p)))
+  if(Array.isArray(lines)&&p.engine!=='NDLOCR-Lite')attachReadings(p,lines)
+ }catch{}
+}
+let ndlBusy=false
+async function reread(p){
+ const token=sessionStorage.getItem('ovisToken')
+ if(!token)return notify('请回书架接入本机引擎。')
+ if(ndlBusy)return notify('本机正在复读，请稍候。')
+ ndlBusy=true
+ notify('NDLOCR-Lite 正在复读本页…')
+ try{
+  const {pages:[result]}=await requestNDL(token,'ndl',p.image)
+  if(result.w!==p.w||result.h!==p.h)throw Error('两次识别尺寸不同，请另存识别。')
+  const lines=result.rows.map(({box,text})=>({box,text}))
+  const count=attachReadings(p,lines)
+  if(!count)return notify('未匹配到完整行框，可在书架重新识别为独立副本。')
+  reweight()
+  if(page===p){update();compare()}
+  try{localStorage.setItem(extraKey(p),JSON.stringify(lines))}
+  catch{return notify('已匹配 '+count+' 行，空间不足，仅在本次有效。')}
+  notify('NDLOCR-Lite 已匹配 '+count+' / '+p.rows.length+' 行，原稿未改。')
+ }catch(e){notify(e.message)}
+ finally{ndlBusy=false}
+}
 reweight();
 function openPage(i,view){
  stopMotion();
@@ -842,6 +872,10 @@ $('counter').onclick=()=>{
 $('sources').onclick=()=>{
  const r=rows[sel];if(!r)return;
  dialog('整行对照　选择一行替换当前行','');
+ if(!page.press&&!activeClip&&page===batch[index]&&page.engine!=='NDLOCR-Lite'&&sessionStorage.getItem('ovisToken')){
+  const target=page
+  item('NDLOCR-Lite','本机复读本页 · 只添加行框吻合的异读',()=>reread(target))
+ }
  for(let [s,t] of [['初始稿',r.text],...Object.entries(r.variants)])item(s,t||'未检出',()=>{change(t,false);char=0;focusChar()}).disabled=!t
 };
 $('lens').onclick=()=>{
@@ -895,7 +929,15 @@ field.oninput=e=>{if(!e.isComposing)typed()};
 field.oncompositionend=typed;
 function approveChar(value=field.value){
  if(!rows[sel]||char<0)return;
- field.blur();change(value,true);nextChar(1)
+ field.blur();change(value,true)
+ const row=rows[sel]
+ if(row.value!==row.text){
+  try{
+   const message=recordCorrection({row,line:sel,at:char,original:sourceMap(row)[char],page:storeKey(page),label:page.name+' · '+page.id})
+   if(message)notify(message)
+  }catch{notify('单字订正已确认，词典未保存。')}
+ }
+ nextChar(1)
 }
 field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();e.stopPropagation();if(!e.repeat)approveChar()}};
 function travelEdits(redo){
@@ -970,6 +1012,15 @@ $('save').onclick=()=>{
  a.download=batch[0].name+'-全卷.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 };
 import {openJapaneseDesk,japaneseAlternates,recognizePen,isJapaneseMark,japaneseMarkChoices,japaneseMark,penPunctuation} from './japanese.mjs'
+import {openWordbook,rememberCorrection as recordCorrection} from './dictionary.mjs'
+$('wordProof').onclick=async()=>{
+ closeChoices()
+ try{
+  await openWordbook({rows,index:sel,at:char,pageKey:storeKey(page),title:page.name+' · '+page.id,field,image:$('photo'),bounds,
+   apply(i,j,value){pick(i,j,false);if(value!==null)change(value,false)}
+  })
+ }catch(e){notify('无法打开词典。'+e.message)}
+}
 $('jpProof').onclick=async()=>{
  closeChoices()
  const target=page
@@ -984,7 +1035,7 @@ import {openRubyDesk} from './ruby.mjs'
 $('rubyNotes').onclick=()=>openRubyDesk({page,rows,index:sel,at:char,image:$('photo'),bounds,
  key:storeKey(page)+(activeClip?'/clip/'+hash(JSON.stringify(rows.map(r=>r.box))):''),proof:page.press||activeClip?null:page.proof,notify})
 document.onkeydown=e=>{
- if(document.getElementById('rubyDesk')?.open||document.getElementById('jpDesk')?.open)return;
+ if(document.getElementById('wordDesk')?.open||document.getElementById('rubyDesk')?.open||document.getElementById('jpDesk')?.open)return;
  if($('typeBank').open||$('studio').open||$('stitch').open||$('pressEdit').open||$('faceDialog').open||manual.open||modal.open||$('dialog').open||$('optionsDialog').open||e.isComposing)return;
  if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();$('save').click();return}
  const action=historyKey(e);

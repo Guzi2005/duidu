@@ -3,6 +3,7 @@ import base64, json, secrets, subprocess, sys, tempfile, threading, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from PIL import Image
+import ndl
 
 ROOT = Path("E:/OvisOCR3")
 PROOF = Path.home()/".codex/skills/historical-document-ocr/scripts/proof.py"
@@ -61,8 +62,10 @@ class Bridge(BaseHTTPRequestHandler):
         if not self.allowed() or not secrets.compare_digest(self.headers.get("Authorization","").encode(),("Bearer "+TOKEN).encode()):
             return self.reply(403,{})
         if self.path=="/check":
-            return self.reply(200,{"service":"OvisOCR3","busy":LOCK.locked()})
-        if self.path!="/ocr":
+            return self.reply(200,{"service":"OvisOCR3","busy":LOCK.locked(),"ndl":ndl.executable(ROOT).is_file()})
+        if self.path=="/ndl" and not ndl.executable(ROOT).is_file():
+            return self.reply(503,{})
+        if self.path not in ("/ocr","/ndl"):
             return self.reply(404,{})
         size=self.headers.get("Content-Length","")
         if not size.isdecimal() or not 0<int(size)<=50000000:
@@ -71,7 +74,8 @@ class Bridge(BaseHTTPRequestHandler):
             return self.reply(409,{})
         try:
             self.connection.settimeout(30)
-            result=process(self.rfile.read(int(size)))
+            raw=self.rfile.read(int(size))
+            result=ndl.recognize(ROOT,raw) if self.path=="/ndl" else process(raw)
         except Exception as e:
             print("OCR failed:",e)
             return self.reply(500,{})
@@ -83,7 +87,7 @@ if __name__=="__main__":
     for path in [PROOF,ROOT/"model/config.json",ROOT/"runtime/venv/Scripts/python.exe"]:
         if not path.exists(): sys.exit(f"Missing: {path}")
     with ThreadingHTTPServer(("127.0.0.1",PORT),Bridge) as server:
-        print("OvisOCR3 已启动，关闭窗口即可断开。备用接入码",TOKEN)
+        print(("OvisOCR3 + NDLOCR-Lite" if ndl.executable(ROOT).is_file() else "OvisOCR3")+" 已启动，关闭窗口即可断开。备用接入码",TOKEN)
         webbrowser.open(ORIGIN+"/#ovis="+TOKEN)
         server.serve_forever()
 
