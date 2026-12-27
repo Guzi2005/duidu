@@ -1,3 +1,4 @@
+import {scanPage,analyze,pairItems,pairHints} from './bank-source.mjs'
 import {sh11Review} from './sh11-review.mjs'
 import {modelRead,browserRead,retryStrips} from './pair-engine.js'
 import {comparison,fitRotated} from './pair-align.mjs'
@@ -35,7 +36,14 @@ export async function runPair({img,p,regions,selected,language,say,download,one}
  const data=reviewSections(img,jobs,rows.value,local.value)
  const c=document.createElement('canvas')
  c.width=img.naturalWidth;c.height=img.naturalHeight;c.getContext('2d').drawImage(img,0,0)
- const html=reviewHTML(p.name,c.toDataURL('image/png'),data)
+ let hints={}
+ try{
+  say('正在从同版字样核对分歧…')
+  const items=pairItems(data,jobs)
+  const results=await analyze(scanPage(img,{regions:sample?jobs:regions,lang:language}),items)
+  hints=pairHints(items,results)
+ }catch(e){console.warn('同版集字失败，保留双读结果',e.message)}
+ const html=reviewHTML(p.name,c.toDataURL('image/png'),data,{}, {}, {},null,hints)
  c.width=0
  const open=()=>{
  const dlg=document.createElement('dialog')

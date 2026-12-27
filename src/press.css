@@ -130,3 +130,37 @@
 #newDirection{font-size:14px}
 #pressTools #readLines button{color:#007d9d;padding:2px 5px;white-space:normal;text-align:left;width:100%;overflow-wrap:anywhere}
 #readLines button:hover{background:#00abda1a}
+
+#typeBank{width:min(1150px,96vw);height:min(850px,92dvh);max-height:95dvh;overflow:hidden;font:15px/1.5 var(--serif)}
+#typeBank[open]{display:flex;flex-direction:column}
+.bankHead,.bankFoot,.bankTabs,.bankEntry{display:flex;align-items:center;gap:8px;padding:10px 15px;border-bottom:1px solid var(--rule)}
+.bankHead{border-color:#161616}.bankHead strong{font-size:21px;font-weight:400}
+.bankHead span,.bankFoot small{flex:1;color:#515151}.bankFoot{border-top:1px solid var(--rule);border-bottom:none}
+.bankMain{flex:1;display:grid;grid-template-columns:1fr minmax(485px,48%);min-height:0}
+.bankRight{display:flex;flex-direction:column;min-height:0;min-width:0}
+.bankPhoto{position:relative;background:#f4f5f4;border-right:1px solid var(--rule)}
+.bankPhoto canvas{position:absolute;width:100%;height:100%;inset:0}
+.bankPhoto span{position:absolute;left:8px;bottom:8px;background:white;font-size:14px;padding:3px 9px}
+.bankPhoto span:empty{display:none}
+.bankTabs input,.bankEntry input{padding:5px 8px;border:1px solid var(--rule);width:6em;flex:1}
+.bankTabs button[aria-pressed=true]{background:#161616;color:#fff}
+.bankList{flex:1;overflow:auto;scrollbar-width:thin;overflow-anchor:none}
+.bankEntry{min-height:87px;padding:6px 10px;border-color:#e4e4e4}
+.bankEntry:hover{background:#e3f8fb}
+.bankEntry button:has(canvas){flex-direction:column;gap:1px;padding:2px 5px}
+.bankEntry canvas{width:48px;height:48px;mix-blend-mode:multiply}
+.bankEntry small{display:block;font-size:12px;color:#555}
+.bankText{min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:17px}
+.bankText mark{padding:2px;background:#a7ebf6}
+.bankAdopt{color:#006b83}.bankList p{margin:18px}
+@media(max-width:970px){.bankHead,.bankFoot,.bankTabs{padding:6px 8px;gap:4px;flex-wrap:wrap}.bankTabs button,.bankFoot button{padding:4px}.bankMain{grid-template-columns:1fr 445px}}
+@media(max-width:760px){.bankMain{grid-template-columns:100%;grid-template-rows:34% 66%}.bankSummary,.bankFoot small{font-size:12px}.bankHead strong{font-size:17px}.bankEntry{gap:2px;padding:3px 5px}.bankEntry canvas{width:35px;height:35px}.bankEntry button{padding:4px}.bankEntry small{font-size:11px}.bankText{font-size:14px}.bankEntry{min-height:65px}.bankTabs{font-size:13px}.bankFoot small{flex-basis:100%}.bankFoot{justify-content:flex-end}.bankEntry input{max-width:3em}}
+
+.bankStrip{display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:9px;border-bottom:1px solid #eee}
+.bankStrip strong{font-size:21px;font-weight:400}
+.bankStrip small{color:#555;font-size:12px}
+.bankStrip button{flex-direction:column;padding:5px;gap:2px}
+.bankStrip canvas{width:41px;height:41px;mix-blend-mode:multiply}
+#typeBank .bankStrip button:hover,#typeBank .bankEntry button:hover{background:#c0eef8;color:#111}
+#typeBank .bankTabs button[aria-pressed=true]{background:var(--ink);color:white}
+@media(max-width:1090px){nav:has(#bankBtn:not([hidden])){overflow-x:auto}nav:has(#bankBtn:not([hidden])) button{flex:none}}

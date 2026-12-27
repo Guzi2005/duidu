@@ -1,8 +1,8 @@
 import {fitLine,inkSlots} from './glyph-geometry.mjs'
 import {bothLow} from './pair-align.mjs'
 // The same reviewer runs in the desk and as a portable, offline HTML file.
-export function reviewHTML(name,photo,sections,verified={},suggestions={},positions={},previous=null){
- const payload=JSON.stringify({name,photo,sections,verified,suggestions,positions,previous}).replaceAll('<','\\u003c')
+export function reviewHTML(name,photo,sections,verified={},suggestions={},positions={},previous=null,hints={}){
+ const payload=JSON.stringify({name,photo,sections,verified,suggestions,positions,previous,hints}).replaceAll('<','\\u003c')
  return `<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>对读　逐字核对</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#20201e;background:#fff;font:16px/1.5 "Songti SC",SimSun,serif;height:100dvh;display:flex;flex-direction:column;--blue:#007e9a;--line:#d9d9d4}
@@ -38,13 +38,13 @@ article{background:#eeefed;border-right:1px solid var(--line)}nav,.bar,footer{pa
 <article><div class="bar"><span id="location"></span><span class="grow"></span><button id="zoomOut">−</button><button id="zoomIn">＋</button><button id="fit">整版</button><button id="focus">跟随字位</button></div>
 <div id="paper"><canvas id="source"></canvas><canvas id="mini" width="200"></canvas></div>
 <footer>滚轮缩放 · 拖动查看原稿 · 湖蓝色显示字位。漏字、斜排和断笔的字位可能有偏差。</footer></article>
-<aside><nav><select id="zone" aria-label="选区"></select><select id="filter" aria-label="核对范围"><option value="open">待核</option><option value="question">？存疑</option><option value="diff">全部分歧</option><option value="gap">缺字</option><option value="done">已校</option><option value="same">一致</option><option value="all">全部</option></select><button id="defer" title="标为存疑并跳过" aria-label="标为存疑并跳过">？</button><button id="next">下一处</button></nav>
+<aside><nav><select id="zone" aria-label="选区"></select><select id="filter" aria-label="核对范围"><option value="open">待核</option><option value="question">？存疑</option><option value="bank">同版字样</option><option value="diff">全部分歧</option><option value="gap">缺字</option><option value="done">已校</option><option value="same">一致</option><option value="all">全部</option></select><button id="defer" title="标为存疑并跳过" aria-label="标为存疑并跳过">？</button><button id="next">下一处</button></nav>
 <div class="legend"><span>原字</span><span>上下文</span><span>浏览器</span><span>本机</span><span>校定</span></div>
 <div id="items"></div><div class="bar" id="status" role="status"></div><footer>单击选字，双击改字。缺表示该侧无字，采用即略去。按 1 / 2 选字，按 ? 存疑并跳过。双低分字以「？」占位，其余待核保留候选。</footer></aside></main>
 <script type="application/json" id="payload">${payload}</script><script>(${reviewApp.toString()})(${bothLow.toString()},${fitLine.toString()},${inkSlots.toString()})</script></html>`
 }
 function reviewApp(low,fitLine,inkSlots){
- const $=id=>document.getElementById(id),{name,photo,sections,verified,suggestions,positions,previous}=JSON.parse($('payload').textContent)
+ const $=id=>document.getElementById(id),{name,photo,sections,verified,suggestions,positions,previous,hints}=JSON.parse($('payload').textContent)
  $('name').textContent=name
  const img=new Image(),items=$('items'),filter=$('filter'),zone=$('zone'),status=t=>$('status').textContent=t
  const entries=[]
@@ -101,6 +101,7 @@ function reviewApp(low,fitLine,inkSlots){
  let choices={},history=[],active,visible=[],cursor=0,editor=null,scale=1,manual=false,paintToken=0
  const has=e=>Object.hasOwn(choices,e.id),value=e=>has(e)?choices[e.id]:Object.hasOwn(verified,e.id)?verified[e.id]:autoPass(e)?e.a:null,open=e=>value(e)===null
  const question=e=>open(e)&&(has(e)||low(e))
+ const proposal=e=>suggestions[e.id]||hints[e.id]?.ch
  const display=e=>value(e)??(question(e)?'？':suggestions[e.id]||e.b||e.a||'□')
  const rect=$('paper'),canvas=$('source'),mini=$('mini'),center=[0,0]
  function valid(a,allowDeferred=false){return a&&typeof a==='object'&&Object.entries(a).every(([k,v])=>/^\d+$/.test(k)&&entries[k]&&((allowDeferred&&v===null)||typeof v==='string'&&v.length<500))}
@@ -147,11 +148,15 @@ function reviewApp(low,fitLine,inkSlots){
   const n=left.reduce((a,b)=>a+b,0)
   $('count').textContent=Object.keys(verified).length||entries.some(e=>has(e)&&choices[e.id]===null)?'已核 '+(total-n)+'　待核 '+n+' / '+total:'自动通过 '+auto+'　已核 '+(total-n-auto)+'　待核 '+n+' / '+total
   filter.querySelector('[value=question]').textContent='？存疑 '+entries.filter(e=>question(e)&&(zone.value===''||e.i===Number(zone.value))).length
+  const bank=filter.querySelector('[value=bank]')
+  bank.textContent='同版字样 '+entries.filter(e=>hints[e.id]&&(zone.value===''||e.i===Number(zone.value))).length
+  bank.hidden=!Object.keys(hints).length
   $('meter').firstElementChild.style.width=100*(total-n)/Math.max(1,total)+'%'
   $('undo').disabled=!history.length
   zone.options[0].text='整版 · '+sections.length+' 框'
   sections.forEach((s,i)=>zone.options[i+1].text=(i+1)+'　'+s.label+'　'+left[i])
  }
+ let previewBox
  function render(){
   if(!img.naturalWidth)return
   const w=rect.clientWidth,h=rect.clientHeight,dpr=Math.min(2,devicePixelRatio||1)
@@ -162,18 +167,19 @@ function reviewApp(low,fitLine,inkSlots){
   const m=mini.getContext('2d'),ratio=mini.width/img.width
   m.drawImage(img,0,0,mini.width,mini.height)
   if(!active)return
-  const [l,t,r,b]=active.box
+  const [l,t,r,b]=previewBox||active.box
   g.fillStyle='rgba(0,177,224,.32)';g.fillRect(l,t,r-l,b-t)
   m.fillStyle='#009fc6';m.beginPath();m.arc((l+r)*ratio/2,(t+b)*ratio/2,5,0,7);m.fill()
  }
- function locate(e){
+ function locate(e,ref){
   if(!e)return
+  previewBox=ref?.box
   if(active!==e){
    items.querySelector('.active')?.classList.remove('active');active=e
    $('row'+e.id)?.classList.add('active')
   }
-  const [l,t,r,b]=e.box
-  $('location').textContent=(e.i+1)+'　'+sections[e.i].label+' · 第 '+(e.line+1)+' 行'+(e.estimated?' · 估位':'')
+  const [l,t,r,b]=previewBox||e.box
+  $('location').textContent=ref?'同版参照　'+sections[entries[ref.source].i].label:(e.i+1)+'　'+sections[e.i].label+' · 第 '+(e.line+1)+' 行'+(e.estimated?' · 估位':'')
   // Manual navigation lasts only while inspecting the paper.
   manual=false
   center[0]=(l+r)/2;center[1]=(t+b)/2
@@ -200,6 +206,14 @@ function reviewApp(low,fitLine,inkSlots){
   const info=document.createElement('small')
   info.textContent=sections[e.i].label+' · '+(e.line+1)+(e.estimated?' 估位':'')
   if(question(e)&&suggestions[e.id])info.textContent='上轮建议「'+suggestions[e.id]+'」 · '+info.textContent
+  const hint=hints[e.id]
+  if(hint){
+   info.textContent='同版「'+hint.ch+'」 '+hint.similarity+'　·　'+info.textContent
+   info.title='悬停看同版参照字'
+   info.style.color='var(--blue)'
+   info.onpointermove=ev=>{ev.stopPropagation();locate(e,hint)}
+   info.onpointerleave=()=>locate(e)
+  }
   const span=document.createElement('div');span.className='context';span.append(info)
   const mark=document.createElement('mark')
   mark.textContent=display(e)
@@ -228,7 +242,7 @@ function reviewApp(low,fitLine,inkSlots){
   row.classList.toggle('done',!open(e))
   if(row.querySelector('input'))return
   for(const btn of row.querySelectorAll('button[data-side]'))btn.classList.toggle('chosen',!open(e)&&value(e)===e[btn.dataset.side])
-  const button=row.querySelector('.value'),hint=open(e)&&!question(e)&&suggestions[e.id]
+  const button=row.querySelector('.value'),hint=open(e)&&!question(e)&&proposal(e)
   button.textContent=open(e)?hint||(question(e)?'？':'改'):value(e)||'∅'
   button.title=hint?'校读建议 · 单击采用，双击修改':'编辑校定文字'
   button.style.color=hint||question(e)?'var(--blue)':''
@@ -288,9 +302,9 @@ function reviewApp(low,fitLine,inkSlots){
    row.append(btn)
   }
   const v=document.createElement('button');v.className='value';v.title='编辑校定文字';v.onclick=ev=>{
-   if(!open(e)||question(e)||!suggestions[e.id])return edit(e)
+   if(!open(e)||question(e)||!proposal(e))return edit(e)
    if(ev.detail>1)return
-   flush();locate(e);delayed=()=>choose(e,suggestions[e.id]);delayed.cell=e;clickTimer=setTimeout(flush,320)
+   flush();locate(e);delayed=()=>choose(e,proposal(e));delayed.cell=e;clickTimer=setTimeout(flush,320)
   }
   row.append(v)
   return row
@@ -307,7 +321,7 @@ function reviewApp(low,fitLine,inkSlots){
  }
  function list(){
   flush();count()
-  visible=entries.filter(e=>(zone.value===''||e.i===Number(zone.value))&&({open:open(e),question:question(e),done:!open(e)&&(has(e)||Object.hasOwn(verified,e.id)),gap:!e.a||!e.b,diff:!e.same,same:e.same,all:true})[filter.value])
+  visible=entries.filter(e=>(zone.value===''||e.i===Number(zone.value))&&({bank:!!hints[e.id],open:open(e),question:question(e),done:!open(e)&&(has(e)||Object.hasOwn(verified,e.id)),gap:!e.a||!e.b,diff:!e.same,same:e.same,all:true})[filter.value])
   items.replaceChildren();items.scrollTop=0;cursor=0;active=null;more()
   if(visible.length)select(visible[0])
   else{items.textContent='当前筛选下没有条目。';render()}

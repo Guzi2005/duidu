@@ -136,7 +136,7 @@ __PRESS_STYLE__
 <button id="faceQuick" title="字体识别">字体识别</button><button id="settings" data-i="settings" title="设置"><span class="wide">设置</span></button><button id="help" data-i="help" title="操作说明"></button>
 </header>
 <nav>
-<div class="row"><button id="clipToggle" aria-expanded="false" aria-controls="clippings" title="展开或折叠栏目"><svg class="icon" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="1"/><path d="M9 3v18M5 8h1m-1 4h1m-1 4h1"/></svg>栏目</button><button id="layoutBtn">版面</button><button id="artPage">嵌字</button><button id="prepBtn" data-i="clean" title="对比并处理扫描页">预处理</button></div>
+<div class="row"><button id="clipToggle" aria-expanded="false" aria-controls="clippings" title="展开或折叠栏目"><svg class="icon" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="1"/><path d="M9 3v18M5 8h1m-1 4h1m-1 4h1"/></svg>栏目</button><button id="layoutBtn">版面</button><button id="bankBtn" hidden title="采集本页字样，辅助纠错与嵌字">集字</button><button id="artPage">嵌字</button><button id="prepBtn" data-i="clean" title="对比并处理扫描页">预处理</button></div>
 <div class="tools">
 <button id="minus" data-i="minus" title="缩小"></button><button id="zoom" title="原始大小"></button><button id="plus" data-i="plus" title="放大"></button>
 <div class="sep"></div><button id="fit" data-i="fit" title="完整页面　F"><span class="smallhide">整页</span></button><button id="focusArea" data-i="focus" title="聚焦文字块　G"><span class="smallhide">聚焦</span></button>
@@ -459,6 +459,7 @@ function openPage(i,view){
  if(document.activeElement===$('prev')||document.activeElement===$('next'))document.activeElement.blur();
  document.querySelectorAll('.hover').forEach(el=>el.hidden=true);if(page?.joined)URL.revokeObjectURL(page.url);index=i;page=view||batch[i];activeClip=null;clipSheets();$('facsimile').hidden=true;rows=page.rows;undo=[];redoEdits=[];active=0;
  printPlan=new Map()
+ bank.reset()
  pendingType=!!page.press&&rows.some(r=>!r.preserve&&r.regionIndex!=null)
  $('name').textContent=pageTitle(page);$('name').title=$('name').textContent;
  thumbnails();
@@ -647,6 +648,10 @@ function draw(){
  let fs=r.em?((chosen==='auto'&&r.titleEm)||r.em)*(r.pageScale||1):Math.min((v-t)*.8,(u-l)*(/[\x00-\x7f]/.test(c)?1.63:.96));
  if(runs||!c.trim())return;
  if(plan)fs=printSize
+ if(plan&&chosen==='auto'&&!r.regionFont&&!r.face){
+  const imprint=bank.renderStamp(r,j,c,q,heat===3)
+  if(imprint){right+=imprint;return}
+ }
  if((plan?plan.vertical:r.box[3]-r.box[1]>r.box[2]-r.box[0])&&isJapaneseMark(c)&&japaneseMark(c)===c){
   const em=plan?fs:r.box[2]-r.box[0],tight=Math.min(u-l,v-t)<em*.62;
   const cx=(l+u)/2,cy=(t+v)/2;
@@ -980,7 +985,7 @@ $('rubyNotes').onclick=()=>openRubyDesk({page,rows,index:sel,at:char,image:$('ph
  key:storeKey(page)+(activeClip?'/clip/'+hash(JSON.stringify(rows.map(r=>r.box))):''),proof:page.press||activeClip?null:page.proof,notify})
 document.onkeydown=e=>{
  if(document.getElementById('rubyDesk')?.open||document.getElementById('jpDesk')?.open)return;
- if($('studio').open||$('stitch').open||$('pressEdit').open||$('faceDialog').open||manual.open||modal.open||$('dialog').open||$('optionsDialog').open||e.isComposing)return;
+ if($('typeBank').open||$('studio').open||$('stitch').open||$('pressEdit').open||$('faceDialog').open||manual.open||modal.open||$('dialog').open||$('optionsDialog').open||e.isComposing)return;
  if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();$('save').click();return}
  const action=historyKey(e);
  if(action&&!e.defaultPrevented&&!e.target.matches('input,textarea,[contenteditable]')){

@@ -207,7 +207,27 @@ function editTiles(base,img,target,source){
  const observer=new ResizeObserver(resize);observer.observe(stage)
  joinDialog.onclose=()=>observer.disconnect()
 }
+import {mountBank} from './bank-desk.js'
 const measuredType=new WeakMap()
+const bank=mountBank({
+ get:()=>{
+  const base=batch[index]
+  return {base,key:storeKey(base),columns:columns(base),plans:()=>measuredType.get(base)||printPlan}
+ },
+ edit:(item,value)=>{
+  const source=batch[index].rows[item.line]
+  let line=rows.findIndex(r=>(r.sourceRow||r)===source)
+  if(line<0){
+   if(page.joined)openPage(index)
+   else selectClip(null)
+   line=item.line
+  }
+  const chars=Array.from(source.value)
+  chars[item.j]=value
+  pick(line,item.j,false);change(chars.join(''),true)
+ },
+ redraw:draw,download,notice:notify
+})
 function prepareType(ctx){
  if(!pendingType)return printPlan
  const source=page.joined?batch[index]:page
@@ -239,6 +259,7 @@ $('photo').addEventListener('load',()=>{
  if(!page)return
  clipSheets()
  pageLayer(page,$('photo'),$('facsimile'),pageForward(),prepareType)
+ bank.restore()
  if(activeClip&&mode==='fit')fit()
 })
 mountPress({getPage:()=>{if(page.joined)openPage(index);return page},save:async (layout,fork=false)=>{
@@ -284,8 +305,10 @@ function protectedText(right){
  return '<defs><mask id="typeMask" maskUnits="userSpaceOnUse" x="0" y="0" width="'+page.w+'" height="'+page.h+'"><g fill="white">'+(include.length?paths(include):'<rect width="100%" height="100%"/>')+'</g><g fill="black">'+paths(exclude)+'</g></mask></defs><g mask="url(#typeMask)">'+right+'</g>'
 }
 async function proofInk(){
+ await bank.ready()
  const source=$('right').querySelector('svg'),out=getCanvas(page.w,page.h),ctx=out.getContext('2d')
  await document.fonts.ready
+ for(const image of source.querySelectorAll('image[data-stamp]'))bank.paint(ctx,image)
  for(const glyph of source.querySelectorAll('text')){
   const font=getComputedStyle(glyph)
   ctx.fillStyle='#111';ctx.textAlign=glyph.getAttribute('text-anchor')==='middle'?'center':'left';ctx.font=font.fontSize+' '+font.fontFamily
