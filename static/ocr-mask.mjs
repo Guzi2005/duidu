@@ -3,7 +3,7 @@
 export function protectedRects(regions){
  const out=[]
  for(const {kind,box,polygons,outline,preserve} of regions){
-  if(kind==='column'&&!preserve)continue
+  if(kind==='group'||kind==='column'&&!preserve)continue
   if(kind!=='frame'){out.push(polygons||outline?[...box,polygons||[[outline]]]:box);continue}
   const [x,y,r,b]=box
   const n=Math.max(1,Math.round(Math.min((r-x)/3,(b-y)/3,Math.max(5,Math.min(r-x,b-y)*.06))))

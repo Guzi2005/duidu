@@ -17,9 +17,10 @@ export function reviewSections(img,regions,rows,local){
  })
  return sections
 }
-export async function runPair({img,p,regions,selected,language,say,one}){
+export async function runPair({img,p,regions,selected,end=selected+1,language,say,one}){
  const sample=!one&&p.paperSample==='sh11'&&regions.length&&regions.every(r=>r.auto&&!r.rows.length)
- const jobs=structuredClone(one?[regions[selected]]:sample?sh11Review(p.w,p.h):regions.filter(r=>r.kind==='column'))
+ const scope=one?(selected<0?[]:regions.slice(selected,end)):regions
+ const jobs=structuredClone(sample?sh11Review(p.w,p.h):scope.filter(r=>r.kind==='column'))
  if(!jobs.length||jobs[0]?.kind!=='column')throw Error('请先选中文字框。')
  if(!sessionStorage.getItem('ovisToken'))throw Error('双读需先在书架接入本机 OvisOCR3。')
  const all=sample?[]:regions

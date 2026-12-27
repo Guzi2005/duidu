@@ -1,3 +1,4 @@
+import {cutRegions,hierarchy} from '../static/region-tree.mjs'
 import {blocks} from '../static/news.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
@@ -15,7 +16,13 @@ test('跨栏标题下的两栏正文独立排序',()=>{
  for(let x=45;x<930;x+=44)ink(x,20,x+35,100)
  ink(35,130,965,133)
  for(const x of [40,535])for(let y=165;y<1450;y+=22)ink(x,y,x+424,y+10)
- const {regions}=blocks(pixels,w,h)
+ const result=blocks(pixels,w,h)
+ const {regions}=result
+ const nodes=hierarchy(cutRegions(result,r=>({...r,rows:[]})))
+ const body=nodes.filter(n=>n.item.kind==='column').slice(1)
+ assert.ok(body[0].parent)
+ assert.equal(body[0].parent,body[1].parent)
+ assert.equal(nodes.filter(n=>n.item.kind==='rule').length,result.rules.length)
  assert.equal(regions.length,3)
  assert.ok(regions[0].box[2]>900)
  assert.ok(regions[1].box[2]<regions[2].box[0])

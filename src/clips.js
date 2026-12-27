@@ -1,3 +1,4 @@
+import {hierarchy} from './region-tree.mjs'
 import {columns,mountPress,arrange,download,pageLayer} from './press.js'
 import {inside} from './regions.mjs'
 import {cut} from './press-ocr.js'
@@ -22,7 +23,7 @@ function selectClip(a){
  const regionIndex=columns(page).indexOf(a)
  rows=a?page.rows.filter(r=>r.regionIndex!=null?r.regionIndex===regionIndex:inside(r.orig||r.box,a.box)):page.rows
  undo=[];redoEdits=[];pick(rows.length?0:-1,-1,false);fit()
- for(const [i,el] of [...$('clipList').children].entries())el.setAttribute('aria-current',String(i===columns(page).indexOf(a)+1))
+ syncClipActions()
 }
 function side(open){
  $('clippings').hidden=!open
@@ -48,14 +49,13 @@ async function showTile(t,img){
   if(page.joined)openPage(index)
   currentTile=t
   selectClip(t?columns(page).find(a=>a.uid===t.id):null)
-  syncClipActions()
  }
  if(innerWidth<=900)side(false)
 }
 function syncClipActions(){
  $('clipName').disabled=!currentTile
- $('clipPair').disabled=!currentTile||$('clipList').children.length<3
- for(const el of $('clipList').children)el.setAttribute('aria-current',String(el.dataset.key===(currentTile?.id||'')))
+ $('clipPair').disabled=!currentTile||$('clipList').querySelectorAll('.clip').length<3
+ for(const el of $('clipList').querySelectorAll('.clip'))el.setAttribute('aria-current',String(el.dataset.key===(currentTile?.id||'')))
 }
 async function downloadClip(){
  const t=currentTile
@@ -77,6 +77,20 @@ function thumbnails(){
    if(pairing)notify('选择另一栏，接在当前栏目下方')
   }
   $('clipPair').textContent='拼接'
+  const parents=new Map(),groups=new Map()
+  if(base.press?.regions.some(r=>r.kind==='group')){
+   for(const n of hierarchy(base.press.regions))parents.set(n.item.uid,n.parent)
+  }
+  function section(parent){
+   if(!parent)return list
+   if(groups.has(parent))return groups.get(parent)
+   const group=document.createElement('details'),title=document.createElement('summary')
+   group.className='clipBranch';group.open=true
+   title.textContent=parent.number+'　'+(parent.item.label||'分组')
+   group.append(title);section(parent.parent).append(group)
+   groups.set(parent,group)
+   return group
+  }
   for(const t of [null,...items]){
    const btn=document.createElement('button');btn.className='clip';btn.dataset.key=t?.id||''
    btn.append(t?compose(img,t,220):cut(img,[0,0,base.w,base.h],220),t?t.label:'整版')
@@ -91,7 +105,7 @@ function thumbnails(){
    if(t){
     btn.draggable=true;btn.title='拖到另一栏上拼接'
     btn.ondragstart=e=>{dragged=t;list.classList.add('dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',t.id)}
-    btn.ondragend=()=>{dragged=null;list.classList.remove('dragging');for(const b of list.children)b.classList.remove('over')}
+    btn.ondragend=()=>{dragged=null;list.classList.remove('dragging');for(const b of list.querySelectorAll('.over'))b.classList.remove('over')}
     btn.ondragover=e=>{if(dragged&&dragged!==t){e.preventDefault();e.dataTransfer.dropEffect='move';btn.classList.add('over')}}
     btn.ondragleave=e=>{if(!btn.contains(e.relatedTarget))btn.classList.remove('over')}
     btn.ondrop=e=>{
@@ -101,7 +115,8 @@ function thumbnails(){
      editTiles(base,img,t,dragged);dragged=null
     }
    }
-   list.append(btn)
+   let target=t;while(target?.a)target=target.a
+   section(parents.get(target?.id)).append(btn)
   }
   syncClipActions()
  }).catch(()=>notify('缩略图读取失败'))

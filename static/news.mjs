@@ -144,20 +144,21 @@ export function blocks(rgba,w,h,preferred='auto'){
    for(let x=Math.floor(w*.71);x<w*.88;x++){
     if(area(x,t,x+width,limit)>.078*width*(limit-t))continue
     const cut=x+Math.floor(width/2)
-    regions.push({kind:'heading',label:'报头',dir,box:[cut,t,r,limit]})
-    walk([cut,limit,r,b],level+1);walk([l,t,cut,b],level+1)
-    return
+    const title={kind:'heading',label:'报头',dir,box:[cut,t,r,limit]}
+    regions.push(title)
+    const right={across:false,children:[title,walk([cut,limit,r,b],level+1)]}
+    return {across:true,children:[right,walk([l,t,cut,b],level+1)]}
    }
   }
   const split=(dir==='h'&&c&&t<h*.12&&c.k<h*.19)?c:(a?.score||0)>(c?.score||0)?a:c
   if(split&&level<11&&regions.length<65){
    const {across,k,rule}=split,z=(across?l:t)+k
    const pad=rule?Math.ceil(2*unit):0
-   if(rule)rules.push({box:across?[z-pad,t,z+pad,b]:[l,z-pad,r,z+pad],kind:'rule',dir:'h'})
+   const divider=rule?{box:across?[z-pad,t,z+pad,b]:[l,z-pad,r,z+pad],kind:'rule',dir:'h'}:null
+   if(divider)rules.push(divider)
    const pair=across?[[l,t,z-pad,b],[z+pad,t,r,b]]:[[l,t,r,z-pad],[l,z+pad,r,b]]
    if(across&&dir==='v')pair.reverse()
-   for(const child of pair)walk(child,level+1)
-   return
+   return {across,children:pair.map(child=>walk(child,level+1)),divider}
   }
   const vy=rhythm(py)
   let solid=0,empty=0,count=0
@@ -173,8 +174,10 @@ export function blocks(rgba,w,h,preferred='auto'){
   const local=horizontal?'h':dir
   const masthead=image&&t<h*.04&&r-l>w*.55
   const label=masthead?'报头':horizontal&&b-t>unit*28&&t<h*.18?'标题':''
-  regions.push({kind:masthead?'heading':image?'image':'column',box:rect,dir:local,label})
+  const leaf={kind:masthead?'heading':image?'image':'column',box:rect,dir:local,label}
+  regions.push(leaf)
+  return leaf
  }
- walk([0,0,w,h],0)
- return {dir,regions,rules}
+ const tree=walk([0,0,w,h],0)
+ return {dir,regions,rules,tree}
 }

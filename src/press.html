@@ -18,9 +18,9 @@
 <div class="pressLine"><button id="readBoxNow">识别此框</button><button id="nextBox">下一文字框</button></div>
 <div class="pressLine"><button id="letterOvis">本机候选</button><button id="applyLetter" hidden>采用候选</button></div><small id="letterReading"></small>
 <div id="readLines" aria-label="逐行校改"></div></div>
-<div id="pressOrder"></div>
+
 <div id="pressItem" hidden>
-<select id="pressType" aria-label="选中区域的类型"></select><div class="pressLine"><input id="pressLabel" placeholder="栏目名称" maxlength="100" aria-label="区域名称"><button id="pressTitle" style="flex:none;margin-bottom:7px">OCR 取名</button></div>
+<select id="pressType" aria-label="选中区域的类型"></select>
 <div id="letterTools">
 <label><input id="keepLetter" type="checkbox"> 只识别，保留原字</label>
 <div class="pressLine"><select id="letterStyle" aria-label="艺术字识别"><option value="">普通字</option><option value="hollow">空心字补笔</option><option value="disc">圆内镂空字</option><option value="inverse">深底反白字</option></select><label><input id="letterRTL" type="checkbox"> 横排右起</label></div>
@@ -29,12 +29,23 @@
 
 <input id="letterText"  placeholder="单行题字，可直接校改" aria-label="题字转录" maxlength="1000">
 </div>
-<div class="pressLine"><button id="fineCut">细分</button><button id="splitX">左右切分</button><button id="splitY">上下切分</button><button id="mergeBox">合并</button></div>
-<div class="pressLine"><button id="pressUp">前移</button><button id="pressDown">后移</button><button id="pressRemove">删除</button></div>
 </div>
 </section>
-<div class="pressStage"><div id="pressZoom"><button id="pressPreview" aria-pressed="false">OCR 预览</button><button id="pressLess" aria-label="缩小版面">−</button><button id="pressFit">适合窗口</button><button id="pressMore" aria-label="放大版面">＋</button><span class="grow"></span><button id="pressUndo">撤销</button><button id="pressRedo">重做</button></div>
+<div class="pressStage"><div id="pressZoom"><button id="treeToggle" aria-controls="layoutTree" aria-expanded="true">层级</button><button id="pressPreview" aria-pressed="false">OCR 预览</button><button id="pressLess" aria-label="缩小版面">−</button><button id="pressFit">适合窗口</button><button id="pressMore" aria-label="放大版面">＋</button><span class="grow"></span><button id="pressUndo">撤销</button><button id="pressRedo">重做</button></div>
 <div id="pressScroll"><canvas id="pressCanvas"></canvas></div></div>
+<aside id="layoutTree" aria-label="版面层级">
+<div class="treeBar"><strong>版面层级</strong><span class="grow"></span><button id="treeFold">折叠全部</button><button id="treeClose" title="收起层级" aria-label="收起层级">›</button></div>
+<div class="treeBar"><button id="treeRoot" title="取消区域选择">整页</button><small id="treeTotal"></small><span class="grow"></span><button id="treeDraw" title="框住同级区域编组，也可先框出空分区">框选成组</button></div>
+<div id="pressOrder" aria-label="分区阅读顺序"></div>
+<div class="pressLine" id="startSplit"><button id="pageSplitX">整页左右切分</button><button id="pageSplitY">整页上下切分</button></div>
+<div id="treeChoice" hidden>
+<div class="pressLine"><input id="pressLabel" placeholder="区域名称" maxlength="100" aria-label="区域名称"><button id="pressTitle">OCR 取名</button></div>
+<label>上级<select id="treeParent" aria-label="上级分区"></select></label>
+<div class="pressLine"><button id="pressUp" title="连同下级在同层前移">前移</button><button id="pressDown" title="连同下级在同层后移">后移</button><button id="wrapGroup">加上级</button><button id="pressRemove">删除</button></div>
+<div class="pressLine" id="splitTools"><button id="fineCut">细分</button><button id="splitX">左右切分</button><button id="splitY">上下切分</button><button id="mergeBox">合并</button></div>
+</div>
+<small id="treeHint">按阅读顺序排列。切分后原框保留为上级。</small>
+</aside>
 </div>
 </dialog>
 <dialog id="stitch" aria-labelledby="joinTitle">

@@ -1,4 +1,5 @@
 import './vendor/polygon.js'
+import {hierarchy,nestNew,moveRegion,reparent,ungroup,groupFor,splitRegion,partitionRows,cutRegions,removableHints,groupAt} from './region-tree.mjs'
 import {imagePoint} from './glyph-geometry.mjs'
 import {pickSticker,stickers} from './stickers.js'
 import {pressJobs,coarseJobs} from './sh11-review.mjs'
@@ -21,7 +22,7 @@ export function download(blob,name){
 export function columns(p){return p.press?.regions.filter(a=>a.kind==='column')||[]}
 export function arrange(p){
  if(!p.press)return
- const order=columns(p),protectedBoxes=p.press.regions.filter(a=>!['column','frame'].includes(a.kind))
+ const order=columns(p),protectedBoxes=p.press.regions.filter(a=>!['column','frame','group'].includes(a.kind))
  let next=p.proof.length+1
  const base=p.rows.filter(t=>!order.some(a=>(a.rows.length||a.mask)&&containsCentre(a,t.box)))
  const result=[]
@@ -57,7 +58,129 @@ export function pageLayer(p,photo,canvas,forward,prepareType){
 export function mountPress({getPage,save}){
  const dlg=$('pressEdit'),canvas=$('pressCanvas'),g=canvas.getContext('2d'),scroll=$('pressScroll')
  let p,img,regions,selected,kind,scale,drag,busy,past,future
- let action='',preview=false
+ let action='',preview=false,nodes=[]
+ const folded=new Set(),narrow=matchMedia('(max-width:980px)')
+ function treeVisible(open){
+  $('layoutTree').hidden=!open
+  $('treeToggle').setAttribute('aria-expanded',String(open))
+  if(dlg.open&&!narrow.matches)zoom()
+ }
+ $('treeToggle').onclick=()=>treeVisible($('layoutTree').hidden)
+ $('treeClose').onclick=()=>treeVisible(false)
+ narrow.onchange=()=>{if(dlg.open)treeVisible(!narrow.matches)}
+ function labelFor(r){
+  if(r.kind==='column')return (roles[r.role]||'正文')+(r.label?' · '+r.label:'')
+  return r.label||kinds[r.kind]
+ }
+ function selectRegion(i){
+  selected=i;refresh()
+  if(i>=0)center(regions[i].box)
+ }
+ function insertRegion(a){
+  // The outline shown during a drag is not yet in the tree.
+  const where=nestNew(nodes,a)
+  regions.splice(where??regions.length,0,a)
+  selected=regions.indexOf(a)
+  if(a.parent)folded.delete(a.parent)
+ }
+ function drawTree(){
+  const current=nodes[selected],group=current?.item.kind==='group'
+  $('treeRoot').setAttribute('aria-current',String(!current))
+  $('pairBox').textContent=group?'此组双读':'此框双读'
+  $('pairBox').disabled=!current||(!group&&current.item.kind!=='column')
+  $('pressOCR').textContent=group?'识别此组':p.engine==='报刊'?'重新识别':'识别栏目'
+  $('treeTotal').textContent=nodes.filter(n=>n.item.kind==='column').length+' 个文字框'
+  $('treeDraw').setAttribute('aria-pressed',String(kind==='group'))
+  const branches=nodes.filter(n=>n.children.length)
+  $('treeFold').disabled=!branches.length
+  $('treeFold').textContent=branches.some(n=>!folded.has(n.item.uid))?'折叠全部':'展开全部'
+  $('treeChoice').hidden=!current
+  $('startSplit').hidden=!!regions.length
+  $('treeHint').textContent=group?'分组不参与识别。组内拖框可添加下级，拆组保留下级。':'切分保留原框为上级，按同层顺序逐组识读。'
+  if(current){
+   const parent=$('treeParent')
+   parent.replaceChildren(new Option('整页',''))
+   for(const n of nodes){
+    if(n.item.kind!=='group'||n.index>=selected&&n.index<current.end)continue
+    parent.add(new Option(n.number+'　'+labelFor(n.item),n.item.uid))
+   }
+   parent.value=current.item.parent||''
+   $('pressUp').disabled=current.offset===0
+   $('pressDown').disabled=current.offset===current.siblings.length-1
+   $('pressRemove').textContent=group&&current.children.length?'拆组':'删除'
+   $('pressRemove').title=group?'保留下级区域，提升一层':'移除这个区域'
+   $('splitTools').hidden=group&&!!current.children.length
+   $('mergeBox').disabled=group
+   $('pressLabel').placeholder=group?'分组名称':'区域名称'
+  }
+  const order=$('pressOrder')
+  let skip=-1
+  const lines=[]
+  for(const n of nodes){
+   if(n.index<skip)continue
+   const r=n.item,branch=r.kind==='group',open=!folded.has(r.uid)
+   if(branch&&!open)skip=n.end
+   const row=document.createElement('div')
+   row.className='treeRow'+(branch?' branch':'')+(current&&n.index>selected&&n.index<current.end?' isChild':'')
+   row.style.setProperty('--depth',n.depth)
+   if(n.children.length){
+    const toggle=document.createElement('button')
+    toggle.className='treeFold';toggle.textContent=open?'▾':'▸'
+    toggle.setAttribute('aria-expanded',String(open))
+    toggle.setAttribute('aria-label',(open?'折叠':'展开')+n.number+' '+labelFor(r))
+    toggle.onclick=()=>{
+     if(open){folded.add(r.uid);if(selected>n.index&&selected<n.end)selected=n.index}
+     else folded.delete(r.uid)
+     refresh()
+    }
+    row.append(toggle)
+   }else{
+    const gap=document.createElement('span');gap.className='treeGap';gap.textContent=n.depth?'└':''
+    row.append(gap)
+   }
+   const b=document.createElement('button'),number=document.createElement('b'),name=document.createElement('span'),count=document.createElement('small')
+   b.className='treeSelect';b.dataset.index=n.index
+   number.textContent=n.number;name.textContent=labelFor(r)
+   b.title=n.number+'　'+name.textContent+(r.preserve?' · 保留原字':'')+(r.turn?' · '+r.turn+'°':'')
+   count.textContent=branch?n.children.length+' 项':r.kind==='column'?lineCount(r):''
+   b.setAttribute('aria-current',String(n.index===selected))
+   b.onclick=()=>selectRegion(n.index)
+   b.append(number,name,count);row.append(b);lines.push(row)
+  }
+  order.replaceChildren(...lines)
+  const b=order.querySelector('[aria-current=true]')
+  if(b){
+   const dy=b.getBoundingClientRect().top-order.getBoundingClientRect().top
+   if(dy<0||dy+b.offsetHeight>order.clientHeight)order.scrollTop+=dy
+  }
+ }
+ function lineCount(r){return (r.preserve?'原字 ':'')+({v:'竖右',vl:'竖左',h:'横'}[r.dir]||'')+(r.rows.length?' '+r.rows.length+' 行':'')}
+ $('treeRoot').onclick=()=>{tool('column');selectRegion(-1)}
+ $('treeDraw').onclick=()=>{
+  resetPath();shaping='rect';op='new';selected=-1;tool('group');refresh()
+  if(narrow.matches)treeVisible(false)
+  say('拖框编组。完整框住同级区域可一起纳入，空白处可先建分组。')
+ }
+ $('treeFold').onclick=()=>{
+  const close=nodes.some(n=>n.children.length&&!folded.has(n.item.uid))
+  folded.clear()
+  if(close){
+   for(const n of nodes)if(n.children.length)folded.add(n.item.uid)
+   while(nodes[selected]?.parent)selected=nodes[selected].parent.index
+  }
+  refresh()
+ }
+ $('treeParent').onchange=e=>{
+  const a=regions[selected],target=nodes.find(n=>n.item.uid===e.target.value)
+  remember();reparent(regions,nodes[selected],target)
+  selected=regions.indexOf(a);refresh()
+ }
+ $('wrapGroup').onclick=()=>{
+  const a=regions[selected],group=groupFor(a)
+  remember();a.parent=group.uid;a.auto=false;regions.splice(selected,0,group);refresh()
+  $('pressLabel').focus()
+ }
+
  const say=t=>$('pressMsg').textContent=t
  const copy=()=>structuredClone({regions,selected,keep:$('pressKeep').checked})
  function remember(){past.push(copy());if(past.length>32)past.shift();future=[]}
@@ -71,7 +194,7 @@ export function mountPress({getPage,save}){
   $('pathDone').disabled=true
  }
  function modeUI(){
-  const column=!!regions[selected]&&regions[selected].kind!=='frame'
+  const column=!!regions[selected]&&!['frame','group'].includes(regions[selected].kind)
   if(!column)op='new'
   for(const b of $('shapeMode').children){
    const {shape,combine}=b.dataset
@@ -100,8 +223,7 @@ export function mountPress({getPage,save}){
    const shape=combine(globalThis.polygonClipping,a,path,op)
    remember()
    if(op==='new'){
-    selected=regions.length
-    regions.push({...newBox(),...shape})
+    insertRegion({...newBox(),...shape})
    }else{
     Object.assign(a,shape,{rows:[],auto:false})
     delete a.mask;delete a.transcript;delete a.reviewed;delete a.outline;delete a.rules;delete a.imported
@@ -114,7 +236,7 @@ export function mountPress({getPage,save}){
   if(path.length)return say('请先闭合选区，或按 Esc 放弃。')
   if(b.dataset.shape)shaping=b.dataset.shape
   if(b.dataset.combine)op=b.dataset.combine
-  if(kind==='frame')tool('keep');action='';modeUI()
+  if(kind==='frame'||kind==='group')tool('keep');action='';modeUI()
   say(shaping==='lasso'?'点按画折线，按住拖动手绘。点起点、双击或回车闭合。退格撤点，Esc 取消。':op==='new'?'拖出新的矩形区域。':'拖出矩形，修改当前文字区。')
  }
  function pathStart(e){
@@ -272,8 +394,8 @@ export function mountPress({getPage,save}){
     if(keys[i]!==maskKey(a,protectedRects(regions),$('pressLang').value)){queueBox(a);return}
     const {rows,rules}=results[i]
     a.rows=rows;a.rules=rules;a.mask=keys[i]
-    const button=$('pressOrder').children[regions.indexOf(a)]
-    if(button)button.textContent=button.textContent.replace(/　\d+ 行$/,'')+'　'+rows.length+' 行'
+    const count=$('pressOrder').querySelector('[data-index="'+regions.indexOf(a)+'"] small')
+    if(count)count.textContent=lineCount(a)
     if(a===regions[selected]&&!drag&&!$('readLines').contains(document.activeElement)){
      showBox(a)
      $('letterText').hidden=rows.length>1
@@ -288,19 +410,21 @@ export function mountPress({getPage,save}){
  $('quickRead').onchange=()=>{if(!$('quickRead').checked)pending.clear()}
 
  function refresh(){
+  const chosen=regions[selected]
+  nodes=hierarchy(regions)
+  regions=nodes.map(n=>n.item)
+  selected=regions.indexOf(chosen)
+  for(let n=nodes[selected]?.parent;n;n=n.parent)folded.delete(n.item.uid)
   modeUI()
   $('pressCopy').hidden=!p.press||!coarseJobs(p,$('pressLang').value,regions).length
   action=''
   const a=regions[selected]
   showBox(a)
-  $('clearHints').disabled=!regions.some(r=>r.auto&&!r.rows.length&&!r.transcript)
-  $('pressOrder').replaceChildren(...regions.map((r,i)=>{
-   const b=document.createElement('button')
-   b.textContent=(i+1)+'　'+(r.kind==='column'?(roles[r.role]||'正文')+(r.label?' · '+r.label:'')+(r.turn?' · '+r.turn+'°':''):(r.label||kinds[r.kind]))+(r.preserve?' · 原字':'')+(r.kind==='column'?'　'+({v:'竖右',vl:'竖左',h:'横'}[r.dir])+(r.rows.length?'　'+r.rows.length+' 行':''):'')
-   b.setAttribute('aria-current',i===selected);b.onclick=()=>{selected=i;refresh();center(r.box)}
-   return b
-  }))
-  if(a){$('pressType').value=a.kind;tool(a.kind)}
+  $('clearHints').disabled=!removableHints(nodes).size
+  $('pressType').hidden=a?.kind==='group'
+  if(a&&a.kind!=='group'){$('pressType').value=a.kind;tool(a.kind)}
+  if(a?.kind==='group')tool('column')
+  drawTree()
   $('letterTools').hidden=a?.kind!=='column'
   if(a?.kind==='column'){
    $('keepLetter').checked=!!a.preserve
@@ -314,14 +438,8 @@ export function mountPress({getPage,save}){
    $('letterText').value=a.transcript||a.rows.map(r=>r.text).join(' ')
   }
   $('fineCut').hidden=$('pressTitle').hidden=a?.kind!=='column';$('pressItem').hidden=!a;$('pressLabel').value=a?.label||''
-  if(a?.kind==='column')$('pressDir').value=a.dir
-  $('pressUp').disabled=selected<=0;$('pressDown').disabled=selected>=regions.length-1
+  if(a?.kind==='column'||a?.kind==='group'&&a.dir)$('pressDir').value=a.dir
   $('pressUndo').disabled=!past.length;$('pressRedo').disabled=!future.length
-  const order=$('pressOrder'),current=order.children[selected]
-  if(current){
-   const dy=current.getBoundingClientRect().top-order.getBoundingClientRect().top
-   if(dy<0||dy+current.offsetHeight>order.clientHeight)order.scrollTop+=dy
-  }
   paint()
  }
  function center([x,y,r,b]){
@@ -336,7 +454,7 @@ export function mountPress({getPage,save}){
  function paint(){
   if(queuedPaint){cancelAnimationFrame(queuedPaint);queuedPaint=0}
   const d=canvas.width/p.w
-  g.setTransform(d,0,0,d,0,0);g.drawImage(img,0,0)
+  g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,p.w,p.h);g.drawImage(img,0,0,p.w,p.h)
   if(preview){
    const rects=protectedRects(regions)
    g.fillStyle='white';g.fillRect(0,0,p.w,p.h)
@@ -349,15 +467,25 @@ export function mountPress({getPage,save}){
    return
   }
   const unit=1/scale
-  regions.forEach(({box:[x,y,r,b],kind:k},i)=>{
-   const color=i===selected?'#ae3820':k==='column'?'#156969':'#875914'
-   g.fillStyle=color+(i===selected?'25':'12');g.fill(outlinePath(regions[i]),'evenodd')
-   g.strokeStyle=color;g.lineWidth=(i===selected?2:1)*unit;g.stroke(outlinePath(regions[i]))
-   if(k==='rule'&&i!==selected)return
-   g.fillStyle=color;g.fillRect(x,y,22*unit,18*unit)
-   g.font=12*unit+'px sans-serif';g.fillStyle='white';g.fillText(i+1,x+4*unit,y+13*unit)
+  function drawRegion({box:[x,y,r,b],kind:k},i){
+   const node=nodes[i],group=k==='group'
+   const color=i===selected?'#ae3820':group?'#31657f':k==='column'?'#156969':'#875914'
+   const path=outlinePath(regions[i])
+   g.save()
+   if(group)g.setLineDash([6*unit,3*unit])
+   if(!group||i===selected){g.fillStyle=color+(i===selected?'20':'12');g.fill(path,'evenodd')}
+   g.strokeStyle=color;g.lineWidth=(i===selected?2:1)*unit;g.stroke(path);g.restore()
+   if(k==='rule'&&i!==selected||group&&node?.children.length&&i!==selected)return
+   const number=node?.number||'+'
+   g.font=12*unit+'px sans-serif'
+   const width=g.measureText(number).width+8*unit
+   const top=group&&y>18*unit?y-18*unit:y
+   g.fillStyle=color;g.fillRect(x,top,width,18*unit)
+   g.fillStyle='white';g.fillText(number,x+4*unit,top+13*unit)
    if(i===selected){g.fillStyle=color;g.fillRect(r-5*unit,b-5*unit,10*unit,10*unit)}
-  })
+  }
+  regions.forEach((r,i)=>{if(selected!==i)drawRegion(r,i)})
+  if(regions[selected])drawRegion(regions[selected],selected)
   trace()
  }
  function zoom(amount){
@@ -373,6 +501,7 @@ export function mountPress({getPage,save}){
   for(const b of $('pressKinds').children)b.setAttribute('aria-pressed',b.dataset.kind===k)
  }
  for(const [k,name] of Object.entries(kinds)){
+  if(k==='group')continue
   $('pressType').add(new Option(name,k))
   const b=document.createElement('button');b.dataset.kind=k;b.textContent=name;b.onclick=()=>{resetPath();shaping='rect';op='new';selected=-1;tool(k);refresh();say('拖动框选'+name+'。选中框右下角可调整尺寸。')}
   $('pressKinds').append(b)
@@ -384,11 +513,16 @@ export function mountPress({getPage,save}){
   p=getPage();img=new Image();img.src=p.url;await img.decode()
   regions=structuredClone(p.press?.regions||[]);selected=-1;past=[];future=[];busy=false;drag=null
   $('pressKeep').checked=p.press?.keep??true;$('pressDir').value=p.press?.dir||'v';$('pressLang').value=p.press?.lang||p.lang||'chi_tra'
+  if(!p.press&&/^(jpn|ja[-_])/.test(p.ocrLanguage||p.lang||''))$('pressLang').value='jpn'
   if(!$('pressLang').value)$('pressLang').value='chi_sim'
-  if(!p.press&&!$('pressLang').value.startsWith('chi'))$('pressDir').value='h'
+  if(!p.press&&!$('pressLang').value.startsWith('chi')){
+   const vertical=p.rows.filter(r=>r.box[3]-r.box[1]>r.box[2]-r.box[0]).length
+   $('pressDir').value=$('pressLang').value==='jpn'&&(p.ocrLanguage==='jpn_vert'||vertical>p.rows.length/2)?'v':'h'
+  }
   $('pressSave').textContent=p.engine==='报刊'?'识别并应用':'应用版面'
   $('pressOCR').textContent=p.engine==='报刊'?'重新识别':'识别栏目'
   canvas.width=p.w;canvas.height=p.h;tool('column')
+  nodes=[];folded.clear();treeVisible(!narrow.matches)
   dlg.showModal();zoom();refresh()
   if(p.engine==='报刊'&&!p.press&&!regions.length){
    regions=paperLayout(p.paperSample,p.w,p.h)
@@ -414,8 +548,9 @@ export function mountPress({getPage,save}){
     remember()
     const data={box,outline,dir,label,kind:'column',rows:[makeRow(text,box,cells)],auto:false,preserve:true,transcript:text,imported:true}
     const i=regions.findIndex(item=>item.transcript&&JSON.stringify([item.box,item.outline])===JSON.stringify([box,outline]))
-    selected=i<0?regions.length:i
-    regions[selected]=data;refresh()
+    if(i<0)insertRegion(data)
+    else{selected=i;regions[i]={...data,uid:regions[i].uid,parent:regions[i].parent}}
+    refresh()
    }
   })
  }
@@ -427,9 +562,30 @@ export function mountPress({getPage,save}){
   return imagePoint(canvas.getBoundingClientRect(),p.w,p.h,e)
  }
  for(const [id,hint] of [['splitX','在选区内点击左右分栏的位置。'],['splitY','在选区内点击上下分栏的位置。'],['mergeBox','点击要合并的相邻区域。']]){
-  $(id).onclick=()=>{action=id;say(hint)}
+  $(id).onclick=()=>{action=id;say(hint);if(narrow.matches)treeVisible(false)}
  }
- const hit=([x,y])=>regions.findLastIndex(a=>g.isPointInPath(outlinePath(a),x,y,'evenodd'))
+ for(const id of ['pageSplitX','pageSplitY'])$(id).onclick=()=>{
+  if(regions.length)return
+  action=id
+  if(narrow.matches)treeVisible(false)
+  say('在原图上点一下确定切线，Esc 取消。')
+ }
+ const hit=([x,y])=>{
+  const inside=r=>g.isPointInPath(outlinePath(r),x,y,'evenodd')
+  const leaf=regions.findLastIndex(r=>r.kind!=='group'&&inside(r))
+  return leaf>=0?leaf:regions.findLastIndex(inside)
+ }
+ function subdivide(a,parts){
+  const lost=!partitionRows(a,parts)
+  if(lost&&(a.reviewed||a.transcript||a.imported)&&!confirm('切线穿过已有校改，部分行需要重新识别。继续切分？'))return
+  remember()
+  const group=splitRegion(regions,nodes[selected],parts)
+  if(!group.label)group.label=a.kind==='column'?roles[a.role]||'正文':'分组'
+  selected=regions.indexOf(group)
+  refresh()
+  for(const part of parts)if(!part.rows.length)queueBox(part)
+  say('已保留上级，新增 '+parts.length+' 个下级区域。'+(lost?'原行跨区，需核对重识结果。':''))
+ }
  canvas.ondblclick=e=>{
   if(preview||busy)return
   if(shaping==='lasso'){
@@ -443,7 +599,22 @@ export function mountPress({getPage,save}){
   if(preview||drag||busy||e.button!==0)return
   if(!action&&(shaping==='lasso'||op!=='new'))return pathStart(e)
   if(e.detail>1)return
-  const [x,y]=point(e),a=regions[selected],box=a?.box
+  const [x,y]=point(e).map(Math.round),a=regions[selected],box=a?.box
+  if(action==='pageSplitX'||action==='pageSplitY'){
+   const across=action==='pageSplitX'
+   action=''
+   if((across?Math.min(x,p.w-x):Math.min(y,p.h-y))<5)return say('切线离边缘太近。')
+   const boxes=across?[[0,0,x,p.h],[x,0,p.w,p.h]]:[[0,0,p.w,y],[0,y,p.w,p.h]]
+   remember()
+   tool('column')
+   const dir=$('pressDir').value
+   regions=boxes.map((box,i)=>({kind:'column',dir,box,rows:[],label:(across?['左区','右区']:['上区','下区'])[i]}))
+   if(across&&dir==='v')regions.reverse()
+   selected=0;refresh()
+   regions.forEach(queueBox)
+   say('已划分整页。选中任一区域可继续切分。')
+   return
+  }
   if(action&&a){
    if(action==='mergeBox'&&(a.polygons||a.outline)){action='';say('不规则区域请用叠加调整边界。');return}
    const op=action;action=''
@@ -451,10 +622,11 @@ export function mountPress({getPage,save}){
    if(op==='mergeBox'){
     const index=hit([x,y]),other=regions[index]
     if(other?.polygons||other?.outline){say('不规则区域请用叠加调整边界。');return}
-    if(!other||index===selected||other.kind==='rule'){say('请选择另一个区块。');return}
+    if(!other||index===selected||other.kind==='rule'||other.kind==='group'){say('请选择另一个区块。');return}
+    if(a.parent!==other.parent)return say('只能合并同级区域，请先调整上级。')
     const [u,v,m,n]=other.box
     const joined=[Math.min(l,u),Math.min(t,v),Math.max(r,m),Math.max(b,n)]
-    if(regions.some(z=>z!==a&&z!==other&&z.kind!=='rule'&&inside(z.box,joined))){say('合并范围内还有其他板块，请先调整边界。');return}
+    if(regions.some(z=>z!==a&&z!==other&&z.parent===a.parent&&z.kind!=='rule'&&inside(z.box,joined))){say('合并范围内还有其他板块，请先调整边界。');return}
     remember();delete a.polygons;delete a.outline;a.box=joined;a.auto=false;a.rows=[];delete a.transcript;delete a.imported;delete a.reviewed;delete a.localReading
     regions.splice(index,1);selected=regions.indexOf(a)
    }else{
@@ -466,15 +638,15 @@ export function mountPress({getPage,save}){
      const next=parts.map(box=>{
       const [x,y,r,b]=box
       const part=a.polygons||a.outline?combine(globalThis.polygonClipping,a,[[x,y],[r,y],[r,b],[x,b]],'intersect'):{box}
-      return {...a,uid:undefined,transcript:undefined,outline:undefined,mask:undefined,rules:undefined,reviewed:false,localReading:undefined,imported:false,auto:false,...part,rows:[]}
+      return {...a,parent:undefined,uid:undefined,kind:a.kind==='group'?'column':a.kind,transcript:undefined,outline:undefined,mask:undefined,rules:undefined,reviewed:false,localReading:undefined,imported:false,auto:false,...part,rows:[]}
      })
-     remember();regions.splice(selected,1,...next)
+     return subdivide(a,next)
     }catch(err){say(err.message);return}
    }
    refresh();say('范围已调整，请重新识别栏目。');return
   }
   const resize=!e.shiftKey&&box&&Math.hypot(x-box[2],y-box[3])*scale<13
-  const move=!resize&&box&&g.isPointInPath(outlinePath(a),x,y,'evenodd')&&!e.shiftKey
+  const move=!resize&&box&&a.kind!=='group'&&g.isPointInPath(outlinePath(a),x,y,'evenodd')&&!e.shiftKey
   drag={before:copy(),start:[x,y],resize,move,box,id:e.pointerId}
   canvas.setPointerCapture(e.pointerId)
  }
@@ -512,6 +684,7 @@ export function mountPress({getPage,save}){
   if(!drag||drag.id!==e.pointerId)return
   moveBox(e)
   if(drag.changed){
+   if(!drag.move&&!drag.resize)insertRegion(regions.pop())
    regions[selected].auto=false;delete regions[selected].localReading
    past.push(drag.before);if(past.length>32)past.shift();future=[]
    if(regions[selected].transcript)regions[selected].rows=[makeRow(regions[selected].transcript,regions[selected].box)]
@@ -600,18 +773,16 @@ export function mountPress({getPage,save}){
   const z=Math.min(1,1500/Math.max(c.width,c.height)),sample=cut(c,[0,0,c.width,c.height],1500)
   const {width:w,height:h}=sample
   const result=blocks(sample.getContext('2d').getImageData(0,0,w,h).data,w,h,a.dir==='h'?'h':'v')
-  const parts=[]
-  for(const item of [...result.regions,...result.rules]){
+  const parts=cutRegions(result,item=>{
    const [x,y,r,b]=item.box.map((v,i)=>Math.round(v/z)+(i%2?t:l))
    let geo
    try{geo=combine(globalThis.polygonClipping,a,[[x,y],[r,y],[r,b],[x,b]],'intersect')}
-   catch{continue}
-   parts.push({...geo,kind:item.kind,dir:item.dir==='v'?a.dir:item.dir,label:item.label||a.label,role:a.role,turn:a.turn,rows:[],auto:false,preserve:a.preserve,art:a.art,regionFont:a.regionFont,rtl:a.rtl})
-  }
+   catch{return}
+   const body=item.kind==='column'?{role:a.role,turn:a.turn,preserve:a.preserve,art:a.art,regionFont:a.regionFont,rtl:a.rtl}:{}
+   return {...geo,...body,kind:item.kind,dir:item.dir==='v'?a.dir:item.dir,label:item.label||'',rows:[],auto:false}
+  },a.dir)
   if(parts.filter(p=>p.kind==='column').length<2)return say('没有找到可靠的分隔，请用左右或上下切分。')
-  if(a.dir==='vl')parts.sort((a,b)=>a.box[0]-b.box[0])
-  remember();regions.splice(selected,1,...parts);refresh()
-  say('已沿选区轮廓细分出 '+parts.length+' 个区域。可撤销。')
+  subdivide(a,parts)
  }
  $('pressTitle').onclick=async()=>{
   const a=regions[selected]
@@ -631,7 +802,7 @@ export function mountPress({getPage,save}){
  $('pressLabel').onchange=e=>{if(regions[selected]){remember();regions[selected].auto=false;regions[selected].label=e.target.value;refresh()}}
  $('pressLang').onchange=()=>{
   refresh()
-  if(!$('pressLang').value.startsWith('chi')&&!regions.some(a=>a.kind==='column'))$('pressDir').value='h'
+  if(!/^(chi|jpn)/.test($('pressLang').value)&&!regions.some(a=>a.kind==='column'))$('pressDir').value='h'
  }
  $('pressDir').onchange=e=>{
   if(e.target.value!=='h')$('newRTL').checked=false
@@ -639,9 +810,17 @@ export function mountPress({getPage,save}){
   if(a?.kind==='column'){remember();a.auto=false;a.dir=e.target.value;delete a.localReading;refresh();queueBox(a)}
  }
  for(const [id,shift] of [['pressUp',-1],['pressDown',1]])$(id).onclick=()=>{
-  remember();const a=regions.splice(selected,1)[0];a.auto=false;selected+=shift;regions.splice(selected,0,a);refresh()
+  const a=regions[selected]
+  remember();moveRegion(regions,nodes[selected],shift);selected=regions.indexOf(a);refresh()
  }
- $('pressRemove').onclick=()=>{if(selected>=0){remember();regions.splice(selected,1);selected=-1;refresh()}}
+ $('pressRemove').onclick=()=>{
+  if(selected<0)return
+  remember()
+  const group=regions[selected].kind==='group'
+  ungroup(regions,nodes[selected])
+  selected=-1;tool('column');refresh()
+  say(group?'已移除分组，下级区域保留。':'已移除区域。')
+ }
  dlg.addEventListener('click',e=>{
   if(path.length&&!['pressCanvas','pathDone','pressCancel','pressMore','pressLess','pressFit'].includes(e.target.id)){
    e.stopImmediatePropagation();e.preventDefault();say('先闭合当前选区，或按 Esc 取消。')
@@ -658,7 +837,8 @@ export function mountPress({getPage,save}){
   const c=document.createElement('canvas')
   const z=Math.min(1,1800/Math.max(p.w,p.h)),w=c.width=Math.round(p.w*z),h=c.height=Math.round(p.h*z)
   c.getContext('2d',{willReadFrequently:true}).drawImage(img,0,0,w,h)
-  const manual=regions.filter(r=>!r.auto||r.rows.length)
+  const hints=removableHints(nodes)
+  const manual=regions.filter(r=>!hints.has(r))
   const g=c.getContext('2d')
   g.save();g.scale(w/p.w,h/p.h);g.fillStyle='white'
   for(const box of protectedRects(manual))g.fill(outlinePath({box,polygons:box[4]}),'evenodd')
@@ -666,9 +846,13 @@ export function mountPress({getPage,save}){
   const result=blocks(g.getImageData(0,0,w,h).data,w,h)
   remember()
   $('pressDir').value=result.dir
-  const next=[...result.regions,...result.rules].map(a=>({...a,auto:true,label:a.label||'',rows:[],
-   box:a.box.map((v,i)=>Math.round(v*(i%2?p.h/h:p.w/w)))}))
-  const combined=next.filter(r=>!manual.some(a=>!a.polygons&&!a.outline&&a.kind!=='rule'&&(inside(r.box,a.box)||inside(a.box,r.box))))
+  const combined=cutRegions(result,item=>{
+   const r={...item,auto:true,label:item.label||'',rows:[],
+    box:item.box.map((v,i)=>Math.round(v*(i%2?p.h/h:p.w/w)))}
+   if(!manual.some(a=>!a.polygons&&!a.outline&&!['rule','group'].includes(a.kind)&&(inside(r.box,a.box)||inside(a.box,r.box))))return r
+  })
+  const groups=nodes.filter(n=>n.item.kind==='group'&&!hints.has(n.item))
+  for(const a of combined)if(!a.parent)a.parent=groupAt(groups,a.box)?.item.uid
   for(const a of manual)combined.splice(regions.indexOf(a),0,a)
   regions=combined
   selected=-1;refresh()
@@ -676,7 +860,8 @@ export function mountPress({getPage,save}){
   say('文字区 '+n+'　图像及报头 '+m+'　'+(result.dir==='h'?'横排':'竖排右起')+'。单击调整，确认后识别栏目。')
  }
  $('clearHints').onclick=()=>{
-  remember();regions=regions.filter(r=>!r.auto||r.rows.length||r.transcript)
+  const hints=removableHints(nodes)
+  remember();regions=regions.filter(r=>!hints.has(r))
   selected=-1;tool('column');refresh();say('已撤下未识别的建议框。可撤销。')
  }
  $('pressAuto').onclick=()=>{
@@ -686,7 +871,7 @@ export function mountPress({getPage,save}){
   const has=regions.some(r=>r.kind==='column')
   for(const r of candidates){
    if(r.kind==='column'){if(has)continue;r.dir=$('pressDir').value}
-   if(!regions.some(a=>a.kind===r.kind&&inside(r.box,a.box)))regions.push(r)
+   if(!regions.some(a=>a.kind===r.kind&&inside(r.box,a.box)))insertRegion(r)
   }
   $('pressKeep').checked=true;selected=-1;refresh()
   say('已增加 '+(regions.length-past.at(-1).regions.length)+' 个建议框。请检查插图范围，删去误框后再识别。')
@@ -707,15 +892,19 @@ export function mountPress({getPage,save}){
  $('pressExport').onclick=()=>download(new Blob([JSON.stringify(annotations(regions,p.w,p.h,p.key),null,2)],{type:'application/json'}),p.name+'-'+p.id+'-版面.json')
  async function applyLayout(apply,one,copy=false){
   if(busy)return
-  if(one)pending.delete(one);else pending.clear()
   const lang=$('pressLang').value,rects=protectedRects(regions)
-  const text=regions.filter(a=>a.kind==='column')
+  const part=!apply&&!one&&regions[selected]?.kind==='group'?nodes[selected]:null
+  const text=(part?regions.slice(part.index+1,part.end):regions).filter(a=>a.kind==='column')
+  if(one)pending.delete(one)
+  else if(part)text.forEach(a=>pending.delete(a))
+  else pending.clear()
   const news=p.engine==='报刊'
   if(!text.length&&(!apply||news&&!regions.length)){
    say('请先框选要识别的栏目。');return
   }
   const output=copy?structuredClone(regions):regions
   const jobs=copy?coarseJobs(p,lang,output):one?[one]:text.filter(a=>!a.reviewed&&!a.transcript&&(!apply||news&&(!a.rows.length||!a.imported&&a.mask!==maskKey(a,rects,lang))))
+  if(part&&!jobs.length)return say('此组的文字框均已校改，无需重读。')
   if(copy&&!jobs.length)return say('没有需要细分的旧栏目。')
   if(copy){
    const template=paperLayout(p.paperSample,p.w,p.h)
@@ -760,7 +949,7 @@ export function mountPress({getPage,save}){
   controls.forEach(el=>el.disabled=true)
   try{
    const {runPair}=await import('./pair-desk.js')
-   reopen.onclick=await runPair({img,p,regions,selected,language:$('pressLang').value,say,one})
+   reopen.onclick=await runPair({img,p,regions,selected,end:nodes[selected]?.end,language:$('pressLang').value,say,one})
    reopen.hidden=false
   }catch(err){say(err.message)}
   finally{busy=false;controls.forEach(el=>el.disabled=false);refresh()}

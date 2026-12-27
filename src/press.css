@@ -27,15 +27,14 @@
 #pressLabel{display:block;width:100%;margin-bottom:7px}
 #pressTools input{accent-color:var(--ink)}
 #keepRest{display:flex;align-items:center;gap:6px;font-size:14px}#pressKeep{width:15px;height:15px;margin:0;flex:none}
-#pressOrder{overflow-y:auto;min-height:82px;flex:1;scrollbar-width:thin;border-block:1px solid var(--rule)}
-#pressOrder button{width:100%;text-align:left;white-space:normal;overflow-wrap:anywhere}
+
 #pressMsg{line-height:1.45;color:var(--gray)}
 .pressStage{min-width:0;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr)}
 #pressZoom{padding:4px 10px;border-bottom:1px solid var(--rule)}
 #pressScroll{overflow:auto;background:#ddd;display:flex}
 #pressCanvas{touch-action:none;cursor:crosshair;flex:none;margin:auto;background:white;box-shadow:0 2px 10px #0002}
 @media(max-width:900px){#faceQuick,.roman,#prepBtn{display:none}.pressBody{grid-template-columns:200px minmax(0,1fr)}#pressTools{padding:7px;gap:6px}#pressEdit button{padding:5px}.pressLine{flex-wrap:wrap}#clippings{position:absolute;inset:0 auto 0 0;z-index:8}}
-@media(max-width:650px){.pressBody{display:flex;flex-direction:column-reverse}.pressStage{flex:1}#pressTools{height:39dvh;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));font-size:13px}#pressItem{grid-column:1/-1}#pressOrder{max-height:125px}#pressKinds{grid-row:span 2}.pressTop{padding:5px;gap:2px}.pressTop strong{display:none}#letterTools{font-size:14px;line-height:1.8;margin-bottom:9px}
+@media(max-width:650px){.pressBody{display:flex;flex-direction:column-reverse}.pressStage{flex:1}#pressTools{height:39dvh;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));font-size:13px}#pressItem{grid-column:1/-1}#pressKinds{grid-row:span 2}.pressTop{padding:5px;gap:2px}.pressTop strong{display:none}#letterTools{font-size:14px;line-height:1.8;margin-bottom:9px}
 #letterTools select,#letterText{width:100%;margin:3px 0;min-width:0}
 #letterText{border:1px solid var(--rule);padding:5px}
 #letterTools label{white-space:nowrap}
@@ -123,7 +122,7 @@
 #readLines input:hover,#readLines input:focus{background:#00abda22}
 #letterReading{white-space:pre-wrap;display:block}
 #pressTools>.pressLine:first-child{font-size:14px}
-#pressTools>*:not(#pressOrder){flex-shrink:0}
+#pressTools>*{flex-shrink:0}
 #pressTools .pressLine button{padding-inline:4px}
 @media(max-width:650px){#readBox,#pressMsg,#pressTools>.pressLine:first-child,#pressTools>.pressLine:nth-child(2){grid-column:1/-1}#pressTools{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #newDirection{font-size:14px}
@@ -236,3 +235,62 @@
  #cropGlyph p{font-size:12px}.cropModes,.cropOps{justify-content:center}
  .cropCoords{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.cropCoords label{font-size:14px;gap:3px}
 }
+
+/* Tree order is independent of the scrolling OCR controls. */
+.pressBody{position:relative}
+@media(min-width:981px){
+ .pressBody:has(#layoutTree:not([hidden])){grid-template-columns:252px minmax(0,1fr) clamp(242px,21vw,312px)}
+}
+#layoutTree{display:flex;flex-direction:column;min-height:0;min-width:0;border-left:1px solid var(--rule);font-size:14px;color:inherit;overflow:auto}
+#layoutTree[hidden],#layoutTree [hidden]{display:none}
+#layoutTree button{font-size:14px;padding:5px 7px}
+#layoutTree .treeBar{display:flex;align-items:center;gap:4px;padding:5px 9px;min-height:40px}
+#layoutTree .treeBar:first-child{border-bottom:1px solid var(--rule)}
+#layoutTree strong{font-weight:500;font-size:16px}
+#layoutTree #treeClose{font:20px/1 sans-serif}
+#treeToggle[aria-expanded=true],#treeRoot[aria-current=true],#treeDraw[aria-pressed=true]{background:var(--ink);color:var(--paper,#fff)}
+#pressOrder{overflow-y:auto;min-height:92px;flex:1;scrollbar-width:thin;overscroll-behavior:contain;padding:3px 6px;border-block:1px solid var(--rule)}
+#pressOrder .treeRow{display:flex;align-items:center;padding-left:min(35%,calc(var(--depth)*13px));gap:0}
+#pressOrder .treeRow.isChild{background:rgb(44 115 112 / 7%)}
+#layoutTree .treeRow button{border-radius:0;min-height:32px}
+#layoutTree .treeFold,#layoutTree .treeGap{width:20px;flex:none;padding:0}
+#layoutTree .treeFold{font:15px/1 sans-serif}
+#layoutTree .treeGap{text-align:center;color:var(--gray)}
+#layoutTree .treeSelect{flex:1;justify-content:flex-start;text-align:left;gap:7px;overflow:hidden}
+#layoutTree .treeSelect span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#layoutTree .treeSelect small{margin-left:auto;flex:none;color:inherit;opacity:.78;font-size:12px}
+#layoutTree .treeSelect b{font:13px/1.4 var(--serif);font-variant-numeric:tabular-nums;max-width:45%;overflow:hidden;text-overflow:ellipsis}
+#layoutTree .treeRow.branch .treeSelect{font-weight:600}
+#layoutTree .treeRow.branch .treeSelect:not([aria-current=true]){color:#256967}
+#treeChoice{padding:10px;display:grid;gap:7px}
+#treeChoice .pressLine{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+#treeChoice .pressLine:first-child{grid-template-columns:minmax(0,1fr) auto}
+#treeChoice .pressLine button{padding:5px 1px;font-size:13px;white-space:normal;line-height:1.4}
+#treeChoice label{display:flex;align-items:center;gap:9px}
+#treeChoice select,#treeChoice input{font:inherit;background:transparent;color:inherit;border:1px solid var(--rule);padding:5px;flex:1;min-width:0;margin:0}
+#treeHint{display:block;line-height:1.55;padding:9px 12px}
+#pressOrder:empty::before{content:"拖框建立区域，或用智能分区。";display:block;color:var(--gray);padding:12px}
+#clippings .clipBranch{font-size:13px;overflow-wrap:anywhere;text-align:left;margin:10px 0 1px;line-height:1.5;color:var(--gray)}
+@media(max-width:980px){
+ #layoutTree{position:absolute;inset:0 0 0 auto;width:min(290px,88vw);background:var(--paper,#fff);z-index:3;box-shadow:-4px 0 13px #0001}
+ #pressZoom{gap:3px}
+ #pressZoom button{padding-inline:5px}
+}
+@media(max-width:650px){
+ #layoutTree{width:min(290px,86vw)}
+ #pressTools>[hidden]{display:none}
+ #pressTools{grid-auto-rows:max-content}
+ #pressZoom button{font-size:12px;padding:3px}
+}
+#clippings .clipBranch summary{cursor:pointer}
+#clippings .clipBranch .clipBranch{padding-inline-start:6px;border-left:1px solid var(--rule)}
+#clippings .clipBranch .clip{color:var(--ink)}
+#layoutTree .treeRow [aria-current=true]{background:var(--ink);color:var(--paper,#fff)}
+#pressTools label:has(input[type=checkbox]){display:flex;align-items:center;gap:5px}
+#pressTools input[type=checkbox]{margin:0;flex:none}
+#pressTools>.pressLine:first-child label{white-space:nowrap}
+#pressTools>.pressLine:first-child button{white-space:normal}
+#pressTools #newDirection{font-size:14px}
+@media(min-width:981px){#pressTools{padding:12px}}
+#startSplit{margin:10px 9px 0}
+#layoutTree #startSplit button{font-size:13px;padding-inline:3px}

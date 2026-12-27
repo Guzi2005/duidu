@@ -1,8 +1,9 @@
+import {hierarchy} from './region-tree.mjs'
 import {validShape} from './selection.mjs'
 import {spacing} from './typeset.mjs'
 // The editor uses original pixel edges [left,top,right,bottom].
 export const roles={body:'正文',title:'标题',subtitle:'副标题',date:'日期',byline:'署名',caption:'图注',folio:'版次页码',ad:'广告',note:'附注',masthead:'报头'}
-export const kinds={column:'栏目',image:'插图',rule:'分隔线',heading:'装饰题头',frame:'装饰框',keep:'原图'}
+export const kinds={column:'栏目',group:'分组框',image:'插图',rule:'分隔线',heading:'装饰题头',frame:'装饰框',keep:'原图'}
 export const inside=([x,y,r,b],[l,t,u,v])=>(x+r)/2>=l&&(x+r)/2<=u&&(y+b)/2>=t&&(y+b)/2<=v
 export function clampBox(box,w,h){
  if(box.length!==4||!box.every(Number.isFinite))return
@@ -31,6 +32,7 @@ function coords(el){
 }
 export function parseRegions(raw,w,h,index=0){
  let W=w,H=h,out=[]
+ const links=new Map(),parents=[]
  function add(box,kind,label,dir,lines=[],relative=false){
   const scale=a=>Array.isArray(a)&&a.every(Number.isFinite)&&clampBox(a.map((v,i)=>v*(i%2?h/(relative?100:H):w/(relative?100:W))),w,h)
   const bounded=scale(box)
@@ -75,17 +77,34 @@ export function parseRegions(raw,w,h,index=0){
   if(!p)throw Error('未找到对应页')
   W=+(p.getAttribute('WIDTH')||p.getAttribute('imageWidth')||coords(p)[2])||w
   H=+(p.getAttribute('HEIGHT')||p.getAttribute('imageHeight')||coords(p)[3])||h
-  for(const el of p.querySelectorAll('TextBlock,Illustration,GraphicalElement,TextRegion,ImageRegion,GraphicRegion,SeparatorRegion,.ocr_carea,.ocr_photo,.ocr_image,.ocr_separator')){
+  const regionSelector='ComposedBlock,TextBlock,Illustration,GraphicalElement,TextRegion,ImageRegion,GraphicRegion,SeparatorRegion,.ocr_carea,.ocr_photo,.ocr_image,.ocr_separator'
+  for(const el of p.querySelectorAll(regionSelector)){
+   const container=el.parentElement?.closest(regionSelector)
+   const count=out.length
    const box=coords(el)
    const kind=el.localName==='TextRegion'?'column':el.getAttribute('TYPE')||el.getAttribute('type')||el.getAttribute('class')||el.localName
-   let type=category(kind)
+   let type=el.localName==='ComposedBlock'||el.querySelector(regionSelector)?'group':category(kind)
    if(el.localName==='SeparatorRegion')type='rule'
    if(el.localName==='GraphicalElement'&&!el.hasAttribute('TYPE'))type=(box[2]-box[0])>10*(box[3]-box[1])||(box[3]-box[1])>10*(box[2]-box[0])?'rule':'keep'
-   const lines=[...el.querySelectorAll('TextLine,.ocr_line,.ocrx_line')].map(line=>{
+   const lines=[...el.querySelectorAll('TextLine,.ocr_line,.ocrx_line')].filter(line=>line.closest(regionSelector)===el).map(line=>{
     const text=line.querySelector('Unicode')?.textContent||[...line.querySelectorAll('String,SP')].map(a=>a.getAttribute('CONTENT')||' ').join('')||(hocr?line.textContent:'')
     return {box:coords(line),text:text.trim()}
    })
-   add(box,type,el.getAttribute('LABEL')||el.id,el.getAttribute('readingDirection')||el.getAttribute('DIRECTION')||'',lines)
+   const name=el.getAttribute('LABEL')||el.id,dir=el.getAttribute('readingDirection')||el.getAttribute('DIRECTION')||''
+   add(box,type,name,dir,type==='group'?[]:lines)
+   if(out.length>count){
+    const region=out.at(-1)
+    if(container)parents.push([region,container])
+    if(type==='group'){
+     links.set(el,region)
+     if(lines.length){
+      const boxes=lines.map(line=>line.box)
+      const text=[0,1,2,3].map(k=>boxes.reduce((v,b)=>k<2?Math.min(v,b[k]):Math.max(v,b[k]),boxes[0][k]))
+      add(text,'column','',dir,lines)
+      if(out.at(-1)!==region)parents.push([out.at(-1),el])
+     }
+    }
+   }
   }
  }else{
   let data=JSON.parse(raw)
@@ -93,9 +112,10 @@ export function parseRegions(raw,w,h,index=0){
   if(data.items||data.regions||data.annotations||data.resources||data.shapes){W=+data.width||+data.imageWidth||w;H=+data.height||+data.imageHeight||h}
   const items=data.type==='Canvas'?data.annotations?.flatMap(a=>a.items||[]):data.regions||data.items||data.annotations||data.resources||data.shapes||(Array.isArray(data)?data:[data])
   for(const a of items||[]){
+   const before=out.length
    const target=a.target||a.on||'',sel=target.selector||target
    const frag=String(sel.value||sel.id||target).match(/xywh=(percent:|pixel:)?([\d.,+-]+)/)
-   const label=a.label?.none?.[0]||a.label?.zh?.[0]||a.label||a.body?.value||a.name
+   const label=a.label===''?'':a.label?.none?.[0]||a.label?.zh?.[0]||a.label||a.body?.value||a.name
    const kind=a.kind||a.category||a.type
    if(frag){
     const count=out.length
@@ -135,9 +155,23 @@ export function parseRegions(raw,w,h,index=0){
    else if(Array.isArray(a.box))add(a.box,kind,label,a.dir)
    else if(Array.isArray(a.bbox))add(rect(a.bbox),kind,label,a.dir)
    else add(rect([a.x??a.left,a.y??a.top,a.width??a.w,a.height??a.h].map(Number)),kind,label,a.dir)
+   if(out.length>before){
+    const region=out.at(-1)
+    if(a.id!=null||a.uid!=null)links.set(a.id??a.uid,region)
+    if(a.parent!=null)parents.push([region,a.parent])
+   }
   }
  }
  if(!out.length)throw Error('未找到有效区域，请检查文件格式和页码')
+ if(parents.length){
+  for(const [region,ref] of parents){
+   const parent=links.get(ref)
+   if(parent?.kind!=='group')continue
+   parent.uid??=crypto.randomUUID()
+   region.parent=parent.uid
+  }
+  return hierarchy(out).map(n=>n.item)
+ }
  return out
 }
 // Never assign a line mean to individual glyphs. Ligatures or changed text
@@ -160,15 +194,17 @@ export function makeRow(text,box,cells,confidence=100){
 }
 export function annotations(regions,w,h,id){
  const source='urn:duidu:'+id
+ const ids=new Map(regions.map((a,i)=>[a.uid,source+':region:'+i]))
  return {'@context':'http://www.w3.org/ns/anno.jsonld',type:'AnnotationPage',id:source+':layout',width:w,height:h,
- items:regions.map(({box:[x,y,r,b],label,kind,dir,role,turn,reviewed,polygons,outline,preserve,art,rtl,regionFont,transcript,rows},i)=>({
+ items:regions.map(({box:[x,y,r,b],label,kind,dir,role,turn,reviewed,polygons,outline,preserve,art,rtl,regionFont,transcript,rows,parent},i)=>({
+  ...(parent&&ids.has(parent)?{parent:ids.get(parent)}:{}),
   ...(!transcript&&rows?.length?{readings:rows.map(({text,box,cells})=>({text,box,cells})),reviewed:!!reviewed}:{}),
   ...(role?{role}:{}),...(turn?{turn}:{}),
   ...(transcript&&rows?.[0]?.cells?{cells:rows[0].cells}:{}),
   ...(preserve?{preserve}:{}),...(art?{art}:{}),...(rtl?{rtl}:{}),...(regionFont?{regionFont}:{}),...(transcript?{transcript}:{}),
   ...(polygons||outline?{polygons:polygons||[[outline]]}:{}),
   id:source+':region:'+i,type:'Annotation',motivation:'describing',kind,dir,
-  body:{type:'TextualBody',value:label||kinds[kind]},target:source+'#xywh='+[x,y,r-x,b-y].join(',')
+  ...(!label?{label:''}:{}),body:{type:'TextualBody',value:label||kinds[kind]},target:source+'#xywh='+[x,y,r-x,b-y].join(',')
  }))}
 }
 
