@@ -55,14 +55,14 @@ export function pairHints(items,results){
  }
  return hints
 }
-export function scanPage(img,press){
+export function scanPage(img,press,all=false){
  const width=img.naturalWidth||img.width,height=img.naturalHeight||img.height
  const c=document.createElement('canvas')
  c.width=width;c.height=height
  const g=c.getContext('2d',{willReadFrequently:true})
  g.drawImage(img,0,0)
  if(press){
-  const mask=stencil(width,height,areas(press))
+  const mask=stencil(width,height,areas(press),all)
   g.globalCompositeOperation='destination-in';g.drawImage(mask,0,0);mask.width=0
  }
  g.globalCompositeOperation='destination-over';g.fillStyle='white';g.fillRect(0,0,width,height)

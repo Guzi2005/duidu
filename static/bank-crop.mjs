@@ -23,13 +23,15 @@ export function cropStore(key){
   const list=JSON.parse(localStorage.getItem(address))
   if(Array.isArray(list))for(const [k,v] of list)saved.set(k,v)
  }catch{}
- function set(item,value){
-  const k=cropKey(item),next=new Map(saved)
-  if(value)next.set(k,value)
-  else next.delete(k)
+ function setMany(updates){
+  const next=new Map(saved)
+  for(const [item,value] of updates){
+   if(value)next.set(cropKey(item),value)
+   else next.delete(cropKey(item))
+  }
   localStorage.setItem(address,JSON.stringify([...next]))
-  if(value)saved.set(k,value)
-  else saved.delete(k)
+  saved.clear()
+  for(const [k,v] of next)saved.set(k,v)
  }
  function restore(items,img,press){
   if(!saved.size)return
@@ -44,7 +46,7 @@ export function cropStore(key){
    if(previewCrop(patch))t.crop={...patch,auto:v.auto}
   }
  }
- return {restore,set}
+ return {restore,setMany,set:(item,value)=>setMany([[item,value]])}
 }
 
 export function editCrop({model,e,press,store,next,finish}){
@@ -57,6 +59,7 @@ export function editCrop({model,e,press,store,next,finish}){
  <div class="cropBody"><canvas class="cropImage" tabindex="0" aria-label="原图字框，可拖边、角和内部，方向键移动"></canvas>
  <div class="cropTools">
  <div class="cropSamples"><div><canvas></canvas>自动取样</div><div><canvas></canvas>修后字样</div></div>
+ <button data-action="suggest" hidden></button>
  <div class="cropModes"><button data-tool="box">调框</button><button data-tool="erase">擦邻字</button><button data-tool="restore">还原墨迹</button></div>
  <div class="cropBrush" hidden>笔刷直径 <input type="number" min="1" max="12" value="2" aria-label="笔刷直径"> 像素</div>
  <div class="cropCoords"></div>
@@ -179,6 +182,12 @@ export function editCrop({model,e,press,store,next,finish}){
  for(const b of dlg.querySelectorAll('[data-tool]'))b.onclick=()=>choose(b.dataset.tool)
  act('cancel').onclick=()=>dlg.close('cancel')
  act('skip').onclick=()=>dlg.close('skip')
+ if(e.plan&&!e.crop){
+  const tryBox=act('suggest')
+  tryBox.hidden=false
+  tryBox.textContent='试用建议框 · '+e.plan.reason+'　'+e.quality+' → '+e.plan.quality
+  tryBox.onclick=()=>{remember();box=e.plan.box.slice();choose('box')}
+ }
  act('grow').onclick=()=>{remember();box=moveBox(moveBox(box,bounds,'nw',-1,-1),bounds,'se',1,1);draw()}
  act('reset').onclick=()=>{remember();box=auto.slice();removed.clear();draw()}
  act('undo').onclick=()=>{

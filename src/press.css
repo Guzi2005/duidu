@@ -192,6 +192,17 @@
 .bankEntry .bankExample{color:#007489}
 .cropGrid{gap:8px;justify-content:start}
 .cropGrid button{width:78px}.cropGrid canvas{width:59px;height:59px}
+.cropBar{display:flex;flex-wrap:wrap;align-items:center;gap:7px;position:sticky;top:0;background:white;border-bottom:1px solid var(--rule);z-index:1;padding:8px 12px}
+.cropBar small{margin-left:auto;color:#555}
+.cropBar .solid:not(:disabled){background:#171717;color:white}
+.cropPair{display:flex;align-items:center;gap:3px;padding-left:4px}
+.cropPair:has(:checked){background:#d8f5fa}
+.cropPair input{accent-color:#0089a4;width:17px;height:17px;cursor:pointer}
+#typeBank .cropPair button{width:auto;background:transparent}
+.cropPair span{display:flex;gap:3px;align-items:center;color:#00829c}
+.cropPair canvas{object-fit:contain}
+#cropGlyph [data-action=suggest]{color:#006779;background:#def6fa;border:0}
+#cropGlyph [data-action=suggest][hidden]{display:none}
 #cropGlyph{width:min(860px,96vw);font:16px/1.5 var(--serif);max-height:94dvh;padding:0;overflow:auto;color:var(--ink);background:white;border:1px solid #222}
 #cropGlyph::backdrop{background:rgba(22,30,33,.37)}
 #cropGlyph header,#cropGlyph footer,#cropGlyph .cropModes,#cropGlyph .cropOps{display:flex;align-items:center;gap:8px}

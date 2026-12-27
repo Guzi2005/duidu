@@ -146,3 +146,16 @@ const batch=parseRecords({entries:[book]})
 中文报刊的双读页可筛选「旧报用例」。用同一行两端读法一致的邻字组成二字或三字片段，展示历史报刊中各自的出现次数。集字的纠错建议也显示用例，邻字取自当前稿。用例只供对图核查，不投票、不自动校字、不核准印迹。
 
 计数来自海德堡大学 Early Chinese Periodicals Online（ECPO）的[《晶报》校录文本](https://github.com/hcts-hra/ecpo-data/tree/752d0aef78efe416045f21b976d36c2aeed00c3b/jingbao-textGT)，以及 Cécile Armand 的[《申报》中华教育文化基金会专题文章切分数据](https://doi.org/10.5281/zenodo.17952993)。两套数据均按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 授权。本项目按段统计连续汉字组合、去除低频项，仅分发汇总计数。用 `python tools/periodical-context.py ecpo.zip foundation_sb_section_seg.csv` 可从本地归档重建。公开数据不含本版《申报》的单字框。
+
+## 建议框和跨报字形
+
+在「集字 → 修框」点「仅看建议」。左图为当前取样，右图按原图墨迹延伸至空隙，或避开贯穿字框两端的栏线。悬停右图可查看建议范围。勾选后「采用所选」一次重建字库，可以撤回上批。也可点图进入「试用建议框」，再调边或擦去邻字。保留手修和保护区域，未采用的建议只写入导出字库的 `cropSuggestion`。数字表示印迹质量，不能判断字码正误。
+
+双读页的「晶报字形」和集字的纠错建议只在两候选都有样本、取样有足够墨迹且形似差距明显时显示。双读页的两项为浏览器、本机读法的余弦相似度，集字时为原字、建议字。悬停双读页的形似提示可查看实际取样。它不改变候选、待核状态、字形融合或嵌字。导出字库的 `visualHint` 供机器读取。
+
+字形来自 Konstantin Henke 和 Matthias Arnold 的 [Jing bao ground truth – text block crops and annotations](https://doi.org/10.11588/DATA/PVYWKB)。原图为 1939 年 4 月《晶报》自动切片，标注和切分可能出错。只处理训练集，按墨迹范围归一化、过滤孤样与离群值，再按字求均值、量化成 16 × 16 向量。派生文件 `static/jingbao-shapes.json` 沿用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。原档不随站点分发。下载数据集中的 `jingbao_char_imgs.zip` 后可用 Python、Pillow 和 Node.js 重建，临时文件放在站点目录外。第二步覆盖派生文件。
+
+```sh
+python tools/read-jingbao.py jingbao_char_imgs.zip train_data ../jingbao-train.raw
+node tools/learn-jingbao.mjs ../jingbao-train.raw
+```

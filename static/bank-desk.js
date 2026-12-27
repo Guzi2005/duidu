@@ -1,5 +1,8 @@
+import {suggestCrop} from './auto-crop.mjs'
+import {previewCrop} from './press-bank.mjs'
+import {loadShapes,contrast} from './print-shape.mjs'
 import {cropStore,editCrop} from './bank-crop.mjs'
-import {cropEdges} from './crop-data.mjs'
+import {cropEdges,cropKey,editPatch} from './crop-data.mjs'
 import {loadCounts,evidence} from './periodical.mjs'
 import {reviewBank} from './bank-review.mjs'
 import {scanPage,pageItems,analyze,stamp} from './bank-source.mjs'
@@ -46,7 +49,10 @@ export function mountBank({get,edit,redraw,download,notice}){
    if(base!==current)return
    const next=queue[i+1]
    editCrop({model,e:sample,press:base.press,store:crops,next:!!next,finish:(why)=>{
-    if(why==='apply'||why==='next')dirty=true
+    if(why==='apply'||why==='next'){
+     dirty=true
+     lastBatch?.delete(cropKey(model.items[sample.id]))
+    }
     if(why==='next'||why==='skip')openCrop(next,i+1)
     else if(dirty)refreshCrops(sample)
    }})
@@ -94,6 +100,7 @@ export function mountBank({get,edit,redraw,download,notice}){
   const s=get()
   open.hidden=!s.base.press
   if(base===s.base)return
+  lastBatch=null;onlyPlans=false
   job++;base=s.base;key=s.key+'/bank';crops=cropStore(key);task=null
   clear();loading=false;enabled=false;changed=false;query.value=''
   fusion=false
@@ -117,10 +124,10 @@ export function mountBank({get,edit,redraw,download,notice}){
   refresh.disabled=loading
   for(const b of [...choices,query])b.disabled=!model||loading
  }
- function show(e){
+ function show(e,preview=false){
   if(!model||!e||!dlg.open)return
   focus=e;repair.hidden=false
-  const {img,items}=model,t=items[e.id],[l,y,r,b]=e.box
+  const {img,items}=model,t=items[e.id],[l,y,r,b]=preview?e.plan.box:e.box
   const W=context.clientWidth,H=context.clientHeight
   if(!W||!H)return
   const z=Math.min(W/((r-l)*5),H/((b-y)*7),5)
@@ -130,7 +137,7 @@ export function mountBank({get,edit,redraw,download,notice}){
   const g=context.getContext('2d');g.scale(d,d)
   g.drawImage(img,x,top,img.width*z,img.height*z)
   g.fillStyle='rgba(0,178,215,.33)';g.fillRect(x+l*z,top+y*z,(r-l)*z,(b-y)*z)
-  label.textContent='第 '+(t.line+1)+' 行　第 '+(t.j+1)+' 字　·　印迹质量 '+e.quality+' / 100'+(e.crop?' · 手修':'')
+  label.textContent='第 '+(t.line+1)+' 行　第 '+(t.j+1)+' 字　·　'+(preview?'建议框 '+e.plan.quality:'印迹质量 '+e.quality)+' / 100'+(e.crop?' · 手修':'')
  }
  new ResizeObserver(()=>show(focus)).observe(context)
  function valid(e){
@@ -176,6 +183,11 @@ export function mountBank({get,edit,redraw,download,notice}){
     note.title='其他版次的用例计数，仅供参考 · ECPO《晶报》与 Cécile Armand《申报》 · CC BY 4.0'
     text.append(note)
    }
+  }
+  if(e.visual){
+   const v=e.visual,note=el('small','晶报似「'+v.ch+'」 '+v.a+' / '+v.b,'bankExample')
+   note.title='原字 / 建议字与《晶报》字形的相似度，仅供参考 · K. Henke、M. Arnold，平均字形 · CC BY-SA 4.0'
+   text.append(note)
   }
   row.append(picture(e,true),text)
   if(use)row.append(picture(use))
@@ -295,12 +307,37 @@ export function mountBank({get,edit,redraw,download,notice}){
   draw()
   return area
  }
+ let onlyPlans=false,lastBatch=null
+ async function applyPlans(entries,undo=false){
+  if(loading||!model||!entries.length)return
+  if(changed||entries.some(e=>!valid(e))){info.textContent='校勘稿已变，请重新集字。';return}
+  const current=base,q=query.value,scroll=list.scrollTop
+  const updates=entries.map(e=>[model.items[e.id],undo?null:{auto:e.box,box:e.plan.box,removed:[]}])
+  try{crops.setMany(updates)}
+  catch{info.textContent='浏览器未保存，请检查本地存储空间。';return}
+  lastBatch=undo?null:new Set(updates.map(([t])=>cropKey(t)))
+  await start(true)
+  if(!model||base!==current)return
+  mode=4;query.value=q;render()
+  list.scrollTop=scroll
+  info.textContent=(undo?'撤回':'已采用')+entries.length+' 枚。只调整取样，字样仍需核准。'
+ }
  function cropList(q){
   list.replaceChildren();list.scrollTop=0
-  const data=model.all.filter(e=>!q||q.includes(model.items[e.id].ch))
-  data.sort((a,b)=>Number(!!b.crop)-Number(!!a.crop)||b.edge.score-a.edge.score)
-  const count=data.filter(e=>!e.crop&&e.edge.score>=.6).length
-  list.append(el('p',data.length?'手修 '+data.filter(e=>e.crop).length+' 枚 · 优先查看 '+count+' 枚。按触边程度排序，点击可连续修框。':'未找到对应字样。'))
+  const all=model.all.filter(e=>!q||q.includes(model.items[e.id].ch))
+  const plans=all.filter(e=>e.plan)
+  const bar=el('div',null,'cropBar'),picked=new Set()
+  const batch=lastBatch?model.all.filter(e=>e.crop&&lastBatch.has(cropKey(model.items[e.id]))):[]
+  const flip=button(onlyPlans?'全部 '+all.length:'仅看建议 '+plans.length,()=>{onlyPlans=!onlyPlans;cropList(q)})
+  const apply=button('采用所选',()=>applyPlans([...picked]))
+  apply.className='solid';apply.disabled=true
+  bar.append(flip,apply)
+  if(batch.length)bar.append(button('撤回上批 '+batch.length,()=>applyPlans(batch,true)))
+  bar.append(el('small','已修 '+all.filter(e=>e.crop).length+' 枚'))
+  const data=onlyPlans?plans:all
+  const gain=e=>e.plan?e.plan.quality-e.quality:-100
+  data.sort((a,b)=>gain(b)-gain(a)||Number(!!b.crop)-Number(!!a.crop)||b.edge.score-a.edge.score)
+  list.append(bar,el('p',!data.length?'暂无对应字样。':plans.length?'左为原样，右为建议。勾选后统一采用，点图可逐枚微调。':'按触边程度排序，点图可连续修框。'))
   const strip=el('div',null,'bankStrip cropGrid')
   let i=0
   const more=button('显示更多',append)
@@ -308,11 +345,32 @@ export function mountBank({get,edit,redraw,download,notice}){
    more.remove()
    const end=Math.min(i+90,data.length)
    while(i<end){
-    const e=data[i++],b=picture(e,true)
+    const e=data[i++],b=picture(e,!e.plan)
     b.dataset.crop=e.id;b.onclick=()=>fix(e,data)
     b.title='修字框 · '+b.title
-    b.querySelector('small').textContent=model.items[e.id].ch+' · '+(e.crop?'手修':e.edge.label||'未触边')
-    strip.append(b)
+    const ch=model.items[e.id].ch
+    if(e.plan){
+     const unit=el('div',null,'cropPair'),cb=el('input'),pair=el('span')
+     cb.type='checkbox';cb.setAttribute('aria-label','采用「'+ch+'」建议框')
+     cb.onchange=()=>{
+      if(cb.checked)picked.add(e)
+      else picked.delete(e)
+      apply.disabled=!picked.size
+      apply.textContent='采用所选'+(picked.size?' '+picked.size:'')
+     }
+     const patch=editPatch(model.raw,e.plan.box,[],model.scan.width)
+     const after=stamp(model.scan,previewCrop(patch))
+     after.onmouseenter=()=>show(e,true)
+     after.onmouseleave=()=>show(e)
+     pair.append(b.querySelector('canvas'),'→',after)
+     b.replaceChildren(pair,el('small',ch+' · '+e.plan.reason+' '+e.quality+' → '+e.plan.quality))
+     unit.onmouseenter=()=>show(e)
+     cb.onfocus=()=>show(e,true)
+     unit.append(cb,b);strip.append(unit)
+    }else{
+     b.querySelector('small').textContent=ch+' · '+(e.crop?'手修':e.edge.label||'未触边')
+     strip.append(b)
+    }
    }
    if(i<data.length)list.append(more)
   }
@@ -376,13 +434,20 @@ export function mountBank({get,edit,redraw,download,notice}){
    const words=/chi/.test(base.press.lang)?loadCounts():null
    const rows=base.rows,values=rows.map(r=>r.value),checked=rows.map(r=>[...r.checked].join(','))
    const scan=scanPage(img,base.press)
-   const [out,counts]=await Promise.all([analyze(scan,items,true),words])
+   const [out,counts,index]=await Promise.all([analyze(scan,items,true),words,words?loadShapes():null])
    if(job!==token)return
    if(rows.some((r,i)=>r.value!==values[i]||checked[i]!==[...r.checked].join(',')))throw Error('校勘稿有变化，请重新集字。')
    const all=out.filter(Boolean)
    if(!all.length)throw Error('未找到可用的汉字印迹。保留原图、标题和无可靠字框的行已略过。')
-   const unmasked=scanPage(img,null)
-   for(const e of all)e.edge=cropEdges(unmasked,e)
+   const raw={...scanPage(img,base.press,true),left:0,top:0}
+   for(const e of all){
+    e.edge=cropEdges(raw,e)
+    e.plan=suggestCrop(raw,e,items[e.id].box)
+    if(e.suggest&&e.match!=null){
+     const [l,t,r,b]=e.box,ref=e.crop?{gray:e.crop.gray,width:r-l,height:b-t}:scan
+     e.visual=contrast(ref,e.crop?undefined:e.box,items[e.id].ch,items[e.match].ch,index)
+    }
+   }
    const tips=all.filter(e=>e.suggest).sort((a,b)=>b.support-a.support||b.gap-a.gap)
    const donors=all.filter(e=>e.donor!=null).sort((a,b)=>out[b.donor].quality-b.quality-out[a.donor].quality+a.quality)
    const lookup=new Map()
@@ -392,7 +457,7 @@ export function mountBank({get,edit,redraw,download,notice}){
     lookup.get(row).set(t.j,e)
    }
    all.sort((a,b)=>items[a.id].ch.localeCompare(items[b.id].ch,'zh')||b.quality-a.quality)
-   model={items,out,counts,all,donors,tips,img,scan,lookup,rows,values,checked,tiles:new Map()}
+   model={items,out,counts,raw,all,donors,tips,img,scan,lookup,rows,values,checked,tiles:new Map()}
    model.review=reviewBank(model,key,notice)
    changed=false
    summary.textContent=all.length+' 枚　'+new Set(all.map(e=>items[e.id].ch)).size+' 字　·　'+tips.length+' 条建议　·　'+donors.length+' 处可借'
@@ -440,7 +505,7 @@ export function mountBank({get,edit,redraw,download,notice}){
    return crop?{...t,crop:{auto:crop.auto,removed:crop.removed}}:t
   }
   const entries=out.filter(Boolean).map(({id,box,quality,donor,match,similarity,gap,suggest,support})=>({
-   ...reference(items[id]),id,box,quality,review:review.status(id),singleOnly:review.singleOnly.has(id),fusion:result(out[id]),endorsed:out[id].endorsed,donor,match,similarity,gap,suggest,support,ink:tile(out[id]).toDataURL()
+   ...reference(items[id]),id,box,quality,cropSuggestion:out[id].plan||undefined,visualHint:out[id].visual,review:review.status(id),singleOnly:review.singleOnly.has(id),fusion:result(out[id]),endorsed:out[id].endorsed,donor,match,similarity,gap,suggest,support,ink:tile(out[id]).toDataURL()
   }))
   download(new Blob([JSON.stringify({version:3,mode:enabled?(fusion?'verified':'single'):'off',name:base.name,width:base.w,height:base.h,entries})],{type:'application/json'}),base.name+'-同版字库.json')
  }
