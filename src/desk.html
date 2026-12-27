@@ -187,6 +187,7 @@ __INK_UI__
 <script src="db.js"></script><script type="module">
 'use strict';
 const bookId=location.hash.slice(1)
+if(location.search==='?copy=1')window.history.replaceState(null,'',location.pathname+location.hash)
 const batch=bookId&&await shelf('get',bookId)
 if(!batch){location.replace('/');throw Error('请选择文献')}
 if(batch[0]?.engine==='报刊')document.querySelector('.brand').href='/press'
@@ -240,7 +241,7 @@ function register(font){
 }
 fonts.forEach(register)
 const smartFaces=new WeakMap()
-let printPlan=new Map()
+let printPlan=new Map(),pendingType=false
 const proofGeometry=new WeakMap()
 function inferred(r){
  if(faces.has(r?.face))return r.face
@@ -457,9 +458,8 @@ function openPage(i,view){
  if(i<0||i>=batch.length)return;
  if(document.activeElement===$('prev')||document.activeElement===$('next'))document.activeElement.blur();
  document.querySelectorAll('.hover').forEach(el=>el.hidden=true);if(page?.joined)URL.revokeObjectURL(page.url);index=i;page=view||batch[i];activeClip=null;clipSheets();$('facsimile').hidden=true;rows=page.rows;undo=[];redoEdits=[];active=0;
- const source=page.joined?batch[i]:page
- printPlan=source.press?pressPlan(source.rows,columns(source),source.press.lang||source.lang):new Map()
- if(page.joined)for(const r of rows)if(printPlan.has(r.sourceRow))printPlan.set(r,printPlan.get(r.sourceRow))
+ printPlan=new Map()
+ pendingType=!!page.press&&rows.some(r=>!r.preserve&&r.regionIndex!=null)
  $('name').textContent=pageTitle(page);$('name').title=$('name').textContent;
  thumbnails();
  $('number').textContent=(i+1)+' / '+batch.length;$('prev').disabled=!i;$('next').disabled=i===batch.length-1;
@@ -584,7 +584,7 @@ function visibleHeat(r){
 }
 function bounds(r){
  const chars=Array.from(r.value);
- const src=r.projected||r.cells||divide(r.box,Array.from(r.text));
+ const src=r.projected||printPlan.get(r)?.cells||r.cells||divide(r.box,Array.from(r.text));
  if(r.value===r.text)return src;
  if(!src.length)return divide(r.box,chars);
  const map=sourceMap(r),out=map.map(i=>src[i]);
@@ -618,6 +618,7 @@ function fittedGlyph(c,font,[x,y,r,b],fill){
  return '<text class="glyph" style="font-family:'+esc(font).replaceAll('"','&quot;')+';fill:'+fill+'" font-size="100" transform="translate('+tx+' '+ty+') scale('+sx+' '+sy+')">'+esc(c)+'</text>'
 }
 function draw(){
+ if(pendingType){panes[1].querySelector('svg').replaceChildren();return}
  syncFace();
  let left='',right='';
  const sizes=lineSizes(rows.filter(r=>!printPlan.has(r)),latinText)
@@ -657,6 +658,14 @@ function draw(){
  }
  if(!plan&&r.cells&&!r.em&&c===original[j]&&chars.length===original.length&&['Tesseract','报刊'].includes(page.engine)&&u>l&&v>t){
   right+=fittedGlyph(c,font,q,heat===3?'white':'#111')
+  return
+ }
+ if(plan?.width&&/[\p{Script=Han}ぁ-ヿ]/u.test(c)){
+  const fill=heat===3?'white':'#111'
+  const spread=chosen==='auto'&&!r.regionFont&&!r.face&&plan.spread
+  const stroke=spread?'stroke="'+fill+'" stroke-width="'+fs*spread+'" stroke-linejoin="round" ':''
+  const length=Math.abs(u-l-fs)>.02*fs?'textLength="'+(u-l)+'" lengthAdjust="spacingAndGlyphs" ':''
+  right+='<text class="glyph" '+stroke+length+'style="font-family:'+esc(font).replaceAll('"','&quot;')+';fill:'+fill+'" text-anchor="middle" x="'+(l+u)/2+'" y="'+((t+v)/2+fs*.38)+'" font-size="'+fs+'">'+esc(c)+'</text>'
   return
  }
  const wide=!plan&&r.stretch&&chosen==='auto';

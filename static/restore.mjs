@@ -53,9 +53,9 @@ export function inkBands(r){
  }
  return joined
 }
-export function inkWindow(w,h,paths,rows){
+export function inkWindow(w,h,paths,rows,type){
  const c=surface(w,h),g=c.getContext('2d')
- for(const r of rows)if(!r.preserve)for(const [x,y,u,v] of inkBands(r))
+ for(const r of rows)if(!r.preserve)for(const [x,y,u,v] of (!r.projected&&type?.get(r)?.mask)||inkBands(r))
   g.fillRect(Math.floor(x)-1,Math.floor(y)-1,Math.ceil(u-x)+3,Math.ceil(v-y)+3)
  g.globalCompositeOperation='destination-in';g.drawImage(stencil(w,h,paths),0,0)
  return c

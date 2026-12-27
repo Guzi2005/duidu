@@ -131,6 +131,15 @@ function subcolumns(a,templates,detail){
  return blocks.some(p=>p.cuts||p.rtl)?blocks:[]
 }
 
+// A saved coarse layout stays immutable until the reader explicitly
+// requests a new copy. Never send reviewed or custom work to the recognizer.
+export function coarseJobs(page,lang,regions){
+ if(page.paperSample!=='sh11'||lang!=='chi_tra')return []
+ const templates=advertisement(page.w,page.h,true),detail=sh11Review(page.w,page.h)
+ templates.push(...advertisement(page.w,page.h))
+ return regions.filter(a=>a.kind==='column'&&a.rows.length&&!a.rows.some(r=>r.typeBlock!=null)&&subcolumns(a,templates,detail).length)
+}
+
 // Retain the editable parent regions and their masks. Each result still
 // belongs to its original selection, with a separate scale for each block.
 export function pressJobs(page,lang,jobs){

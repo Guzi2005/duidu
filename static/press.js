@@ -1,7 +1,7 @@
 import './vendor/polygon.js'
 import {imagePoint} from './glyph-geometry.mjs'
 import {pickSticker,stickers} from './stickers.js'
-import {pressJobs} from './sh11-review.mjs'
+import {pressJobs,coarseJobs} from './sh11-review.mjs'
 import {areas,inkWindow,erase,stencil} from './restore.mjs'
 import {openStudio} from './studio.js'
 import {combine,containsCentre} from './selection.mjs'
@@ -35,15 +35,16 @@ export function arrange(p){
  const active=[...result,...base.filter(t=>!result.includes(t))]
  p.rows=active.filter(t=>t.preserve||!(t.cells?.length?t.cells:[t.box]).every(box=>protectedBoxes.some(a=>containsCentre(a,box))))
 }
-export function pageLayer(p,photo,canvas,forward){
+export function pageLayer(p,photo,canvas,forward,prepareType){
  if(!p.press){canvas.width=1;canvas.hidden=true;return}
  canvas.hidden=false
  if(!photo.complete||!photo.naturalWidth)return
  canvas.width=p.w;canvas.height=p.h
- const ctx=canvas.getContext('2d'),paths=areas(p.press,forward)
+ const ctx=canvas.getContext('2d',{willReadFrequently:true}),paths=areas(p.press,forward)
  ctx.drawImage(photo,0,0)
+ const type=prepareType?.(ctx)
  if(p.press.keep){
-  const mask=inkWindow(p.w,p.h,paths,p.rows)
+  const mask=inkWindow(p.w,p.h,paths,p.rows,type)
   erase(canvas,mask)
   mask.width=0
  }else{
@@ -288,6 +289,7 @@ export function mountPress({getPage,save}){
 
  function refresh(){
   modeUI()
+  $('pressCopy').hidden=!p.press||!coarseJobs(p,$('pressLang').value,regions).length
   action=''
   const a=regions[selected]
   showBox(a)
@@ -628,6 +630,7 @@ export function mountPress({getPage,save}){
  }
  $('pressLabel').onchange=e=>{if(regions[selected]){remember();regions[selected].auto=false;regions[selected].label=e.target.value;refresh()}}
  $('pressLang').onchange=()=>{
+  refresh()
   if(!$('pressLang').value.startsWith('chi')&&!regions.some(a=>a.kind==='column'))$('pressDir').value='h'
  }
  $('pressDir').onchange=e=>{
@@ -702,7 +705,7 @@ export function mountPress({getPage,save}){
   }catch(err){say(err.message)}
  }
  $('pressExport').onclick=()=>download(new Blob([JSON.stringify(annotations(regions,p.w,p.h,p.key),null,2)],{type:'application/json'}),p.name+'-'+p.id+'-版面.json')
- async function applyLayout(apply,one){
+ async function applyLayout(apply,one,copy=false){
   if(busy)return
   if(one)pending.delete(one);else pending.clear()
   const lang=$('pressLang').value,rects=protectedRects(regions)
@@ -711,7 +714,13 @@ export function mountPress({getPage,save}){
   if(!text.length&&(!apply||news&&!regions.length)){
    say('请先框选要识别的栏目。');return
   }
-  const jobs=one?[one]:text.filter(a=>!a.reviewed&&!a.transcript&&(!apply||news&&(!a.rows.length||!a.imported&&a.mask!==maskKey(a,rects,lang))))
+  const output=copy?structuredClone(regions):regions
+  const jobs=copy?coarseJobs(p,lang,output):one?[one]:text.filter(a=>!a.reviewed&&!a.transcript&&(!apply||news&&(!a.rows.length||!a.imported&&a.mask!==maskKey(a,rects,lang))))
+  if(copy&&!jobs.length)return say('没有需要细分的旧栏目。')
+  if(copy){
+   const template=paperLayout(p.paperSample,p.w,p.h)
+   for(const job of jobs)job.box=template.find(t=>t.label===job.label).box
+  }
   busy=true
   const controls=Array.from(dlg.querySelectorAll('button,select,input')).filter(el=>!el.disabled)
   controls.forEach(el=>el.disabled=true)
@@ -719,21 +728,23 @@ export function mountPress({getPage,save}){
    if(jobs.length){
     const {parts,collect}=pressJobs(p,lang,jobs)
     const results=collect(await recognize(img,regions,lang,msg=>{say(msg);$('pressSave').textContent=msg},parts))
-    remember()
+    if(!copy)remember()
     let total=0
     jobs.forEach((a,i)=>{
      const {rows,rules}=results[i]
+     if(copy&&!rows.length)return
      if((a.transcript||a.reviewed)&&(!rows.length||rows.every(r=>r.text==='□')))return
      delete a.transcript;delete a.reviewed;delete a.imported;a.rows=rows;a.rules=rules;a.mask=maskKey(a,rects,lang)
      total+=rows.length
     })
     say('已识别 '+jobs.length+' 栏，共 '+total+' 行。')
    }
-   if(apply)await save({regions,keep:$('pressKeep').checked,dir:$('pressDir').value,lang})
+   if(apply)await save({regions:output,keep:$('pressKeep').checked,dir:$('pressDir').value,lang},copy)
   }catch(err){say('处理失败　'+err.message)}
   finally{$('pressSave').textContent=news?'识别并应用':'应用版面';busy=false;controls.forEach(el=>el.disabled=false);refresh()}
  }
  $('pressOCR').onclick=()=>applyLayout(false)
+ $('pressCopy').onclick=()=>applyLayout(true,null,true)
  const pairLine=document.createElement('div')
  pairLine.className='pressLine'
  pairLine.innerHTML='<button id="pairPage">整版双读</button><button id="pairBox">此框双读</button>'

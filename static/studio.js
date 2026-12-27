@@ -62,7 +62,7 @@ function setLine(g,box,orbit,vertical,font){
   g.restore();left+=w+gap
  })
 }
-export async function openStudio({photo,press,rows=[],box,name,download,proofInk,forward,attach}){
+export async function openStudio({photo,press,rows=[],box,name,download,proofInk,forward,attach,printPlan}){
  const dlg=document.getElementById('studio')
  if(!photo.complete||!photo.naturalWidth)await photo.decode()
  const w=photo.naturalWidth,h=photo.naturalHeight,view=el('View'),canvas=el('Canvas')
@@ -100,7 +100,7 @@ export async function openStudio({photo,press,rows=[],box,name,download,proofInk
   el('Orbit').hidden=!arc;el('Type').hidden=m==='rows'
   el('Guide').textContent=m==='rows'?'沿校勘字位消除，按右栏校勘结果嵌回。':arc?'拖框贴合整个椭圆外缘，调整环带。上弧与下弧可分层处理。':'在图上拖出一行字。版面中的插图、原图与栏线始终受保护。'
   if(arc)orbit=ellipse(box,{side:m,span:num('Span'),depth:Math.min(num('Depth'),98-num('Offset')),offset:num('Offset'),turn:num('Turn')})
-  selection=m==='rows'?inkWindow(w,h,paths,rows):stencil(w,h,paths,true)
+  selection=m==='rows'?inkWindow(w,h,paths,rows,printPlan):stencil(w,h,paths,true)
   if(m!=='rows'){
    const a=selection.getContext('2d'),[l,t,r,b]=box
    a.globalCompositeOperation='destination-in';a.fillStyle='white'

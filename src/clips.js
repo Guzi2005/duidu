@@ -207,16 +207,47 @@ function editTiles(base,img,target,source){
  const observer=new ResizeObserver(resize);observer.observe(stage)
  joinDialog.onclose=()=>observer.disconnect()
 }
+const measuredType=new WeakMap()
+function prepareType(ctx){
+ if(!pendingType)return printPlan
+ const source=page.joined?batch[index]:page
+ // Cap work even when many imported rectangles overlap.
+ let remaining=Math.min(30000000,source.w*source.h*2)
+ const read=ctx&&!page.joined&&!displayURL?(x,y,w,h)=>{
+  if(w*h>remaining)return
+  remaining-=w*h
+  return ctx.getImageData(x,y,w,h).data
+ }:null
+ const plan=measuredType.get(source)??pressPlan(source.rows,columns(source),source.press.lang||source.lang,read)
+ if(read)measuredType.set(source,plan)
+ printPlan=plan
+ if(page.joined){
+  printPlan=new Map()
+  for(const r of rows){
+   const type=plan.get(r.sourceRow)
+   if(!type)continue
+   const shift=b=>b.map((v,i)=>v+r.orig[i%2]-(r.sourceRow.orig||r.sourceRow.box)[i%2])
+   printPlan.set(r,{...type,cells:type.cells?.map(shift),mask:type.mask?.map(shift)})
+  }
+ }
+ pendingType=false
+ draw();inspect()
+ return printPlan
+}
+$('photo').addEventListener('error',()=>prepareType())
 $('photo').addEventListener('load',()=>{
  if(!page)return
  clipSheets()
- pageLayer(page,$('photo'),$('facsimile'),pageForward())
+ pageLayer(page,$('photo'),$('facsimile'),pageForward(),prepareType)
  if(activeClip&&mode==='fit')fit()
 })
-mountPress({getPage:()=>{if(page.joined)openPage(index);return page},save:async layout=>{
+mountPress({getPage:()=>{if(page.joined)openPage(index);return page},save:async (layout,fork=false)=>{
  const book=await shelf('get',bookId)
  if(!book?.[index])throw Error('原书已移除，无法保存')
- const next=book[index]
+ const next=book[index],target=fork?crypto.randomUUID():bookId
+ if(fork){
+  next.id='001';next.key=target+'-001';next.name=next.name+' · 细分重读'
+ }
  layout.joins=page.press?.joins||[]
  next.press=layout
  const copy=structuredClone(next);arrange(copy)
@@ -234,7 +265,8 @@ mountPress({getPage:()=>{if(page.joined)openPage(index);return page},save:async 
   }
  }
  if(edits.length)localStorage.setItem(draftKey,JSON.stringify({edits}))
- await shelf('put',bookId,book)
+ await shelf('put',target,fork?[next]:book)
+ if(fork){location.assign('/read?copy=1#'+target);return}
  sessionStorage.setItem('layoutReturn/'+bookId,String(index))
  location.reload()
 }})
@@ -265,6 +297,10 @@ async function proofInk(){
    ctx.translate(args[1],0);args[1]=0
    ctx.scale(+glyph.getAttribute('textLength')/Math.max(.01,ctx.measureText(args[0]).width),1)
   }
+  if(glyph.hasAttribute('stroke-width')){
+   ctx.lineJoin='round';ctx.strokeStyle='#111';ctx.lineWidth=+glyph.getAttribute('stroke-width')
+   ctx.strokeText(...args)
+  }
   ctx.fillText(...args)
   ctx.restore()
  }
@@ -274,7 +310,7 @@ async function proofInk(){
  }
  return out
 }
-$('artPage').onclick=()=>openStudio({photo:$('photo'),name:page.name,press:page.press,forward:pageForward(),box:sectionBox,rows,proofInk,download})
+$('artPage').onclick=()=>openStudio({photo:$('photo'),name:page.name,press:page.press,forward:pageForward(),box:sectionBox,rows,proofInk,printPlan,download})
 $('pressPrint').onclick=async()=>{
  const out=await proofInk(),ctx=out.getContext('2d')
  ctx.globalCompositeOperation='destination-over'
