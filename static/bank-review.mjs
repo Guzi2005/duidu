@@ -1,3 +1,4 @@
+import {maskKeyFor} from './crop-data.mjs'
 import {combine} from './type-fusion.mjs'
 import {inkCanvas} from './bank-source.mjs'
 
@@ -7,7 +8,7 @@ export function reviewBank(model,key,notice){
  const {items,out,donors,scan}=model
  const singleOnly=new Set(),approved=new Set(),excluded=new Set(),tiles=new Map(),groups=new Map()
  const storage=key+'/review-1'
- const token=id=>items[id].ch+'@'+out[id].box.join(',')
+ const token=id=>items[id].ch+'@'+out[id].box.join(',')+maskKeyFor(out[id])
  const status=id=>approved.has(id)?'confirmed':excluded.has(id)?'excluded':'pending'
  let saved
  try{saved=JSON.parse(localStorage.getItem(storage))}catch{}

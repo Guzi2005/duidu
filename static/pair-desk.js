@@ -1,3 +1,4 @@
+import {loadCounts,periodicalHints} from './periodical.mjs'
 import {scanPage,analyze,pairItems,pairHints} from './bank-source.mjs'
 import {sh11Review} from './sh11-review.mjs'
 import {modelRead,browserRead,retryStrips} from './pair-engine.js'
@@ -36,6 +37,7 @@ export async function runPair({img,p,regions,selected,language,say,download,one}
  const data=reviewSections(img,jobs,rows.value,local.value)
  const c=document.createElement('canvas')
  c.width=img.naturalWidth;c.height=img.naturalHeight;c.getContext('2d').drawImage(img,0,0)
+ const counts=/chi/.test(language)?loadCounts():null
  let hints={}
  try{
   say('正在从同版字样核对分歧…')
@@ -43,7 +45,7 @@ export async function runPair({img,p,regions,selected,language,say,download,one}
   const results=await analyze(scanPage(img,{regions:sample?jobs:regions,lang:language}),items)
   hints=pairHints(items,results)
  }catch(e){console.warn('同版集字失败，保留双读结果',e.message)}
- const html=reviewHTML(p.name,c.toDataURL('image/png'),data,{}, {}, {},null,hints)
+ const html=reviewHTML(p.name,c.toDataURL('image/png'),data, {}, {}, {},null,hints,periodicalHints(data,await counts))
  c.width=0
  const open=()=>{
  const dlg=document.createElement('dialog')

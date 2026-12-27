@@ -37,18 +37,19 @@ function norm(a){
 }
 function feature(gray,width,height,item,id){
  if(!item||(!han(item.ch)&&!['□','？','?'].includes(item.ch)))return
- const box=refine(gray,width,height,item.box)
+ const box=item.crop?.box||refine(gray,width,height,item.box)
  if(!box)return
  const [x,y,r,b]=box,w=r-x,h=b-y
+ const sample=item.crop?(i,j)=>item.crop.gray[j*w+i]:(i,j)=>gray[(y+j)*width+x+i]
  const pix=new Uint8Array(w*h),hist=new Uint32Array(256)
- for(let j=0;j<h;j++)for(let i=0;i<w;i++)hist[gray[(y+j)*width+x+i]]++
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++)hist[sample(i,j)]++
  let white=255,sum=0
  while(white>0&&(sum+=hist[white])<w*h*.15)white--
  if(white<150)return
  const ink=new Float32Array(D)
  let mass=0,edge=0,noise=0,holes=0,blobs=0,edges=0
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
-  const val=clamp((white-18-gray[(y+j)*width+x+i])/(white-40),0,1)
+  const val=clamp((white-18-sample(i,j))/(white-40),0,1)
   if(val<.06)continue
   if(val>.5){
    pix[j*w+i]=1
@@ -91,6 +92,10 @@ function feature(gray,width,height,item,id){
  const small=new Float32Array(D/4)
  for(let i=0;i<D;i++)small[Math.floor(i/(2*N))*10+Math.floor(i%N/2)]+=ink[i]
  return {box,id,white,density,quality:clamp(Math.round(100-cost),0,100),ink:norm(ink),small:norm(small),em:Math.sqrt(w*h),item}
+}
+export function previewCrop(crop){
+ const f=feature(null,0,0,{ch:'?',crop},0)
+ return f&&{box:f.box,crop,white:f.white,quality:f.quality}
 }
 function correlate(a,b){
  let best=-1
@@ -162,7 +167,7 @@ function decide(e){
  options.sort((a,b)=>b.f.quality-a.f.quality||b.s-a.s)
  const donor=label===item.ch&&similarity>=.68&&gap>=.055&&quality>=40&&
   (reliable(e)||safe)&&options.length?options[0].f.id:null
- return {id,box,white,quality,endorsed:e.endorsed,match:first?.f.id??null,similarity,gap,suggest,donor,
+ return {id,box,white,...(item.crop?{crop:item.crop}:{}),quality,endorsed:e.endorsed,match:first?.f.id??null,similarity,gap,suggest,donor,
   support:supports.length,alternatives:options.slice(0,6).map(a=>a.f.id)}
 }
 export function buildBank({gray,width,height,items}){

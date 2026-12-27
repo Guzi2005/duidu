@@ -1,3 +1,6 @@
+import {cropStore,editCrop} from './bank-crop.mjs'
+import {cropEdges} from './crop-data.mjs'
+import {loadCounts,evidence} from './periodical.mjs'
 import {reviewBank} from './bank-review.mjs'
 import {scanPage,pageItems,analyze,stamp} from './bank-source.mjs'
 
@@ -21,7 +24,40 @@ export function mountBank({get,edit,redraw,download,notice}){
  const foot=el('div',null,'bankFoot'),label=el('span'),main=el('div',null,'bankMain')
  const right=el('div',null,'bankRight'),info=el('small'),query=el('input')
  query.type='search';query.placeholder='查本版字样';query.setAttribute('aria-label',query.placeholder)
- left.append(context,label);right.append(tabs,list);main.append(left,right)
+ const repair=button('修字框',()=>fix(focus))
+ repair.className='bankCrop';repair.hidden=true
+ repair.title='调整取样范围或擦除邻字 · R'
+ left.append(context,label,repair)
+ let crops
+ function fix(e,queue=[]){
+  if(loading||!model||!e)return
+  if(changed||!valid(e)){info.textContent='校勘稿已改，请先重新集字。';return}
+  const previous=mode,q=query.value,scroll=list.scrollTop,current=base
+  async function refreshCrops(last){
+   if(base!==current)return
+   await start(true)
+   if(!model||base!==current)return
+   mode=previous;query.value=q;render()
+   list.scrollTop=scroll
+   show(model.out[last.id])
+  }
+  let dirty=false
+  function openCrop(sample,i){
+   if(base!==current)return
+   const next=queue[i+1]
+   editCrop({model,e:sample,press:base.press,store:crops,next:!!next,finish:(why)=>{
+    if(why==='apply'||why==='next')dirty=true
+    if(why==='next'||why==='skip')openCrop(next,i+1)
+    else if(dirty)refreshCrops(sample)
+   }})
+  }
+  openCrop(e,queue.indexOf(e))
+ }
+ dlg.addEventListener('keydown',ev=>{
+  if(ev.target.tagName==='INPUT'||ev.ctrlKey||ev.altKey||ev.metaKey)return
+  if(ev.key.toLowerCase()==='r'){ev.preventDefault();ev.stopPropagation();fix(focus)}
+ })
+ right.append(tabs,list);main.append(left,right)
  const toggle=button('优样嵌字',()=>{
   enabled=!enabled
   saveMode()
@@ -48,17 +84,17 @@ export function mountBank({get,edit,redraw,download,notice}){
   if(!loading)task=collect(force)
   return task
  }
- const choices=['纠错建议','优样嵌字','集字盘','同字融合'].map((text,i)=>button(text,()=>{query.value='';mode=i;render()}))
+ const choices=['纠错建议','优样嵌字','集字盘','同字融合','修框'].map((text,i)=>button(text,()=>{query.value='';mode=i;render()}))
  tabs.append(...choices,query)
  query.oninput=render
  function clear(){
-  model=null;focus=null;list.replaceChildren();context.width=0;label.textContent=''
+  repair.hidden=true;model=null;focus=null;list.replaceChildren();context.width=0;label.textContent=''
  }
  function reset(){
   const s=get()
   open.hidden=!s.base.press
   if(base===s.base)return
-  job++;base=s.base;key=s.key+'/bank';task=null
+  job++;base=s.base;key=s.key+'/bank';crops=cropStore(key);task=null
   clear();loading=false;enabled=false;changed=false;query.value=''
   fusion=false
   try{const mode=localStorage.getItem(key);fusion=mode==='2';enabled=fusion||mode==='1'}catch{}
@@ -71,6 +107,7 @@ export function mountBank({get,edit,redraw,download,notice}){
   check.checked=fusion;check.disabled=loading||!model
   const {fused,single}=model?.review.count()||{}
   if(model&&mode===3&&!changed)info.textContent='已核可用　融合 '+fused+' 处 · 单枚 '+single+' 处'
+  else if(model&&mode===4&&!changed)info.textContent='右键任意字样或按 R 修框，保存后按新范围重新比对。'
   else if(model&&!changed)info.textContent=fusion?'仅嵌已核字位 · 融合 '+fused+' 处 · 单枚 '+single+' 处':'悬停定位，双击改字。单枚模式允许未核候选。'
   toggle.disabled=!model||loading||(!on&&(!model.donors.length||fusion&&!(fused+single)))
   toggle.textContent=(on?'停用':'启用')+(fusion?'已核嵌字':'优样嵌字')
@@ -82,7 +119,7 @@ export function mountBank({get,edit,redraw,download,notice}){
  }
  function show(e){
   if(!model||!e||!dlg.open)return
-  focus=e
+  focus=e;repair.hidden=false
   const {img,items}=model,t=items[e.id],[l,y,r,b]=e.box
   const W=context.clientWidth,H=context.clientHeight
   if(!W||!H)return
@@ -93,7 +130,7 @@ export function mountBank({get,edit,redraw,download,notice}){
   const g=context.getContext('2d');g.scale(d,d)
   g.drawImage(img,x,top,img.width*z,img.height*z)
   g.fillStyle='rgba(0,178,215,.33)';g.fillRect(x+l*z,top+y*z,(r-l)*z,(b-y)*z)
-  label.textContent='第 '+(t.line+1)+' 行　第 '+(t.j+1)+' 字　·　印迹质量 '+e.quality+' / 100'
+  label.textContent='第 '+(t.line+1)+' 行　第 '+(t.j+1)+' 字　·　印迹质量 '+e.quality+' / 100'+(e.crop?' · 手修':'')
  }
  new ResizeObserver(()=>show(focus)).observe(context)
  function valid(e){
@@ -104,11 +141,13 @@ export function mountBank({get,edit,redraw,download,notice}){
   const t=model.items[e.id],c=el('canvas'),[x,y,r,b]=e.box
   c.width=82;c.height=82
   const g=c.getContext('2d'),z=78/Math.max(r-x,b-y),w=(r-x)*z,h=(b-y)*z
-  if(raw)g.drawImage(model.img,x,y,r-x,b-y,41-w/2,41-h/2,w,h)
+  if(raw&&!e.crop)g.drawImage(model.img,x,y,r-x,b-y,41-w/2,41-h/2,w,h)
   else g.drawImage(tile(e),41-w/2,41-h/2,w,h)
   const btn=button('',()=>show(e))
   btn.append(c,el('small',t.ch+' · '+e.quality))
   btn.title='查看「'+t.ch+'」原位，印迹质量 '+e.quality
+  btn.title+=' · 右键或按 R 修框'
+  btn.oncontextmenu=ev=>{ev.preventDefault();fix(e)}
   btn.onmouseenter=btn.onfocus=()=>show(e)
   return btn
  }
@@ -130,6 +169,14 @@ export function mountBank({get,edit,redraw,download,notice}){
   const text=el('div',null,'bankText'),chars=Array.from(r.value)
   text.append(chars.slice(Math.max(0,t.j-4),t.j).join(''),el('mark',chars[t.j]),chars.slice(t.j+1,t.j+5).join(''))
   text.append(el('small',e.suggest?'相似度 '+e.similarity.toFixed(3)+'　支持 '+e.support+' 枚':donor?'原印 '+e.quality+' → 优样 '+donor.quality:'第 '+(t.line+1)+' 行　质量 '+e.quality))
+  if(e.suggest&&model.counts){
+   const ex=evidence(model.counts,chars[t.j-1],chars[t.j+1],t.ch,model.items[match.id].ch)
+   if(ex){
+    const note=el('small','旧报「'+ex.term+'」'+ex.label,'bankExample')
+    note.title='其他版次的用例计数，仅供参考 · ECPO《晶报》与 Cécile Armand《申报》 · CC BY 4.0'
+    text.append(note)
+   }
+  }
   row.append(picture(e,true),text)
   if(use)row.append(picture(use))
   const custom=button('改字',()=>input())
@@ -248,11 +295,35 @@ export function mountBank({get,edit,redraw,download,notice}){
   draw()
   return area
  }
+ function cropList(q){
+  list.replaceChildren();list.scrollTop=0
+  const data=model.all.filter(e=>!q||q.includes(model.items[e.id].ch))
+  data.sort((a,b)=>Number(!!b.crop)-Number(!!a.crop)||b.edge.score-a.edge.score)
+  const count=data.filter(e=>!e.crop&&e.edge.score>=.6).length
+  list.append(el('p',data.length?'手修 '+data.filter(e=>e.crop).length+' 枚 · 优先查看 '+count+' 枚。按触边程度排序，点击可连续修框。':'未找到对应字样。'))
+  const strip=el('div',null,'bankStrip cropGrid')
+  let i=0
+  const more=button('显示更多',append)
+  function append(){
+   more.remove()
+   const end=Math.min(i+90,data.length)
+   while(i<end){
+    const e=data[i++],b=picture(e,true)
+    b.dataset.crop=e.id;b.onclick=()=>fix(e,data)
+    b.title='修字框 · '+b.title
+    b.querySelector('small').textContent=model.items[e.id].ch+' · '+(e.crop?'手修':e.edge.label||'未触边')
+    strip.append(b)
+   }
+   if(i<data.length)list.append(more)
+  }
+  list.append(strip);append();show(data[0])
+ }
  function render(){
   if(!model)return
   reflect()
   const q=query.value.trim(),{all,items,tips,donors}=model
-  choices.forEach((b,i)=>b.setAttribute('aria-pressed',String((!q||mode===3)&&mode===i)))
+  choices.forEach((b,i)=>b.setAttribute('aria-pressed',String((!q||mode>=3)&&mode===i)))
+  if(mode===4){cropList(q);return}
   if(mode===3){
    list.replaceChildren();list.scrollTop=0
    const groups=model.review.order.filter(g=>!q||q.includes(g.ch))
@@ -301,13 +372,17 @@ export function mountBank({get,edit,redraw,download,notice}){
    const plans=s.plans()
    if(!plans?.size)throw Error('暂无适合的正文。请先识别中文报刊，再试集字。')
    const items=pageItems(base.rows,s.columns,plans)
+   crops.restore(items,img,base.press)
+   const words=/chi/.test(base.press.lang)?loadCounts():null
    const rows=base.rows,values=rows.map(r=>r.value),checked=rows.map(r=>[...r.checked].join(','))
    const scan=scanPage(img,base.press)
-   const out=await analyze(scan,items,true)
+   const [out,counts]=await Promise.all([analyze(scan,items,true),words])
    if(job!==token)return
    if(rows.some((r,i)=>r.value!==values[i]||checked[i]!==[...r.checked].join(',')))throw Error('校勘稿有变化，请重新集字。')
    const all=out.filter(Boolean)
    if(!all.length)throw Error('未找到可用的汉字印迹。保留原图、标题和无可靠字框的行已略过。')
+   const unmasked=scanPage(img,null)
+   for(const e of all)e.edge=cropEdges(unmasked,e)
    const tips=all.filter(e=>e.suggest).sort((a,b)=>b.support-a.support||b.gap-a.gap)
    const donors=all.filter(e=>e.donor!=null).sort((a,b)=>out[b.donor].quality-b.quality-out[a.donor].quality+a.quality)
    const lookup=new Map()
@@ -317,11 +392,11 @@ export function mountBank({get,edit,redraw,download,notice}){
     lookup.get(row).set(t.j,e)
    }
    all.sort((a,b)=>items[a.id].ch.localeCompare(items[b.id].ch,'zh')||b.quality-a.quality)
-   model={items,out,all,donors,tips,img,scan,lookup,rows,values,checked,tiles:new Map()}
+   model={items,out,counts,all,donors,tips,img,scan,lookup,rows,values,checked,tiles:new Map()}
    model.review=reviewBank(model,key,notice)
    changed=false
    summary.textContent=all.length+' 枚　'+new Set(all.map(e=>items[e.id].ch)).size+' 字　·　'+tips.length+' 条建议　·　'+donors.length+' 处可借'
-   info.textContent='悬停看原位，双击改字。质量分衡量墨迹，嵌字仅用于自动字体。'
+   info.textContent=''
    mode=tips.length?0:donors.length?1:2
    if(!donors.length)enabled=false
    query.value='';render()
@@ -361,10 +436,13 @@ export function mountBank({get,edit,redraw,download,notice}){
    const m=review.merged(e)
    if(m)return {sources:m.sources,fits:m.fits,ink:m.canvas.toDataURL()}
   }
+  function reference({crop,...t}){
+   return crop?{...t,crop:{auto:crop.auto,removed:crop.removed}}:t
+  }
   const entries=out.filter(Boolean).map(({id,box,quality,donor,match,similarity,gap,suggest,support})=>({
-   ...items[id],id,box,quality,review:review.status(id),singleOnly:review.singleOnly.has(id),fusion:result(out[id]),endorsed:out[id].endorsed,donor,match,similarity,gap,suggest,support,ink:tile(out[id]).toDataURL()
+   ...reference(items[id]),id,box,quality,review:review.status(id),singleOnly:review.singleOnly.has(id),fusion:result(out[id]),endorsed:out[id].endorsed,donor,match,similarity,gap,suggest,support,ink:tile(out[id]).toDataURL()
   }))
-  download(new Blob([JSON.stringify({version:2,mode:enabled?(fusion?'verified':'single'):'off',name:base.name,width:base.w,height:base.h,entries})],{type:'application/json'}),base.name+'-同版字库.json')
+  download(new Blob([JSON.stringify({version:3,mode:enabled?(fusion?'verified':'single'):'off',name:base.name,width:base.w,height:base.h,entries})],{type:'application/json'}),base.name+'-同版字库.json')
  }
  return {reset,restore:()=>{if(enabled)start()},ready:()=>enabled?task:null,renderStamp,paint}
 }

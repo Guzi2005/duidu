@@ -1,8 +1,8 @@
 import {fitLine,inkSlots} from './glyph-geometry.mjs'
 import {bothLow} from './pair-align.mjs'
 // The same reviewer runs in the desk and as a portable, offline HTML file.
-export function reviewHTML(name,photo,sections,verified={},suggestions={},positions={},previous=null,hints={}){
- const payload=JSON.stringify({name,photo,sections,verified,suggestions,positions,previous,hints}).replaceAll('<','\\u003c')
+export function reviewHTML(name,photo,sections,verified={},suggestions={},positions={},previous=null,hints={},examples={}){
+ const payload=JSON.stringify({name,photo,sections,verified,suggestions,positions,previous,hints,examples}).replaceAll('<','\\u003c')
  return `<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>对读　逐字核对</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#20201e;background:#fff;font:16px/1.5 "Songti SC",SimSun,serif;height:100dvh;display:flex;flex-direction:column;--blue:#007e9a;--line:#d9d9d4}
@@ -37,16 +37,17 @@ article{background:#eeefed;border-right:1px solid var(--line)}nav,.bar,footer{pa
 <div id="meter"><div></div></div><main>
 <article><div class="bar"><span id="location"></span><span class="grow"></span><button id="zoomOut">−</button><button id="zoomIn">＋</button><button id="fit">整版</button><button id="focus">跟随字位</button></div>
 <div id="paper"><canvas id="source"></canvas><canvas id="mini" width="200"></canvas></div>
-<footer>滚轮缩放 · 拖动查看原稿 · 湖蓝色显示字位。漏字、斜排和断笔的字位可能有偏差。</footer></article>
-<aside><nav><select id="zone" aria-label="选区"></select><select id="filter" aria-label="核对范围"><option value="open">待核</option><option value="question">？存疑</option><option value="bank">同版字样</option><option value="diff">全部分歧</option><option value="gap">缺字</option><option value="done">已校</option><option value="same">一致</option><option value="all">全部</option></select><button id="defer" title="标为存疑并跳过" aria-label="标为存疑并跳过">？</button><button id="next">下一处</button></nav>
+<footer>滚轮缩放 · 拖动看原稿。<span id="exampleCredit" hidden>用例计数来自 <a href="https://github.com/hcts-hra/ecpo-data" target="_blank" rel="noopener">ECPO《晶报》</a>、<a href="https://doi.org/10.5281/zenodo.17952993" target="_blank" rel="noopener">C. Armand《申报》</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></span></footer></article>
+<aside><nav><select id="zone" aria-label="选区"></select><select id="filter" aria-label="核对范围"><option value="open">待核</option><option value="question">？存疑</option><option value="bank">同版字样</option><option value="periodical">旧报用例</option><option value="diff">全部分歧</option><option value="gap">缺字</option><option value="done">已校</option><option value="same">一致</option><option value="all">全部</option></select><button id="defer" title="标为存疑并跳过" aria-label="标为存疑并跳过">？</button><button id="next">下一处</button></nav>
 <div class="legend"><span>原字</span><span>上下文</span><span>浏览器</span><span>本机</span><span>校定</span></div>
 <div id="items"></div><div class="bar" id="status" role="status"></div><footer>单击选字，双击改字。缺表示该侧无字，采用即略去。按 1 / 2 选字，按 ? 存疑并跳过。双低分字以「？」占位，其余待核保留候选。</footer></aside></main>
 <script type="application/json" id="payload">${payload}</script><script>(${reviewApp.toString()})(${bothLow.toString()},${fitLine.toString()},${inkSlots.toString()})</script></html>`
 }
 function reviewApp(low,fitLine,inkSlots){
- const $=id=>document.getElementById(id),{name,photo,sections,verified,suggestions,positions,previous,hints}=JSON.parse($('payload').textContent)
+ const $=id=>document.getElementById(id),{name,photo,sections,verified,suggestions,positions,previous,hints,examples}=JSON.parse($('payload').textContent)
  $('name').textContent=name
  const img=new Image(),items=$('items'),filter=$('filter'),zone=$('zone'),status=t=>$('status').textContent=t
+ $('exampleCredit').hidden=!Object.keys(examples).length
  const entries=[]
  sections.forEach((s,i)=>s.cells.forEach((c,j)=>entries.push({...c,i,j,id:entries.length})))
  function applyPositions(boxes){
@@ -151,6 +152,9 @@ function reviewApp(low,fitLine,inkSlots){
   const bank=filter.querySelector('[value=bank]')
   bank.textContent='同版字样 '+entries.filter(e=>hints[e.id]&&(zone.value===''||e.i===Number(zone.value))).length
   bank.hidden=!Object.keys(hints).length
+  const paper=filter.querySelector('[value=periodical]')
+  paper.hidden=!Object.keys(examples).length
+  paper.textContent='旧报用例 '+entries.filter(e=>examples[e.id]&&(zone.value===''||e.i===Number(zone.value))).length
   $('meter').firstElementChild.style.width=100*(total-n)/Math.max(1,total)+'%'
   $('undo').disabled=!history.length
   zone.options[0].text='整版 · '+sections.length+' 框'
@@ -220,6 +224,14 @@ function reviewApp(low,fitLine,inkSlots){
   if(!mark.textContent)mark.textContent='∅'
   const text=(s,t)=>cells.slice(s,t).map((c,k)=>display(entries[e.id-e.j+s+k])).join('')
   span.append(text(Math.max(0,e.j-3),e.j),mark,text(e.j+1,e.j+5))
+  const hit=examples[e.id]
+  if(hit){
+   const badge=document.createElement('small')
+   badge.textContent='「'+hit.term+'」'+hit.label
+   badge.style.color='#006b7e'
+   badge.title='他版用例和出现次数，仅供参考。请对照原图。'
+   span.append(badge)
+  }
   return span
  }
  function thumb(e){
@@ -321,7 +333,7 @@ function reviewApp(low,fitLine,inkSlots){
  }
  function list(){
   flush();count()
-  visible=entries.filter(e=>(zone.value===''||e.i===Number(zone.value))&&({bank:!!hints[e.id],open:open(e),question:question(e),done:!open(e)&&(has(e)||Object.hasOwn(verified,e.id)),gap:!e.a||!e.b,diff:!e.same,same:e.same,all:true})[filter.value])
+  visible=entries.filter(e=>(zone.value===''||e.i===Number(zone.value))&&({periodical:!!examples[e.id],bank:!!hints[e.id],open:open(e),question:question(e),done:!open(e)&&(has(e)||Object.hasOwn(verified,e.id)),gap:!e.a||!e.b,diff:!e.same,same:e.same,all:true})[filter.value])
   items.replaceChildren();items.scrollTop=0;cursor=0;active=null;more()
   if(visible.length)select(visible[0])
   else{items.textContent='当前筛选下没有条目。';render()}

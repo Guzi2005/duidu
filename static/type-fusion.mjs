@@ -3,16 +3,16 @@
 const overlap=([l,t,r,b],[x,y,u,v])=>l<u&&x<r&&t<v&&y<b
 const clip=v=>Math.max(0,Math.min(1,v))
 
-export function cut(scan,{box:[l,t,r,b],white}){
+export function cut(scan,{box:[l,t,r,b],white,crop}){
  const width=r-l,height=b-t,alpha=new Uint8ClampedArray(width*height)
+ const gray=crop?(x,y)=>crop.gray[(y-t)*width+x-l]:(x,y)=>scan.gray[y*scan.width+x]
  let mass=0,mx=0,my=0
  for(let y=t;y<b;y++)for(let x=l;x<r;x++){
-  const z=y*scan.width+x
-  const v=clip((white-12-scan.gray[z])/(white-28))
+  const v=clip((white-12-gray(x,y))/(white-28))
   if(!v)continue
   let connected=false
   for(let j=Math.max(t,y-1);j<Math.min(y+2,b);j++)for(let k=Math.max(l,x-1);k<Math.min(x+2,r);k++)
-   if((j!==y||k!==x)&&scan.gray[j*scan.width+k]<white-65)connected=true
+   if((j!==y||k!==x)&&gray(k,j)<white-65)connected=true
   if(!connected)continue
   alpha[(y-t)*width+x-l]=v*255
   mass+=v;mx+=v*(x-l);my+=v*(y-t)
