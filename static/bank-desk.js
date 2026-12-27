@@ -70,7 +70,7 @@ export function mountBank({get,edit,redraw,download,notice}){
   reflect();redraw()
  })
  const refresh=button('重新集字',()=>start(true))
- const save=button('导出字库',exportBank)
+ const save=button('下载字库',exportBank)
  head.append(el('strong','同版集字'),summary,button('关闭',()=>dlg.close()))
  const select=el('label',null,'fuseCheck'),check=el('input')
  check.type='checkbox'

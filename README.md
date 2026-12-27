@@ -63,6 +63,8 @@ Cloudflare 仅托管浏览器应用与识别资源。书架、原图和草稿按
 
 ## 画板快捷键
 
+- 「保存」和 Ctrl+S 在当前浏览器记住本书页码和字位。校改与逐字确认会自动暂存。清除站点数据会移除这些进度。
+- 「下载」可选本页、全卷校勘稿、注音和校勘词典。双读核对页在「下载」中选择校勘稿、进度文件或离线核对页。跨设备核对时同时携带离线页和进度 JSON。
 - Ctrl+Z 撤销，Ctrl+Y 或 Ctrl+Shift+Z 重做。macOS 可使用 Command 代替 Ctrl。
 - 手写和描红时，Backspace 或 Delete 退笔，Shift+Delete 清空，Ctrl+Enter 确认选字。
 - 修形时，Delete 删选中点，Shift+Delete 删整笔。文字输入框保留系统编辑操作。

@@ -46,7 +46,7 @@ dialog::backdrop{background:#0005}dialog textarea{width:100%;min-height:200px}
 @media(max-width:800px){#name{flex-basis:50%}body{display:block}main{display:block}section{height:48dvh}header,nav{font-size:14px}#books{max-width:100%;flex-basis:100%;order:4}#details{overflow:visible}.field{grid-template-columns:48px 1fr 1fr 70px;gap:4px;font-size:14px}footer{position:sticky;bottom:0;background:white}#comment{flex-basis:100%}#progress,.hint{display:none}.bar{gap:3px;padding:4px;flex-wrap:wrap}button{padding:6px}#view{touch-action:pan-y}#view:has(img:not([hidden])){touch-action:none}}
 </style>
 <header>__BRAND__<div class="sep"></div><span id="name">扉页核验</span><small id="progress"></small>
-<button id="open">导入</button><button title="仅下载本书的文字和字段，不联网发送" id="ai">导出给 AI</button><button id="copy">复制本书</button><button class="solid" id="export">导出核验</button>
+<button id="open">导入</button><button id="copy">复制本书</button><button class="solid" id="export">下载</button>
 <input hidden type="file" id="file" accept=".json"></header>
 <nav hidden><select id="filter" aria-label="筛选"></select><input id="search" placeholder="书名、编号、ISBN"><select id="books" aria-label="选择书目"></select><div class="grow"></div><button id="prev">‹ 上一本</button><span id="pos"></span><button id="next">下一本 ›</button></nav>
 <div id="start"><h1>核对扉页与版权页</h1><p>选择同一本书的页面，核对题名、卷册、译者、版次和书号。文献与草稿留在当前浏览器。</p>

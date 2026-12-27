@@ -42,7 +42,6 @@
 #pressItem .pressLine{flex-wrap:wrap}
 #pressItem .pressLine button{white-space:normal;padding:5px 3px}
 #pressTools button,#pressZoom button{font-size:13px;padding:4px}nav{overflow-x:auto}nav button{flex:none}}
-#pressPrint{width:100%;font-size:14px;margin-top:6px;border:1px solid var(--rule)}
 
 #pressType{width:100%;margin-bottom:6px}
 #clippings .clip[draggable=true]{cursor:grab}

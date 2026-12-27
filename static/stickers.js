@@ -48,10 +48,10 @@ export function pickSticker(img,download){
  const dlg=document.createElement('dialog')
  dlg.id='pointDialog'
  dlg.setAttribute('aria-label','点取贴纸')
- dlg.innerHTML='<div class="pressTop"><strong>点取贴纸</strong><button>放大</button><button>适合窗口</button><label><input type="checkbox" checked> 点击即下载</label><span class="grow"></span><button>关闭</button></div><div id="pointGrid"><div id="pointPage"></div><aside><div id="pointResult">点一下原图里的插图</div><div class="pressTop"><button>换底色</button><button class="solid" disabled>下载 PNG</button></div><small role="status">直接从扫描图识别轮廓。相连的图案会一起提取。</small></aside></div>'
+ dlg.innerHTML='<div class="pressTop"><strong>点取贴纸</strong><button>放大</button><button>适合窗口</button><span class="grow"></span><button>关闭</button></div><div id="pointGrid"><div id="pointPage"></div><aside><div id="pointResult">点一下原图里的插图</div><div class="pressTop"><button>换底色</button><button class="solid" disabled>下载 PNG</button></div><small role="status">直接从扫描图识别轮廓。相连的图案会一起提取。</small></aside></div>'
  const [zoom,fit,exit,bg,save]=dlg.querySelectorAll('button')
  const page=dlg.querySelector('#pointPage'),result=dlg.querySelector('#pointResult'),msg=dlg.querySelector('small')
- const auto=dlg.querySelector('input'),photo=img.cloneNode()
+ const photo=img.cloneNode()
  photo.alt='点按插图提取透明贴纸';photo.draggable=false
  page.append(photo)
  document.body.append(dlg)
@@ -94,7 +94,6 @@ export function pickSticker(img,download){
      if(!file){finish('无法生成 PNG，请重试。');return}
      blob=file;save.disabled=false
      finish(c.width+' × '+c.height+' px　可继续点取其他插图')
-     if(auto.checked)download(blob,name)
     })
    }
    const c=surface(w,h),g=c.getContext('2d')

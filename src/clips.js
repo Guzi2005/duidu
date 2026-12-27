@@ -23,7 +23,6 @@ function selectClip(a){
  rows=a?page.rows.filter(r=>r.regionIndex!=null?r.regionIndex===regionIndex:inside(r.orig||r.box,a.box)):page.rows
  undo=[];redoEdits=[];pick(rows.length?0:-1,-1,false);fit()
  for(const [i,el] of [...$('clipList').children].entries())el.setAttribute('aria-current',String(i===columns(page).indexOf(a)+1))
- $('clipDownload').disabled=!a
 }
 function side(open){
  $('clippings').hidden=!open
@@ -54,11 +53,11 @@ async function showTile(t,img){
  if(innerWidth<=900)side(false)
 }
 function syncClipActions(){
- $('clipDownload').disabled=$('clipName').disabled=!currentTile
+ $('clipName').disabled=!currentTile
  $('clipPair').disabled=!currentTile||$('clipList').children.length<3
  for(const el of $('clipList').children)el.setAttribute('aria-current',String(el.dataset.key===(currentTile?.id||'')))
 }
-$('clipDownload').onclick=async()=>{
+async function downloadClip(){
  const t=currentTile
  if(t)compose(await loadScan(batch[index]),t).toBlob(blob=>download(blob,t.label+'.png'))
 }
@@ -334,7 +333,7 @@ async function proofInk(){
  return out
 }
 $('artPage').onclick=()=>openStudio({photo:$('photo'),name:page.name,press:page.press,forward:pageForward(),box:sectionBox,rows,proofInk,printPlan,download})
-$('pressPrint').onclick=async()=>{
+async function downloadPrint(){
  const out=await proofInk(),ctx=out.getContext('2d')
  ctx.globalCompositeOperation='destination-over'
  const layer=$('facsimile')

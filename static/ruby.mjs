@@ -1,3 +1,4 @@
+import {bindDownloads,downloadText} from './desk-files.mjs'
 // The offsets are UTF-16 offsets into the reviewed string, not glyph indices.
 const escapeRuby=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 export function inlineReadings(text){
@@ -75,6 +76,26 @@ export function readingPage(rows,proof,marks){
 }
 
 // An independent proof layer. The ordinary text and the reviewers' votes are never overwritten.
+function validReading(rows,m){return m.base&&rows[m.row]?.value.slice(m.start,m.end)===m.base&&(!m.tail||rows[m.row].value.startsWith(m.tail,m.end))&&(m.noteRow==null||rows[m.noteRow]?.value===m.noteText)}
+export function rubyDownloads({page,rows,proof,key,notify,marks}){
+ if(!marks){
+  try{marks=JSON.parse(localStorage.getItem('pronounce/1/'+key)||'[]')}catch{}
+ }
+ const disabled=!Array.isArray(marks)||!marks.length
+ const title=disabled?'请先在「注音」中确认读音':'仅包含已确认的注音'
+ const name=page.name+'-'+page.id+'-注音.'
+ return [
+  {label:'带注音的校勘稿',format:'HTML',disabled,title,run(){
+   if(marks.some(m=>!validReading(rows,m)))return notify('有待重选的读音，请先在「注音」中复核或撤下。')
+   const head='<!doctype html><meta charset="utf-8"><title>对读 · 注音</title><style>article{max-width:40em;margin:2em auto;font:20px/2.4 serif;white-space:pre-wrap}rt{font-size:.58em}</style>'
+   downloadText(name+'html',head+'<article>'+readingPage(rows,proof,marks)+'</article>','text/html')
+  }},
+  {label:'注音标注',format:'JSON',disabled,title,run(){
+   downloadText(name+'json',JSON.stringify({key:page.key,page:page.id,readings:marks},null,2),'application/json')
+  }}
+ ]
+}
+
 export function openRubyDesk({page,rows,index,at,image,bounds,key,proof,notify}){
  if(!rows.length||!image.naturalWidth){notify('请先识别本页并等待图像载入');return}
  const dialog=document.createElement('dialog')
@@ -96,7 +117,7 @@ export function openRubyDesk({page,rows,index,at,image,bounds,key,proof,notify})
  #rubyDesk .r-title{font-size:21px;font-weight:600;flex:1}
  #rubyDesk .msg{min-height:1.7em;color:#844022}#rubyDesk [data-r=preview]{font:19px/2.5 serif;overflow-wrap:anywhere;white-space:pre-wrap;max-height:88px;overflow:auto}
  </style>
- <section><strong class="r-title">校勘注音</strong><button data-r="html">导出本页 HTML</button><button data-r="data">导出标注</button><button data-r="close">关闭</button></section>
+ <section><strong class="r-title">校勘注音</strong><button data-r="download">下载</button><button data-r="close">关闭</button></section>
  <section><select data-r="lines" class="flex" aria-label="正文行"></select><button data-r="before">上一行</button><button data-r="after">下一行</button></section>
  <input readonly data-r="word" aria-label="选择要注音的文字">
  <p>在上行选中正文。蓝框标出对应位置，拖动原图另框小字。横排默认向上找，竖排向右找。</p>
@@ -110,10 +131,10 @@ export function openRubyDesk({page,rows,index,at,image,bounds,key,proof,notify})
  const word=find('word'),read=find('reading'),lines=find('lines'),canvas=find('scan'),g=canvas.getContext('2d')
  const store='pronounce/1/'+key
  let marks=[],current,body,roi,view,scale,job=0,drag,editing
- try{const saved=JSON.parse(localStorage.getItem(store)||'[]');if(Array.isArray(saved))marks=saved}catch{status('无法读取本机注音。请先导出再关闭。')}
- const persist=()=>{try{localStorage.setItem(store,JSON.stringify(marks));status('已单独保存在本机。纯文本导出保持原样。')}catch{status('本机存储未成功，请导出本页标注。')}}
+ try{const saved=JSON.parse(localStorage.getItem(store)||'[]');if(Array.isArray(saved))marks=saved}catch{status('无法读取本机注音。请先下载标注再关闭。')}
+ const persist=()=>{try{localStorage.setItem(store,JSON.stringify(marks));status('已单独保存在本机。下载的纯文本保持原样。')}catch{status('本机存储未成功，请下载本页标注。')}}
  const suggestions=rows.flatMap((r,row)=>inlineReadings(r.value).map(s=>({...s,row}))).concat(adjacentReadings(rows),page.readings||[])
- function valid(m){return m.base&&rows[m.row]?.value.slice(m.start,m.end)===m.base&&(!m.tail||rows[m.row].value.startsWith(m.tail,m.end))&&(m.noteRow==null||rows[m.noteRow]?.value===m.noteText)}
+ const valid=m=>validReading(rows,m)
  const clip=([x,y,a,b])=>[Math.max(0,x),Math.max(0,y),Math.min(image.naturalWidth,a),Math.min(image.naturalHeight,b)].map(Math.round)
  function paint(){
   if(!view)return
@@ -232,15 +253,7 @@ export function openRubyDesk({page,rows,index,at,image,bounds,key,proof,notify})
  }
  find('language').onchange=()=>{job++;find('alts').replaceChildren()}
  read.oninput=()=>{job++}
- function save(text,suffix,type){
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}))
-  a.download=page.name+'-'+page.id+'-注音.'+suffix;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
- }
- find('data').onclick=()=>save(JSON.stringify({key:page.key,page:page.id,readings:marks},null,2),'json','application/json')
- find('html').onclick=()=>{
-  if(marks.some(m=>!valid(m)))return status('有待重选的读音，复核或撤下后再导出。')
-  save('<!doctype html><meta charset="utf-8"><title>对读 · 注音</title><style>article{max-width:40em;margin:2em auto;font:20px/2.4 serif;white-space:pre-wrap}rt{font-size:.58em}</style><article>'+readingPage(rows,proof,marks)+'</article>','html','text/html')
- }
+ bindDownloads(find('download'),()=>rubyDownloads({page,rows,proof,key,notify:status,marks}))
  find('close').onclick=()=>dialog.close()
  dialog.onclose=()=>{job++;dialog.remove()}
  dialog.showModal();line(Math.max(0,index),at)

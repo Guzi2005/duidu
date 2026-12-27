@@ -1,5 +1,5 @@
 <dialog id="pressEdit" aria-label="报刊版面">
-<div class="pressTop"><strong>报刊版面</strong><button id="pointSticker">点取贴纸</button><button id="cutSticker">按选区提取</button><button id="artRegion">消除与嵌字</button><button id="pressImport">导入标注</button><input hidden id="markFile" type="file" accept=".json,.xml,.html,.htm,.hocr,.jsonld"><button id="pressExport">导出标注</button><span class="grow"></span><button id="pressCancel">取消</button><button class="solid" id="pressSave">识别并应用</button></div>
+<div class="pressTop"><strong>报刊版面</strong><button id="pointSticker">点取贴纸</button><button id="cutSticker">按选区提取</button><button id="artRegion">消除与嵌字</button><button id="pressImport">导入标注</button><input hidden id="markFile" type="file" accept=".json,.xml,.html,.htm,.hocr,.jsonld"><button id="pressExport">下载标注</button><span class="grow"></span><button id="pressCancel">取消</button><button class="solid" id="pressSave">识别并应用</button></div>
 <div class="pressBody">
 <section id="pressTools">
 <div class="pressLine"><label><input type="checkbox" id="quickRead" checked> 框完即识别</label><button id="clearHints">撤下建议框</button></div>
@@ -55,7 +55,7 @@
 </section></div>
 </dialog>
 <dialog id="studio" aria-label="消除与嵌字">
-<div class="pressTop"><strong>消除与嵌字</strong><button id="artOrig">原稿</button><button id="artMask">选区</button><button id="artClear">一　消除</button><button id="artSet">二　嵌字</button><span class="grow"></span><button id="artExit">关闭</button><button class="solid" id="artSave">导出底图</button></div>
+<div class="pressTop"><strong>消除与嵌字</strong><button id="artOrig">原稿</button><button id="artMask">选区</button><button id="artClear">一　消除</button><button id="artSet">二　嵌字</button><span class="grow"></span><button id="artExit">关闭</button><button class="solid" id="artSave">下载</button></div>
 <div id="artGrid"><section id="artPanel">
 <label>范围<select id="artMode"><option value="rows">已识别字位</option><option value="h">横排</option><option value="v">竖排</option><option value="top">上弧 · 顺时针</option><option value="bottom">下弧 · 逆时针</option></select></label>
 <small id="artGuide"></small>
@@ -85,7 +85,7 @@
 <label>加粗 px<input type="number" min="0" max="6" value="0" step=".25" id="artStroke"></label>
 <label>字距 px<input type="number" min="-20" max="120" value="0" id="artTrack"></label>
 </div>
-<div class="pressLine"><button id="artLayer">导出原字</button><button id="artCommit">合入底图</button><button id="artUndo">撤销合入</button></div>
+<div class="pressLine"><button id="artCommit">合入底图</button><button id="artUndo">撤销合入</button></div>
 <small id="artMsg" role="status"></small></section>
 <div id="artView"><canvas id="artCanvas"></canvas></div></div>
-<div class="pressTop"><button id="artLess">−</button><button id="artFit">适合窗口</button><button id="artMore">＋</button><span class="grow"></span><small>仅在本机处理，关闭前请导出</small></div></dialog>
+<div class="pressTop"><button id="artLess">−</button><button id="artFit">适合窗口</button><button id="artMore">＋</button><span class="grow"></span><small>仅在本机处理，关闭前请下载</small></div></dialog>

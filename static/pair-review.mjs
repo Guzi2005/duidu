@@ -1,3 +1,4 @@
+import {bindDownloads} from './desk-files.mjs'
 import {fitLine,inkSlots} from './glyph-geometry.mjs'
 import {bothLow} from './pair-align.mjs'
 // The same reviewer runs in the desk and as a portable, offline HTML file.
@@ -33,7 +34,7 @@ article{background:#eeefed;border-right:1px solid var(--line)}nav,.bar,footer{pa
 @media(max-width:510px){header .grow{display:none}#count{margin-left:auto}header strong{margin-right:8px}header{display:grid;grid-template-columns:1fr auto auto auto auto}#count{grid-column:2/-1}#undo{grid-column:2}#location{max-width:none}article .bar button{padding:3px 5px}}
 @media(max-height:560px){footer,#status{display:none}.bar,nav,.legend{padding-block:2px}}
 </style>
-<header><strong>对读</strong><span id="name"></span><span class="grow"></span><span id="count"></span><button id="undo">撤销</button><button id="load">导入</button><input hidden id="file" type="file" accept=".json"><button id="save">保存进度</button><button class="solid" id="txt">导出校稿</button></header>
+<header><strong>对读</strong><span id="name"></span><span class="grow"></span><span id="count"></span><button id="undo">撤销</button><button id="load">导入</button><input hidden id="file" type="file" accept=".json"><button id="export">下载</button><button class="solid" id="save" title="在此浏览器保存进度　Ctrl+S">保存</button></header>
 <div id="meter"><div></div></div><main>
 <article><div class="bar"><span id="location"></span><span class="grow"></span><button id="zoomOut">−</button><button id="zoomIn">＋</button><button id="fit">整版</button><button id="focus">跟随字位</button></div>
 <div id="paper"><canvas id="source"></canvas><canvas id="mini" width="200"></canvas></div>
@@ -41,9 +42,9 @@ article{background:#eeefed;border-right:1px solid var(--line)}nav,.bar,footer{pa
 <aside><nav><select id="zone" aria-label="选区"></select><select id="filter" aria-label="核对范围"><option value="open">待核</option><option value="question">？存疑</option><option value="bank">同版字样</option><option value="shape">晶报字形</option><option value="periodical">旧报用例</option><option value="diff">全部分歧</option><option value="gap">缺字</option><option value="done">已校</option><option value="same">一致</option><option value="all">全部</option></select><button id="defer" title="标为存疑并跳过" aria-label="标为存疑并跳过">？</button><button id="next">下一处</button></nav>
 <div class="legend"><span>原字</span><span>上下文</span><span>浏览器</span><span>本机</span><span>校定</span></div>
 <div id="items"></div><div class="bar" id="status" role="status"></div><footer>单击选字，双击改字。缺表示该侧无字，采用即略去。按 1 / 2 选字，按 ? 存疑并跳过。双低分字以「？」占位，其余待核保留候选。</footer></aside></main>
-<script type="application/json" id="payload">${payload}</script><script>(${reviewApp.toString()})(${bothLow.toString()},${fitLine.toString()},${inkSlots.toString()})</script></html>`
+<script type="application/json" id="payload">${payload}</script><script>(${reviewApp.toString()})(${bothLow.toString()},${fitLine.toString()},${inkSlots.toString()},${bindDownloads.toString()})</script></html>`
 }
-function reviewApp(low,fitLine,inkSlots){
+function reviewApp(low,fitLine,inkSlots,bindDownloads){
  const $=id=>document.getElementById(id),{name,photo,sections,verified,suggestions,positions,previous,hints,examples,shapes}=JSON.parse($('payload').textContent)
  $('name').textContent=name
  const img=new Image(),items=$('items'),filter=$('filter'),zone=$('zone'),status=t=>$('status').textContent=t
@@ -141,8 +142,8 @@ function reviewApp(low,fitLine,inkSlots){
   if(!Object.keys(verified).length)importReview(JSON.parse(localStorage.getItem(reviewKey)))
  }catch{}
  function persist(){
-  try{localStorage.setItem(key,JSON.stringify(choices));status('已在此浏览器保存。跨设备请导出进度。')}
-  catch{status('浏览器无法保存，请点击「保存进度」下载。')}
+  try{localStorage.setItem(key,JSON.stringify(choices));status('已自动暂存。跨设备请下载进度文件。');return true}
+  catch{status('浏览器无法保存，请从「下载」备份进度文件。');return false}
  }
  function count(){
   const left=sections.map(()=>0)
@@ -374,7 +375,10 @@ function reviewApp(low,fitLine,inkSlots){
   count();persist();update(entries[id]);if(visible.includes(entries[id]))select(entries[id])
  }
  document.onkeydown=e=>{
-  if(editor||e.isComposing||e.target.matches('select,input'))return
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){
+   e.preventDefault();if(!e.repeat&&!e.isComposing)$('save').click();return
+  }
+  if(editor||e.isComposing||e.target.matches('select,input')||e.key==='Enter'&&e.target.matches('button'))return
   if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();$('undo').click();return}
   if(!active)return
   if(e.key==='?'||e.key==='？'){
@@ -385,11 +389,33 @@ function reviewApp(low,fitLine,inkSlots){
   else if(e.key==='Enter')edit(active)
   else if(e.key==='ArrowDown'||e.key==='ArrowUp')advance(e.key==='ArrowDown'?1:-1)
  }
- function download(str,suffix){
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([str],{type:'text/plain;charset=utf-8'}));a.download=name+suffix;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),15000)
+ function download(str,suffix,type='text/plain'){
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([str],{type:type+';charset=utf-8'}));a.download=name+suffix;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),15000)
  }
- $('save').onclick=()=>{flush();download(JSON.stringify({key,choices,sections,verified,suggestions,positions},null,2),'-进度.json')}
- $('txt').onclick=()=>{
+ $('save').onclick=()=>{
+  editor?.blur();flush()
+  if(!persist())return
+  try{
+   localStorage.setItem(key+'/cursor',JSON.stringify({id:active?.id,zone:zone.value,filter:filter.value}))
+   status('已在此浏览器保存进度和位置。')
+  }catch{status('已暂存校改，未能保存位置。')}
+ }
+ function resume(){
+  let saved
+  try{saved=JSON.parse(localStorage.getItem(key+'/cursor'))}catch{}
+  if([...filter.options].some(o=>o.value===saved?.filter))filter.value=saved.filter
+  if([...zone.options].some(o=>o.value===saved?.zone))zone.value=saved.zone
+  list()
+  if(visible.includes(entries[saved?.id]))select(entries[saved.id])
+ }
+ bindDownloads($('export'),()=>[
+  {label:'校勘稿',format:'TXT',run:transcript},
+  {label:'核对进度',format:'JSON',run(){
+   flush();download(JSON.stringify({key,choices,sections,verified,suggestions,positions},null,2),'-进度.json','application/json')
+  }},
+  window.frameElement?.srcdoc&&{label:'离线核对页',format:'HTML',title:'另下载进度文件可携带本次校改',run:()=>download(window.frameElement.srcdoc,'-逐字核对.html','text/html')}
+ ])
+ function transcript(){
   flush()
   let prev=-1,line=-1,s=''
   for(const e of entries){
@@ -425,6 +451,6 @@ function reviewApp(low,fitLine,inkSlots){
  zone.add(new Option('整版',''));sections.forEach((s,i)=>zone.add(new Option(s.label,i)))
  zone.onchange=filter.onchange=list
  if(Object.keys(suggestions).length)$('status').nextElementSibling.textContent='校定栏蓝字是校读建议。单击采用，双击修改。按 ? 存疑并跳过。双低分字以「？」占位，其余待核保留候选。'
- img.onload=()=>{refit();if(previous&&entries.some(question))filter.value='question';mini.height=Math.round(200*img.height/img.width);count();list();status(migrationFailed?'旧稿有字位变动，未自动迁移，请保留旧稿。':'单击选字，双击修改。按 ? 暂留存疑，两边均低于 65 分才自动标「？」。')}
+ img.onload=()=>{refit();if(previous&&entries.some(question))filter.value='question';mini.height=Math.round(200*img.height/img.width);count();resume();status(migrationFailed?'旧稿有字位变动，未自动迁移，请保留旧稿。':'单击选字，双击修改。按 ? 暂留存疑，两边均低于 65 分才自动标「？」。')}
  img.src=photo
 }

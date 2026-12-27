@@ -128,11 +128,11 @@ __PRESS_STYLE__
 <a href="/" class="brand" style="color:inherit;text-decoration:none" title="返回书架"><svg viewBox="0 0 32 32"><path d="M1 1h13v30H1zM18 1h13v30H18z"/><path stroke="white" stroke-width="1.7" d="M5 6h5M5 11h5M5 16h5M22 6h5M22 11h5M22 16h5M22 21h5"/></svg>对读</a>
 <div class="sep"></div><div id="name"></div>
 <div id="pager"><button id="prev" data-i="left" title="上一页"></button><button id="pageList" title="切换页面"><span id="number"></span></button><button id="next" data-i="right" title="下一页"></button></div>
-<div class="sep"></div><div id="status"></div>
+<div class="sep"></div><div id="status" role="status"></div>
 <button id="metadata" class="smallhide">扉页核验</button>
 <button id="notes" data-i="note" title="校记与全文"><span class="tiny">校记</span></button>
-<button id="export" data-i="download" title="导出本页"><span class="smallhide">导出</span></button>
-<button id="save" class="solid" data-i="save">导出全卷</button>
+<button id="export" data-i="download" title="下载校勘文件" aria-label="下载"><span class="smallhide">下载</span></button>
+<button id="save" class="solid" data-i="save" aria-label="保存" aria-keyshortcuts="Control+S Meta+S" title="在此浏览器保存进度　Ctrl+S">保存</button>
 <button id="faceQuick" title="字体识别">字体识别</button><button id="settings" data-i="settings" title="设置"><span class="wide">设置</span></button><button id="help" data-i="help" title="操作说明"></button>
 </header>
 <nav>
@@ -144,7 +144,7 @@ __PRESS_STYLE__
 </div>
 <div class="row"><span class="roman">II</span><h3>校勘稿</h3><button id="wordProof" title="收录原书用词，关联 Wiki 规范词条">词典</button><button id="jpProof" title="识别手写、旧字和草写假名">日文</button><button id="rubyNotes" title="独立核对读音、假名和拼音">注音</button><button id="legend" title="分歧由浅至深，点击显隐">异读　<i style="background:var(--low)"></i><i style="background:var(--mid)"></i><i style="background:var(--high)"></i></button></div>
 </nav>
-<div id="deskSpace"><aside id="clippings" hidden><div class="row"><strong>栏目</strong><button id="clipDownload" title="下载本栏原图">存图</button><button id="clipClose" aria-label="折叠栏目">‹</button></div><button id="pressPrint">导出图文稿</button><div id="clipActions"><button id="clipName">改名</button><button id="clipPair">拼接</button></div><div id="clipList"></div></aside><main id="pages"><div class="pane"><div class="sheet" id="left"><img draggable="false" id="photo"><svg></svg></div></div><div class="pane"><div class="sheet" id="right"><canvas id="facsimile" hidden></canvas><svg></svg></div></div></main></div>
+<div id="deskSpace"><aside id="clippings" hidden><div class="row"><strong>栏目</strong><button id="clipClose" aria-label="折叠栏目">‹</button></div><div id="clipActions"><button id="clipName">改名</button><button id="clipPair">拼接</button></div><div id="clipList"></div></aside><main id="pages"><div class="pane"><div class="sheet" id="left"><img draggable="false" id="photo"><svg></svg></div></div><div class="pane"><div class="sheet" id="right"><canvas id="facsimile" hidden></canvas><svg></svg></div></div></main></div>
 __PRESS_UI__
 <footer>
 <button id="lens" title="放大原图当前行"><img id="crop" alt=""><strong id="magnification"></strong></button>
@@ -183,7 +183,7 @@ __INK_UI__
 <div class="row"><button id="defaults">恢复默认</button><span class="grow"></span><button class="solid" id="apply">应用设置</button></div>
 </dialog>
 <dialog id="dialog"><div class="row"><h3 id="heading"></h3><span class="grow"></span><button id="close" data-i="close" title="关闭"></button></div><div id="memo"></div></dialog>
-<aside id="rail" hidden></aside><div hidden id="toast"></div>
+<aside id="rail" hidden></aside><div hidden id="toast" role="status"></div>
 <script src="db.js"></script><script type="module">
 'use strict';
 const bookId=location.hash.slice(1)
@@ -200,15 +200,20 @@ link:'M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2M14 11a4 4 0 0 0-6 0l-4 4a4 4 0
 note:'M5 3h14v14l-4 4H5zM9 8h6M9 12h6M14 21v-5h5',save:'M4 3h13l4 4v14H3V3zM8 3v6h8V3M7 21v-7h10v7',
 download:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',undo:'M9 5l-6 6 6 6M3 11h11q7 0 7 8',
 reset:'M4 5v6h6M4 11a8 8 0 1 1 2 7',help:'M12 3a9 9 0 1 1-.01 0M9 9q0-3 3-3t3 3q0 2-3 3v1M12 17v.3'};
-document.querySelectorAll('[data-i]').forEach(b=>{b.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="'+icons[b.dataset.i]+'"/></svg>');if(b.title)b.setAttribute('aria-label',b.title)});
+document.querySelectorAll('[data-i]').forEach(b=>{b.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="'+icons[b.dataset.i]+'"/></svg>');if(b.title&&!b.hasAttribute('aria-label'))b.setAttribute('aria-label',b.title)});
 
-let page,index,rows,sel=-1,char=-1,linked=true,highlight=true,active=0,undo=[],redoEdits=[],timer,folder,mode='focus';
+let page,index,rows,sel=-1,char=-1,linked=true,highlight=true,active=0,undo=[],redoEdits=[],timer,mode='focus';
 const panes=[$('left'),$('right')],views=[{},{}],field=$('field'),colors=['transparent','var(--low)','var(--mid)','var(--high)'];
 const storeKey=p=>'duidu/2/'+p.key+'/'+hash(p.proof)+(p.press?'/layout-'+hash(JSON.stringify(p.rows.map(r=>[r.orig||r.box,r.text]))):''), hash=s=>{let h=0;for(const c of s)h=(h*31+c.codePointAt(0))|0;return h};
 const normalize=s=>s.replace(/\r\n?/g,'\n').replace(/^\uFEFF/,'');
 function output(p){if(p.press&&(p.press.regions.some(a=>a.rows.length)||!p.missing))return p.rows.map(r=>r.value).join('\n');let s=p.proof;for(const r of [...p.rows].sort((a,b)=>b.at-a.at))s=s.slice(0,r.at)+r.value+s.slice(r.at+r.text.length);return s}
 function notify(t){clearTimeout(timer);$('toast').textContent=t;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,3000)}
-function persist(){const base=batch[index];try{localStorage.setItem(storeKey(base),JSON.stringify({edits:base.rows.map(r=>[r.at,r.value,[...r.checked]]),saved:base.saved}));$('status').textContent=output(page)===page.saved?'已写入文件':output(page)===page.proof?'本机原稿':'浏览器草稿'}catch{$('status').textContent='仅在内存，请导出'}}
+import {bindDownloads,deskProgress,downloadText} from './desk-files.mjs'
+const progress=deskProgress({book:bookId,batch,storeKey,status:$('status'),notify})
+function persist(){return progress.persist(index)}
+$('save').onclick=()=>{
+ progress.persist(index,{row:rows[sel],char})
+}
 
 const prefsKey='duidu/preferences-v1';
 const defaults={ovis:40,rapid:40,shapeWeight:20,contrast:100,gray:false,face:'auto',skin:'mono'};
@@ -498,8 +503,10 @@ function openPage(i,view){
  panes.forEach(p=>{p.style.width=page.w+'px';p.style.height=page.h+'px';p.querySelector('svg').setAttribute('viewBox','0 0 '+page.w+' '+page.h)});
  $('rail').children[i].scrollIntoView({block:'nearest'});
  const first=rows.reduce((a,r,k)=>a<0||score(r)>score(rows[a])?k:a,-1);
- pick(first,-1,false);if(page.press||rows.some(r=>r.box[3]-r.box[1]>page.h*.14))fit();else focusBlock();
- persist();
+ const resume=progress.read()
+ const resumeHere=resume?.index===index&&page===batch[index]&&resume.row>=0
+ pick(resumeHere?resume.row:first,resumeHere?resume.char:-1,false);if(page.press||rows.some(r=>r.box[3]-r.box[1]>page.h*.14))fit();else focusBlock();
+ $('status').textContent=resumeHere?'已恢复进度':rows.some(r=>r.value!==r.text||r.checked.size)?'已恢复草稿':'本机原稿'
  if(page.missing||page.limited)notify('请查看校记，有未定位文字或识别截断');
 }
 function size(){let p=panes[0].parentElement;return [p.clientWidth,p.clientHeight]}
@@ -1020,16 +1027,25 @@ $('close').onclick=()=>$('dialog').close();
 $('metadata').hidden=batch[0].engine==='报刊'
 $('metadata').onclick=()=>location.href='/metadata?i='+index+'#'+encodeURIComponent(bookId)
 $('notes').onclick=()=>dialog('校记　'+page.id,page.note+(page.missing?'\n未定位 '+page.missing+' 字，仍保留在导出稿中。':'')+(page.limited?'\n识别长度超限，需分区重读。':'')+'\n\n本页全文\n'+output(page));
-$('help').onclick=()=>dialog('对读操作','Ctrl+Z 撤销或退笔，Ctrl+Y 或 Ctrl+Shift+Z 重做。手写时按 Backspace 退笔，Shift+Delete 清空，Ctrl+Enter 确认。输入框内使用系统文字撤销。\n\n单击原页或校勘稿上的字确认，右键查看该字候选。选择候选会替换并确认这一个字。触屏长按选字。原图按行框估算字位。拖动移动纸面，滚轮缩放，点击放大镜聚焦本行。\n\n灰底越深，分歧越大。缺字以深色提示。每个圆环表示该字的加权得票占比，来源见悬停提示。实线方框为当前选字。点击“异读”隐藏底色。\n\n点击候选只替换一个字。整行对照中可换整行。单击、选择候选或按回车确认后，自动滑到本页下一个疑字。左右键切换疑字，上下键选行，Page Up 和 Page Down 翻页。编辑时左右键移动光标，按 Esc 退出编辑。点击进度条选行，点击页码翻页。F 查看整页，G 聚焦文字块。\n\n浏览器自动暂存校改。点击左上角返回书架。导出全卷可保存全部校勘文本。');
-$('export').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([activeClip?rows.map(r=>r.value).join('\n'):output(page)],{type:'text/plain;charset=utf-8'}));a.download=page.name+'-'+page.id+'-校勘稿.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
-$('save').onclick=()=>{
- const a=document.createElement('a')
- a.href=URL.createObjectURL(new Blob([batch.map(output).join('\n\n')],{type:'text/plain;charset=utf-8'}))
- a.download=batch[0].name+'-全卷.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
-};
+$('help').onclick=()=>dialog('对读操作','Ctrl+Z 撤销或退笔，Ctrl+Y 或 Ctrl+Shift+Z 重做。手写时按 Backspace 退笔，Shift+Delete 清空，Ctrl+Enter 确认。输入框内使用系统文字撤销。\n\n单击原页或校勘稿上的字确认，右键查看该字候选。选择候选会替换并确认这一个字。触屏长按选字。原图按行框估算字位。拖动移动纸面，滚轮缩放，点击放大镜聚焦本行。\n\n灰底越深，分歧越大。缺字以深色提示。每个圆环表示该字的加权得票占比，来源见悬停提示。实线方框为当前选字。点击“异读”隐藏底色。\n\n点击候选只替换一个字。整行对照中可换整行。单击、选择候选或按回车确认后，自动滑到本页下一个疑字。左右键切换疑字，上下键选行，Page Up 和 Page Down 翻页。编辑时左右键移动光标，按 Esc 退出编辑。点击进度条选行，点击页码翻页。F 查看整页，G 聚焦文字块。\n\n校改和确认状态自动暂存在此浏览器。点「保存」或按 Ctrl+S 记住页码和字位。清除浏览器数据前，请从「下载」备份所需文件。点击左上角返回书架。');
+function rubyPage(){
+ return {page,rows,notify,key:storeKey(page)+(activeClip?'/clip/'+hash(JSON.stringify(rows.map(r=>r.box))):''),proof:page.press||activeClip?null:page.proof}
+}
+bindDownloads($('export'),()=>[
+ (activeClip||page.joined)&&{label:'当前栏目校勘稿',format:'TXT',run:()=>downloadText((activeClip?.label||page.name)+'-校勘稿.txt',rows.map(r=>r.value).join('\n'))},
+ {label:'本页校勘稿',format:'TXT',run:()=>downloadText(batch[index].name+'-'+batch[index].id+'-校勘稿.txt',output(batch[index]))},
+ batch.length>1&&{label:'全卷校勘稿',format:'TXT',run:()=>downloadText(batch[0].name+'-全卷.txt',batch.map(output).join('\n\n'))},
+ ...rubyDownloads(rubyPage()),
+ {label:'校勘词典',format:'JSON',title:'含书名与用例',run(){
+  try{downloadText('对读校勘词典.json',JSON.stringify(savedWords(batch[0].wordSeeds),null,2),'application/json')}
+  catch{notify('无法读取校勘词典。')}
+ }},
+ currentTile&&{label:'本栏原图',format:'PNG',run:downloadClip},
+ page.press&&{label:currentTile?'本栏图文稿':'本页图文稿',format:'PNG',run:downloadPrint}
+])
 import {verticalSign,cropOverrides,loadCrops} from './vertical-print.mjs'
 import {openJapaneseDesk,japaneseAlternates,recognizePen,isJapaneseMark,japaneseMarkChoices,japaneseMark,penPunctuation} from './japanese.mjs'
-import {openWordbook,rememberCorrection as recordCorrection} from './dictionary.mjs'
+import {openWordbook,savedWords,rememberCorrection as recordCorrection} from './dictionary.mjs'
 $('wordProof').onclick=async()=>{
  closeChoices()
  try{
@@ -1048,13 +1064,16 @@ $('jpProof').onclick=async()=>{
   if(target===page)openJapaneseDesk({saveBox:saveJapaneseBox,rows,index:sel,at:char,image,bounds,pick,change,reading,notify,kuzu:target.ocrLanguage?.startsWith('ja-kuzu')})
  }catch(e){notify('无法读取日文字形。'+e.message)}
 }
-import {openRubyDesk} from './ruby.mjs'
-$('rubyNotes').onclick=()=>openRubyDesk({page,rows,index:sel,at:char,image:$('photo'),bounds,
- key:storeKey(page)+(activeClip?'/clip/'+hash(JSON.stringify(rows.map(r=>r.box))):''),proof:page.press||activeClip?null:page.proof,notify})
+import {openRubyDesk,rubyDownloads} from './ruby.mjs'
+$('rubyNotes').onclick=()=>openRubyDesk({...rubyPage(),index:sel,at:char,image:$('photo'),bounds})
 document.onkeydown=e=>{
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){
+  e.preventDefault()
+  if(!e.repeat&&!e.isComposing&&!document.querySelector('dialog[open]'))$('save').click()
+  return
+ }
  if(document.getElementById('wordDesk')?.open||document.getElementById('rubyDesk')?.open||document.getElementById('jpDesk')?.open)return;
  if($('typeBank').open||$('studio').open||$('stitch').open||$('pressEdit').open||$('faceDialog').open||manual.open||modal.open||$('dialog').open||$('optionsDialog').open||e.isComposing)return;
- if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();$('save').click();return}
  const action=historyKey(e);
  if(action&&!e.defaultPrevented&&!e.target.matches('input,textarea,[contenteditable]')){
   e.preventDefault();travelEdits(action==='redo');return
@@ -1078,6 +1097,6 @@ if(batch[0].engine!=='OvisOCR3'){
  $('rapid').closest('section').hidden=true
 }
 const resumePage=sessionStorage.getItem('layoutReturn/'+bookId);sessionStorage.removeItem('layoutReturn/'+bookId)
-openPage(resumePage!==null&&batch[+resumePage]?+resumePage:batch.reduce((a,p,i)=>Math.max(0,...p.rows.map(score))>Math.max(0,...batch[a].rows.map(score))?i:a,0));
+openPage(resumePage!==null&&batch[+resumePage]?+resumePage:progress.read()?.index??batch.reduce((a,p,i)=>Math.max(0,...p.rows.map(score))>Math.max(0,...batch[a].rows.map(score))?i:a,0));
 if(sessionStorage.getItem('pressNew/'+bookId)||(page.engine==='报刊'&&!page.press&&!page.rows.length)){sessionStorage.removeItem('pressNew/'+bookId);$('layoutBtn').click()}
 </script></html>

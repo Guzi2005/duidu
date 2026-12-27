@@ -1,3 +1,4 @@
+import {bindDownloads} from './desk-files.mjs'
 import {imagePoint} from './glyph-geometry.mjs'
 import {readLocal} from './ovis.js'
 import {surface,areas,stencil,inkWindow,erase,ellipse,ringGuard} from './restore.mjs'
@@ -142,13 +143,11 @@ export async function openStudio({photo,press,rows=[],box,name,download,proofInk
   const id=++version
   stage=next
   for(const k of ['Orig','Mask','Clear','Set'])el(k).setAttribute('aria-pressed',k===stage)
-  el('Save').textContent=stage==='Set'?'导出图文稿':'导出底图'
-  el('Layer').disabled=el('Save').disabled=el('Commit').disabled=true
+  el('Commit').disabled=true
   say('')
   g.clearRect(0,0,w,h);g.drawImage(original,0,0)
-  if(stage==='Orig'){el('Layer').disabled=false;return}
+  if(stage==='Orig')return
   if(!selection)invalidate()
-  el('Layer').disabled=false
   if(stage==='Mask'){
    const tint=surface(w,h),c=tint.getContext('2d')
    c.drawImage(selection,0,0);c.globalCompositeOperation='source-in';c.fillStyle='#00b7dc50';c.fillRect(0,0,w,h);g.drawImage(tint,0,0);tint.width=0
@@ -173,7 +172,7 @@ export async function openStudio({photo,press,rows=[],box,name,download,proofInk
    if(id!==version)return
    g.drawImage(ink,0,0);ink.width=0
   }
-  el('Save').disabled=el('Commit').disabled=false
+  el('Commit').disabled=false
   say(stage==='Set'&&mode()!=='rows'&&el('Font').value==='original'?'用消除时提取的原字回嵌，忽略文字输入和字体参数。':stage==='Set'?'检查字形和边缘，合入后可继续嵌下一行。':'已按选区修补底图。可单独导出，或继续嵌字。')
  }
  for(const k of ['Orig','Mask','Clear','Set'])el(k).onclick=()=>render(k)
@@ -328,7 +327,11 @@ export async function openStudio({photo,press,rows=[],box,name,download,proofInk
   attach({box:bounds,outline,cells,text,dir,label:el('Mode').selectedOptions[0].textContent+' · '+text.slice(0,14)})
   say('已加入版面。可继续框下一段，关闭后点「识别并应用」保存。')
  }
- el('Save').onclick=()=>{
+ bindDownloads(el('Save'),()=>[
+  {label:stage==='Set'?'图文稿':'底图',format:'PNG',disabled:el('Commit').disabled,run:downloadImage},
+  {label:'原字',format:'PNG',run:downloadLayer}
+ ])
+ function downloadImage(){
   const file=name+(stage==='Set'?'-嵌字':'-底图')+'.png'
   canvas.toBlob(b=>b?download(b,file):say('图片过大，无法导出。'))
  }
@@ -339,7 +342,7 @@ export async function openStudio({photo,press,rows=[],box,name,download,proofInk
   for(let i=0;i<dst.length;i+=4)if(src.data[i]===dst[i]&&src.data[i+1]===dst[i+1]&&src.data[i+2]===dst[i+2])src.data[i+3]=0
   ctx.putImageData(src,0,0);return layer
  }
- el('Layer').onclick=()=>{
+ function downloadLayer(){
   extract().toBlob(b=>download(b,name+'-原字.png'))
  }
  el('Commit').onclick=()=>{

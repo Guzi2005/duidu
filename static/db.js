@@ -21,6 +21,7 @@ async function shelf(method,id,book){
     const last=JSON.parse(sessionStorage.getItem('duidu/import-v1'))
     if(last?.rows.some(x=>x.id.startsWith(id+'-')))sessionStorage.removeItem('duidu/import-v1')
    }catch{}
+   localStorage.removeItem('duidu/resume/1/'+id)
    for(const key of Object.keys(localStorage))if(key.includes('/'+id+'-'))localStorage.removeItem(key)
   }else query=id?books.get(id):titles.getAll()
  })

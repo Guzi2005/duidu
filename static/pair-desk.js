@@ -17,7 +17,7 @@ export function reviewSections(img,regions,rows,local){
  })
  return sections
 }
-export async function runPair({img,p,regions,selected,language,say,download,one}){
+export async function runPair({img,p,regions,selected,language,say,one}){
  const sample=!one&&p.paperSample==='sh11'&&regions.length&&regions.every(r=>r.auto&&!r.rows.length)
  const jobs=structuredClone(one?[regions[selected]]:sample?sh11Review(p.w,p.h):regions.filter(r=>r.kind==='column'))
  if(!jobs.length||jobs[0]?.kind!=='column')throw Error('请先选中文字框。')
@@ -55,9 +55,8 @@ export async function runPair({img,p,regions,selected,language,say,download,one}
  const dlg=document.createElement('dialog')
  dlg.setAttribute('aria-label','逐字双读')
  dlg.style.cssText='padding:0;width:98vw;max-width:98vw;height:96dvh;border:1px solid;overflow:hidden'
- dlg.innerHTML='<div class="pressTop"><strong>双读核对</strong><span class="grow"></span><button>下载离线核对页</button><button>关闭</button></div><iframe title="逐字核对" style="width:100%;height:calc(100% - 60px);border:none"></iframe>'
- const [save,exit]=dlg.querySelectorAll('button')
- save.onclick=()=>download(new Blob([html],{type:'text/html'}),p.name+'-逐字核对.html')
+ dlg.innerHTML='<div class="pressTop"><strong>双读核对</strong><span class="grow"></span><button>关闭</button></div><iframe title="逐字核对" style="width:100%;height:calc(100% - 60px);border:none"></iframe>'
+ const exit=dlg.querySelector('button')
  exit.onclick=()=>dlg.close();dlg.onclose=()=>dlg.remove()
  document.body.append(dlg)
  dlg.querySelector('iframe').srcdoc=html;dlg.showModal()

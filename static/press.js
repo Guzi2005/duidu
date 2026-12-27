@@ -760,7 +760,7 @@ export function mountPress({getPage,save}){
   controls.forEach(el=>el.disabled=true)
   try{
    const {runPair}=await import('./pair-desk.js')
-   reopen.onclick=await runPair({img,p,regions,selected,language:$('pressLang').value,say,download,one})
+   reopen.onclick=await runPair({img,p,regions,selected,language:$('pressLang').value,say,one})
    reopen.hidden=false
   }catch(err){say(err.message)}
   finally{busy=false;controls.forEach(el=>el.disabled=false);refresh()}

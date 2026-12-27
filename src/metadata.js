@@ -1,3 +1,4 @@
+import {bindDownloads} from './desk-files.mjs'
 const $=id=>document.getElementById(id)
 const localBooks=/*PRIVATE*/null
 let data=[],list=[],current,idx=0,records={},timer,expanded=false,mode='width',scale=1,drag
@@ -31,7 +32,7 @@ function show(i){
  clearTarget();idx=i;current=list[i];$('pos').textContent=(current?i+1:0)+' / '+list.length
  $('prev').disabled=!i;$('next').disabled=i>=list.length-1
  document.querySelector('main').hidden=!current
- for(const b of ['ai','copy','export'])$(b).disabled=!current
+ for(const b of ['copy','export'])$(b).disabled=!current
  if(!current){progress();say('无匹配书目，请调整筛选');return}
  $('books').selectedIndex=i
  try{localStorage.setItem(key+'.last',current.id)}catch{}
@@ -194,8 +195,11 @@ function download(type,entries){
  a.href=URL.createObjectURL(new Blob([JSON.stringify({version:1,type,entries},null,2)],{type:'application/json'}))
  a.download='对读-'+type+'-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
 }
-$('export').onclick=()=>download('核验',data.map(feedback))
-$('ai').onclick=()=>{download('提取',[{...feedback(current),text:current.text||'',instructions:'仅依据 text 原文，按已有结构返回含 entries 的 JSON。保留 id、title、current。填写 proposed 与逐字段原文 quotes，缺项留空。区分译本、原作、整套与分卷、版次与印次。不要返回 fields、confirmed 或 status。允许字段 '+fields.join('、')}]);say('已导出本书文字与字段，未上传。可将 AI 返回的 JSON 导入核对。')}
+bindDownloads($('export'),()=>[
+ {label:'核验结果',format:'JSON',run:()=>download('核验',data.map(feedback))},
+ {label:'给 AI 的本书资料',format:'JSON',title:'仅下载本书的文字和字段，不联网发送',run:downloadAI}
+])
+function downloadAI(){download('提取',[{...feedback(current),text:current.text||'',instructions:'仅依据 text 原文，按已有结构返回含 entries 的 JSON。保留 id、title、current。填写 proposed 与逐字段原文 quotes，缺项留空。区分译本、原作、整套与分卷、版次与印次。不要返回 fields、confirmed 或 status。允许字段 '+fields.join('、')}]);say('已导出本书文字与字段，未上传。可将 AI 返回的 JSON 导入核对。')}
 $('copy').onclick=async()=>{const x=feedback(current),s=[x.title+'（'+x.id+'） '+names[x.status],...Object.entries(x.fields).filter(([k,f])=>f.action!=='保留'||current.proposed[k]).map(([k,f])=>k+'　'+f.action+' '+f.value),x.comment].join('\n');try{await navigator.clipboard.writeText(s);say('已复制本书反馈')}catch{prompt('复制这段反馈',s)}}
 function ocrBook(id,title,text,proof=[],pageLabels=[]){
  const info=extract(text)
@@ -304,7 +308,7 @@ $('json').onclick=$('upload').onclick=()=>$('file').click()
 $('file').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;readInput(await f.text());$('input').close()}catch(e){if(!$('input').open)input();$('error').textContent=e.message}finally{e.target.value=''}}
 for(const [k,v] of Object.entries(names))$('filter').add(new Option(v,k))
 window.onresize=resize
-for(const b of ['ai','copy','export'])$(b).disabled=true
+for(const b of ['copy','export'])$(b).disabled=true
 if(localBooks){
  let last;try{last=localStorage.getItem(key+'.last')}catch{}
  $('home').hidden=true;start(localBooks,last)

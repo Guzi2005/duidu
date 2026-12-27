@@ -88,6 +88,10 @@ export function rememberCorrection({row,line,at,original,page,label}){
  if(term?.uses.size===2)return '「'+form+'」已确认 3 处，可在词典中审定。'
 }
 let cachedIndex
+export function savedWords(seeds=[]){
+ const excerpts=parseWordbook(JSON.stringify(seeds)).filter(e=>e.action==='摘录')
+ return mergeEvents(parseWordbook(localStorage.getItem(keyName)||'[]'),excerpts)
+}
 export async function openWordbook({rows,index,at,pageKey,title,field,apply,source,image,bounds,seeds=[]}){
  const wiki=source||(cachedIndex??=await fetch('./wiki-terms.json').then(r=>{if(!r.ok)throw Error('规范词表加载失败');return r.json()}))
  if(document.getElementById('wordDesk'))return
@@ -118,7 +122,7 @@ export async function openWordbook({rows,index,at,pageKey,title,field,apply,sour
  #wordDesk [hidden]{display:none!important}
  @media(max-width:630px){#wordDesk .wdCols{display:block}#wordDesk .wdBody{padding:12px}}
  </style>
- <div class="row"><h3 style="margin-right:auto">校勘词典</h3><button id="wdExport">导出</button><button id="wdImport">合并词典</button><input id="wdFile" type="file" accept=".json" hidden><button id="wdClose">关闭</button></div>
+ <div class="row"><h3 style="margin-right:auto">校勘词典</h3><button id="wdExport" title="下载校勘词典 JSON">下载</button><button id="wdImport">合并词典</button><input id="wdFile" type="file" accept=".json" hidden><button id="wdClose">关闭</button></div>
  <div class="wdBody">
   <div><div class="wdFlex"><b id="wdLine"></b><button id="wdPrev">上一行</button><button id="wdNext">下一行</button></div>
    <input readonly id="wdClip" aria-label="在行内选取原书用词">
@@ -154,8 +158,7 @@ export async function openWordbook({rows,index,at,pageKey,title,field,apply,sour
   a.href=wikiOrigin+t.href;a.target='_blank';a.rel='noopener noreferrer';a.title=t.id
  }
  // Editorial excerpts can suggest terms, but never count as confirmations.
- const excerpts=parseWordbook(JSON.stringify(seeds)).filter(e=>e.action==='摘录')
- const read=()=>mergeEvents(parseWordbook(localStorage.getItem(keyName)||'[]'),excerpts)
+ const read=()=>savedWords(seeds)
  let log=read(),terms=wordbook(log),line=Math.max(0,index),offset=0,seen='',authority=''
  const clip=el('Clip'),form=el('Form'),query=el('Query'),status=el('Status')
  const current=()=>rows[line]?.value||''
@@ -310,7 +313,7 @@ export async function openWordbook({rows,index,at,pageKey,title,field,apply,sour
   }catch{status.textContent='未能读取词典，请检查导出的 JSON。'}
   e.target.value=''
  }
- el('Info').textContent='本机保存，导出含书名与用例。规范名仅供关联，不替换原文。W&W Wiki · '+wiki.rows.length+' 条 · '+wiki.version
+ el('Info').textContent='本机保存，下载含书名与用例。规范名仅供关联，不替换原文。W&W Wiki · '+wiki.rows.length+' 条 · '+wiki.version
  el('Learn').checked=localStorage.getItem(keyName+'/learn')==='yes'
  el('Learn').onchange=e=>localStorage.setItem(keyName+'/learn',e.target.checked?'yes':'no')
  el('Close').onclick=()=>dialog.close()
