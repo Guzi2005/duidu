@@ -1,3 +1,4 @@
+import {inkSlots} from './glyph-geometry.mjs'
 import {rotation,upright} from './deskew.mjs'
 import {artInk} from './art-ink.mjs'
 import {containsCentre} from './selection.mjs'
@@ -12,12 +13,23 @@ export function cut(image,[x,y,r,b],limit=Infinity){
 }
 // Re-segment an upright CJK column using valleys in its horizontal ink projection.
 // The rotated recognizer can put adjacent characters into overlapping boxes.
-function verticalCells(g,line,n,x,y,right){
+function verticalCells(g,line,n,x,y,right,words,pad){
  const {x0,x1,y0,y1}=line,span=x1-x0,width=y1-y0
  if(!n||span<n||width<1)return
  const data=g.getImageData(right-x-y1,x0,width,span).data
  const profile=new Float32Array(span)
  for(let i=0;i<span*width;i++)if(data[i*4+1]<162)profile[Math.floor(i/width)]++
+ // When a column has a wide gap, retain the OCR's measured positions if
+ // the number of glyphs cannot be reconciled with the projection.
+ const slots=inkSlots(profile,width,n)
+ if(slots)return slots.map(([a,b])=>[right-y1,y+x0+a,right-y0,y+x0+b])
+ const symbols=words.flatMap(w=>w.symbols||[]).filter(s=>s.text.trim())
+ if(symbols.length===n&&span>width*n*1.35){
+  const ranges=symbols.map(({bbox:b})=>[Math.max(x0,b.x0-pad),Math.min(x1,b.x1-pad)])
+  if(ranges.every(([a,b],i)=>a<b&&(!i||a>=ranges[i-1][1]-width*.2))){
+   return ranges.map(([a,b])=>[right-y1,y+a,right-y0,y+b])
+  }
+ }
  const cuts=[0],pitch=span/n
  for(let j=1;j<n;j++){
   const target=pitch*j
@@ -33,6 +45,7 @@ function verticalCells(g,line,n,x,y,right){
   let a=cuts[j],b=end
   while(a<b-1&&!profile[a])a++
   while(b>a+1&&!profile[b-1])b--
+  if(b-a<=1){a=cuts[j];b=end}
   const mid=(a+b)/2,half=Math.min(width*.55,mid-cuts[j],end-mid)
   return [right-y1,y+x0+mid-half,right-y0,y+x0+mid+half]
  })
@@ -180,7 +193,7 @@ export async function recognize(image,regions,language,status,jobs=regions.filte
      const row=horizontal(language==='jpn'?{...line,text}:line,map)
      lines.push(row);continue
     }
-    const row=makeRow(text,map(line.bbox),verticalCells(g,line.bbox,Array.from(text).length,x,y,r),line.confidence)
+    const row=makeRow(text,map(line.bbox),verticalCells(g,line.bbox,Array.from(text).length,x,y,r,line.words,pad),line.confidence)
     withSymbolScores(row,line.words)
     if(vertical)row.em=Math.min(row.box[2]-row.box[0],(row.box[3]-row.box[1])/Array.from(text).length)*1.07
     lines.push(row)

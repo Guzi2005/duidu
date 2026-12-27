@@ -1,3 +1,4 @@
+import {imagePoint} from './glyph-geometry.mjs'
 import {readLocal} from './ovis.js'
 import {surface,areas,stencil,inkWindow,erase,ellipse,ringGuard} from './restore.mjs'
 import {advances,band} from './strip-match.mjs'
@@ -227,7 +228,7 @@ export async function openStudio({photo,press,rows=[],box,name,download,proofInk
   if(!el('Type').contains(e.target)){invalidate();render(stage)}
   else if(stage==='Set')render(stage)
  }
- const point=e=>{const rect=canvas.getBoundingClientRect();return [Math.round(Math.max(0,Math.min(w,(e.clientX-rect.x)/scale))),Math.round(Math.max(0,Math.min(h,(e.clientY-rect.y)/scale)))]}
+ const point=e=>imagePoint(canvas.getBoundingClientRect(),w,h,e)
  canvas.onpointerdown=e=>{
   if(mode()==='rows'||busy||e.button!==0)return
   version++;drag=point(e);canvas.setPointerCapture(e.pointerId)

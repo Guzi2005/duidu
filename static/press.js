@@ -1,4 +1,5 @@
 import './vendor/polygon.js'
+import {imagePoint} from './glyph-geometry.mjs'
 import {pickSticker,stickers} from './stickers.js'
 import {areas,inkWindow,erase,stencil} from './restore.mjs'
 import {openStudio} from './studio.js'
@@ -124,12 +125,12 @@ export function mountPress({getPage,save}){
  }
  function pathMove(e){
   const pt=point(e)
-  if(!pencil){cursor=pt;paint();return}
+  if(!pencil){cursor=pt;paintDrag();return}
   if(shaping==='rect'){
    const [a,b]=pencil.start
    path=[[a,b],[pt[0],b],pt,[a,pt[1]]]
   }else if(Math.hypot(pt[0]-path.at(-1)[0],pt[1]-path.at(-1)[1])*scale>=2.5)path.push(pt)
-  cursor=null;paint();modeUI()
+  cursor=null;paintDrag();modeUI()
  }
  function pathKey(e){
   if(!path.length)return false
@@ -170,6 +171,7 @@ export function mountPress({getPage,save}){
   say('拖框选取'+roles[$('textRole').value]+'。斜排按框内所选的半边识别。')
  }
  function highlight(row){
+  center(row.box)
   paint()
   g.save();g.fillStyle='rgba(0,171,218,.32)'
   g.beginPath()
@@ -280,7 +282,7 @@ export function mountPress({getPage,save}){
   }catch(e){if(dlg.open&&!busy)say('识别失败　'+e.message)}
   finally{running=false;if(pending.size)flush()}
  }
- dlg.addEventListener('close',()=>{clearTimeout(timer);pending.clear()})
+ dlg.addEventListener('close',()=>{clearTimeout(timer);pending.clear();cancelAnimationFrame(queuedPaint);queuedPaint=0})
  $('quickRead').onchange=()=>{if(!$('quickRead').checked)pending.clear()}
 
  function refresh(){
@@ -320,9 +322,16 @@ export function mountPress({getPage,save}){
   paint()
  }
  function center([x,y,r,b]){
-  scroll.scrollTo({left:(x+r)*scale/2-scroll.clientWidth/2,top:(y+b)*scale/2-scroll.clientHeight/2,behavior:'smooth'})
+  const frame=scroll.getBoundingClientRect(),sheet=canvas.getBoundingClientRect()
+  scroll.scrollBy({left:sheet.left-frame.left-scroll.clientLeft+(x+r)*sheet.width/(2*p.w)-scroll.clientWidth/2,
+   top:sheet.top-frame.top-scroll.clientTop+(y+b)*sheet.height/(2*p.h)-scroll.clientHeight/2,behavior:'instant'})
+ }
+ let queuedPaint=0
+ function paintDrag(){
+  if(!queuedPaint)queuedPaint=requestAnimationFrame(paint)
  }
  function paint(){
+  if(queuedPaint){cancelAnimationFrame(queuedPaint);queuedPaint=0}
   const d=canvas.width/p.w
   g.setTransform(d,0,0,d,0,0);g.drawImage(img,0,0)
   if(preview){
@@ -349,9 +358,12 @@ export function mountPress({getPage,save}){
   trace()
  }
  function zoom(amount){
-  const fit=Math.min((scroll.clientWidth-22)/p.w,(scroll.clientHeight-22)/p.h)
+  const sheet=canvas.getBoundingClientRect(),frame=scroll.getBoundingClientRect()
+  const anchor=amount&&sheet.width&&sheet.height?imagePoint(sheet,p.w,p.h,{clientX:frame.left+scroll.clientWidth/2,clientY:frame.top+scroll.clientHeight/2}):null
+  const fit=Math.max(.001,Math.min((scroll.clientWidth-22)/p.w,(scroll.clientHeight-22)/p.h))
   scale=amount?Math.min(Math.max(fit,4),Math.max(fit,scale*amount)):fit
   canvas.style.width=p.w*scale+'px';canvas.style.height=p.h*scale+'px';paint()
+  if(anchor)center([...anchor,...anchor])
  }
  function tool(k){
   kind=k
@@ -409,8 +421,7 @@ export function mountPress({getPage,save}){
   if(dlg.open&&p&&!drag&&!path.length)zoom()
  })
  const point=e=>{
-  const rect=canvas.getBoundingClientRect()
-  return [Math.round((e.clientX-rect.left)*p.w/rect.width),Math.round((e.clientY-rect.top)*p.h/rect.height)].map((v,i)=>Math.min(i?p.h:p.w,Math.max(0,v)))
+  return imagePoint(canvas.getBoundingClientRect(),p.w,p.h,e)
  }
  for(const [id,hint] of [['splitX','在选区内点击左右分栏的位置。'],['splitY','在选区内点击上下分栏的位置。'],['mergeBox','点击要合并的相邻区域。']]){
   $(id).onclick=()=>{action=id;say(hint)}
@@ -466,25 +477,37 @@ export function mountPress({getPage,save}){
  }
  canvas.onpointermove=e=>{
   if(pencil||path.length)return pathMove(e)
+  moveBox(e)
+ }
+ function moveBox(e){
   if(!drag||drag.id!==e.pointerId)return
   const [x,y]=point(e),[a,b]=drag.start,[l,t,r,v]=drag.box||[]
   if(!drag.changed&&Math.hypot(x-a,y-b)*scale<4)return
   const dx=Math.min(p.w-r,Math.max(-l,x-a)),dy=Math.min(p.h-v,Math.max(-t,y-b))
   const box=clampBox(drag.resize?[l,t,x,y]:drag.move?[l+dx,t+dy,r+dx,v+dy]:[Math.min(x,a),Math.min(y,b),Math.max(x,a),Math.max(y,b)],p.w,p.h)
-  if(!box)return
+  if(!box){
+   if(drag.changed&&e.type==='pointerup'){
+    regions=drag.before.regions;selected=drag.before.selected;drag.changed=false
+   }
+   return
+  }
   if(!drag.changed&&!drag.resize&&!drag.move){
    selected=regions.length;regions.push(newBox())
   }
-  drag.changed=true;regions[selected].box=box;paint()
+  if(drag.changed&&box.every((v,i)=>v===regions[selected].box[i]))return
+  drag.changed=true;regions[selected].box=box;paintDrag()
  }
  canvas.onpointerup=e=>{
   if(pencil){
+   if(pencil.id!==e.pointerId)return
+   pathMove(e)
    pencil=null
    if(shaping==='rect'){if(path.length>=3)finishShape();else{resetPath();paint()}}
    else if(path.length>=3&&Math.hypot(path.at(-1)[0]-path[0][0],path.at(-1)[1]-path[0][1])*scale<5)finishShape()
    return
   }
   if(!drag||drag.id!==e.pointerId)return
+  moveBox(e)
   if(drag.changed){
    regions[selected].auto=false;delete regions[selected].localReading
    past.push(drag.before);if(past.length>32)past.shift();future=[]

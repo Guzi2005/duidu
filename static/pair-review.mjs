@@ -1,3 +1,4 @@
+import {fitLine,inkSlots} from './glyph-geometry.mjs'
 import {bothLow} from './pair-align.mjs'
 // The same reviewer runs in the desk and as a portable, offline HTML file.
 export function reviewHTML(name,photo,sections,verified={},suggestions={},positions={},previous=null){
@@ -40,9 +41,9 @@ article{background:#eeefed;border-right:1px solid var(--line)}nav,.bar,footer{pa
 <aside><nav><select id="zone" aria-label="选区"></select><select id="filter" aria-label="核对范围"><option value="open">待核</option><option value="question">？存疑</option><option value="diff">全部分歧</option><option value="gap">缺字</option><option value="done">已校</option><option value="same">一致</option><option value="all">全部</option></select><button id="defer" title="标为存疑并跳过" aria-label="标为存疑并跳过">？</button><button id="next">下一处</button></nav>
 <div class="legend"><span>原字</span><span>上下文</span><span>浏览器</span><span>本机</span><span>校定</span></div>
 <div id="items"></div><div class="bar" id="status" role="status"></div><footer>单击选字，双击改字。缺表示该侧无字，采用即略去。按 1 / 2 选字，按 ? 存疑并跳过。双低分字以「？」占位，其余待核保留候选。</footer></aside></main>
-<script type="application/json" id="payload">${payload}</script><script>(${reviewApp.toString()})(${bothLow.toString()})</script></html>`
+<script type="application/json" id="payload">${payload}</script><script>(${reviewApp.toString()})(${bothLow.toString()},${fitLine.toString()},${inkSlots.toString()})</script></html>`
 }
-function reviewApp(low){
+function reviewApp(low,fitLine,inkSlots){
  const $=id=>document.getElementById(id),{name,photo,sections,verified,suggestions,positions,previous}=JSON.parse($('payload').textContent)
  $('name').textContent=name
  const img=new Image(),items=$('items'),filter=$('filter'),zone=$('zone'),status=t=>$('status').textContent=t
@@ -54,7 +55,35 @@ function reviewApp(low){
    entries[id].box=box;entries[id].estimated=true
   }
  }
- applyPositions(positions)
+ function refit(){
+  const groups=new Map()
+  for(const e of entries){
+   const key=e.i+'-'+e.line
+   if(!groups.has(key))groups.set(key,[])
+   groups.get(key).push(e)
+  }
+  const strip=document.createElement('canvas'),g=strip.getContext('2d',{willReadFrequently:true})
+  function read(x,y,w,h){
+   if(strip.width<w||strip.height<h){
+    strip.width=w;strip.height=h
+   }
+   g.fillStyle='white';g.fillRect(0,0,w,h)
+   g.drawImage(img,x,y,w,h,0,0,w,h)
+   return g.getImageData(0,0,w,h).data
+  }
+  if(!img.naturalWidth)return
+  try{
+   for(const group of groups.values()){
+    const section=sections[group[0].i]
+    if(!fitLine(group,section,read,inkSlots))continue
+    for(const e of group){
+     if(!Object.hasOwn(positions,e.id)&&e.box!==section.cells[e.j].box)positions[e.id]=e.box
+    }
+   }
+  }catch(err){console.warn('原图像素不可用，保留识别字位',err)}
+  strip.width=0
+  applyPositions(positions)
+ }
  // Projection valleys can collapse a damaged glyph to a fraction of a pixel.
  // Keep its center and pad the preview only, preserving the original OCR boxes.
  for(const e of entries){
@@ -356,6 +385,6 @@ function reviewApp(low){
  zone.add(new Option('整版',''));sections.forEach((s,i)=>zone.add(new Option(s.label,i)))
  zone.onchange=filter.onchange=list
  if(Object.keys(suggestions).length)$('status').nextElementSibling.textContent='校定栏蓝字是校读建议。单击采用，双击修改。按 ? 存疑并跳过。双低分字以「？」占位，其余待核保留候选。'
- img.onload=()=>{if(previous&&entries.some(question))filter.value='question';mini.height=Math.round(200*img.height/img.width);count();list();status(migrationFailed?'旧稿有字位变动，未自动迁移，请保留旧稿。':'单击选字，双击修改。按 ? 暂留存疑，两边均低于 65 分才自动标「？」。')}
+ img.onload=()=>{refit();if(previous&&entries.some(question))filter.value='question';mini.height=Math.round(200*img.height/img.width);count();list();status(migrationFailed?'旧稿有字位变动，未自动迁移，请保留旧稿。':'单击选字，双击修改。按 ? 暂留存疑，两边均低于 65 分才自动标「？」。')}
  img.src=photo
 }
