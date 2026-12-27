@@ -1,3 +1,4 @@
+import {cut,alignBank} from './type-fusion.mjs'
 import {areas,stencil} from './restore.mjs'
 import {buildBank} from './press-bank.mjs'
 
@@ -73,32 +74,28 @@ export function scanPage(img,press){
  c.width=0
  return {gray,width,height}
 }
-export function analyze(scan,items){
+export function analyze(scan,items,align=false){
  if(!items.length)return Promise.resolve([])
  if(items.length>18000)throw Error('字位过多，请缩小识别范围。')
- if(typeof Worker==='undefined')return Promise.resolve(buildBank({...scan,items}))
+ if(typeof Worker==='undefined'){
+  const out=buildBank({...scan,items})
+  return Promise.resolve(align?alignBank(scan,items,out):out)
+ }
  return new Promise((resolve,reject)=>{
   const worker=new Worker(new URL('./bank-worker.mjs',import.meta.url),{type:'module'})
   worker.onmessage=e=>{worker.terminate();resolve(e.data)}
   worker.onerror=()=>{worker.terminate();reject(Error('集字未完成，请重新打开集字。'))}
-  worker.postMessage({...scan,items})
+  worker.postMessage({...scan,items,align})
  })
 }
-export function stamp(scan,{box:[l,t,r,b],white}){
+export function inkCanvas({width,height,alpha}){
  const c=document.createElement('canvas')
- c.width=r-l;c.height=b-t
- const ctx=c.getContext('2d'),im=ctx.createImageData(c.width,c.height)
- for(let y=t;y<b;y++)for(let x=l;x<r;x++){
-  const i=4*((y-t)*c.width+x-l)
-  const z=y*scan.width+x
-  const a=Math.min(255,Math.max(0,255*(white-12-scan.gray[z])/(white-28)))
-  if(!a)continue
-  // Isolated specks are not stamps. Keep connected hairlines and all original antialiasing.
-  let connected=false
-  for(let j=Math.max(t,y-1);j<Math.min(y+2,b);j++)for(let k=Math.max(l,x-1);k<Math.min(x+2,r);k++)
-   if((j!==y||k!==x)&&scan.gray[j*scan.width+k]<white-65)connected=true
-  if(connected)im.data[i+3]=a
- }
+ c.width=width;c.height=height
+ const ctx=c.getContext('2d'),im=ctx.createImageData(width,height)
+ for(let i=0;i<alpha.length;i++)im.data[i*4+3]=alpha[i]
  ctx.putImageData(im,0,0)
  return c
+}
+export function stamp(scan,e){
+ return inkCanvas(cut(scan,e))
 }

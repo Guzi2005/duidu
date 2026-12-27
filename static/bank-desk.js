@@ -1,3 +1,4 @@
+import {reviewBank} from './bank-review.mjs'
 import {scanPage,pageItems,analyze,stamp} from './bank-source.mjs'
 
 const el=(tag,label,cls)=>{
@@ -23,20 +24,31 @@ export function mountBank({get,edit,redraw,download,notice}){
  left.append(context,label);right.append(tabs,list);main.append(left,right)
  const toggle=button('优样嵌字',()=>{
   enabled=!enabled
-  try{localStorage.setItem(key,enabled?'1':'0')}catch{notice('本次切换仅在当前页面有效')}
+  saveMode()
   reflect();redraw()
  })
  const refresh=button('重新集字',()=>start(true))
  const save=button('导出字库',exportBank)
  head.append(el('strong','同版集字'),summary,button('关闭',()=>dlg.close()))
- foot.append(info,refresh,save,toggle)
+ const select=el('label',null,'fuseCheck'),check=el('input')
+ check.type='checkbox'
+ select.append(check,'仅用已核，优先融合')
+ foot.append(info,select,refresh,save,toggle)
+ function saveMode(){
+  try{localStorage.setItem(key,enabled?(fusion?'2':'1'):'0')}catch{notice('本次切换仅在当前页面有效')}
+ }
+ check.onchange=()=>{
+  fusion=check.checked
+  if(enabled)saveMode()
+  reflect();redraw()
+ }
  dlg.append(head,main,foot)
- let base,key,job=0,enabled=false,model,loading=false,focus,mode=0,changed=false,task
+ let fusion=false,base,key,job=0,enabled=false,model,loading=false,focus,mode=0,changed=false,task
  function start(force=false){
   if(!loading)task=collect(force)
   return task
  }
- const choices=['纠错建议','优样嵌字','集字盘'].map((text,i)=>button(text,()=>{query.value='';mode=i;render()}))
+ const choices=['纠错建议','优样嵌字','集字盘','同字融合'].map((text,i)=>button(text,()=>{query.value='';mode=i;render()}))
  tabs.append(...choices,query)
  query.oninput=render
  function clear(){
@@ -48,15 +60,20 @@ export function mountBank({get,edit,redraw,download,notice}){
   if(base===s.base)return
   job++;base=s.base;key=s.key+'/bank';task=null
   clear();loading=false;enabled=false;changed=false;query.value=''
-  try{enabled=localStorage.getItem(key)==='1'}catch{}
+  fusion=false
+  try{const mode=localStorage.getItem(key);fusion=mode==='2';enabled=fusion||mode==='1'}catch{}
   reflect()
  }
  function reflect(){
   const on=enabled&&!!model
   open.classList.toggle('on',on)
   open.textContent=loading?'集字中':on?'集字 ✓':'集字'
-  toggle.disabled=!model||!model.donors.length||loading
-  toggle.textContent=on?'停用优样嵌字':'启用优样嵌字'
+  check.checked=fusion;check.disabled=loading||!model
+  const {fused,single}=model?.review.count()||{}
+  if(model&&mode===3&&!changed)info.textContent='已核可用　融合 '+fused+' 处 · 单枚 '+single+' 处'
+  else if(model&&!changed)info.textContent=fusion?'仅嵌已核字位 · 融合 '+fused+' 处 · 单枚 '+single+' 处':'悬停定位，双击改字。单枚模式允许未核候选。'
+  toggle.disabled=!model||loading||(!on&&(!model.donors.length||fusion&&!(fused+single)))
+  toggle.textContent=(on?'停用':'启用')+(fusion?'已核嵌字':'优样嵌字')
   toggle.className=on?'on':'solid'
   toggle.setAttribute('aria-pressed',String(on))
   save.disabled=!model||loading||changed
@@ -166,10 +183,85 @@ export function mountBank({get,edit,redraw,download,notice}){
   group.append(strip,detail)
   return group
  }
+ function fusionGroup(g){
+  const {items,out,review}=model
+  const area=el('section',null,'fuseSeries')
+  area.dataset.ch=g.ch
+  function draw(){
+   const head=el('div',null,'fuseHead'),strip=el('div',null,'bankStrip fuseStrip'),views=el('div',null,'fuseViews')
+   const ids=[...g.ids].sort((a,b)=>out[b].quality-out[a].quality)
+   const pending=ids.filter(id=>review.status(id)==='pending')
+   const ok=button(pending.length?'核准余下 '+pending.length+' 枚':'撤回本组核准',()=>{
+    if(pending.length)mark(pending,1)
+    else mark(ids.filter(id=>review.approved.has(id)),0)
+   })
+   function mark(ids,v){
+    if(changed){info.textContent='校勘稿已改，请先重新集字。';return}
+    review.set(ids,v)
+    if(!enabled&&v===1)fusion=true
+    const scroll=list.scrollTop
+    draw();reflect();if(enabled)redraw()
+    list.scrollTop=scroll
+   }
+   head.append(el('strong',g.ch),el('small',g.targets.length+' 处可借 · '+ids.length+' 枚原印'),ok)
+   for(const id of ids){
+    const e=out[id],b=picture(e,true),state=review.status(id)
+    const word=state==='confirmed'?'已核':state==='excluded'?'排除':'待核'
+    b.querySelector('small').textContent=word+' '+e.quality
+    b.dataset.state=state;b.dataset.sample=id
+    b.title='「'+g.ch+'」'+word+' · 单击'+(state==='pending'?'排除':state==='excluded'?'核准':'撤回')
+    b.setAttribute('aria-label',b.title)
+    b.onclick=()=>mark([id],state==='pending'?-1:state==='excluded'?1:0)
+    strip.append(b)
+   }
+   const ready=g.targets.filter(e=>review.usable(e,true))
+   const results=ready.filter(e=>review.merged(e))
+   const rows=ready.length?[...results,...ready.filter(e=>!review.merged(e))]:g.targets
+   let index=0
+   function showRow(){
+    const e=rows[index],merge=review.merged(e)
+    views.replaceChildren()
+    const slot=(id,title)=>{
+     const b=picture(out[id],true)
+     b.querySelector('small').textContent=title
+     return b
+    }
+    views.append(slot(e.id,'原位'),slot(e.donor,'单枚'))
+    if(merge){
+     const frame=el('div',null,'fuseTile')
+     frame.append(merge.canvas,el('small',merge.sources.length+' 枚融合'))
+     views.append(frame)
+     for(const id of merge.sources.slice(1))views.append(slot(id,'参照'))
+     const single=review.singleOnly.has(e.id)
+     const pick=button(single?'此处改用融合':'此处保留单枚',()=>{
+      review.preferSingle(e.id);showRow();reflect()
+      if(enabled&&fusion)redraw()
+     })
+     pick.className='fusePick';pick.setAttribute('aria-pressed',String(single))
+     views.append(pick)
+    }else views.append(el('small',ready.length?'独立参照不足或分歧大，保留单枚。':'请先核准原位和供字。'))
+    if(rows.length>1)views.append(button((index+1)+' / '+rows.length+'　›',()=>{index=(index+1)%rows.length;showRow()}))
+   }
+   showRow()
+   area.replaceChildren(head,strip,views)
+  }
+  draw()
+  return area
+ }
  function render(){
   if(!model)return
+  reflect()
   const q=query.value.trim(),{all,items,tips,donors}=model
-  choices.forEach((b,i)=>b.setAttribute('aria-pressed',String(!q&&mode===i)))
+  choices.forEach((b,i)=>b.setAttribute('aria-pressed',String((!q||mode===3)&&mode===i)))
+  if(mode===3){
+   list.replaceChildren();list.scrollTop=0
+   const groups=model.review.order.filter(g=>!q||q.includes(g.ch))
+   if(changed){list.append(el('p','校勘稿已改，请先重新集字。'));return}
+   if(!groups.length){list.append(el('p','没有可借的同字印迹。'));return}
+   list.append(el('p','逐枚看原图，先点错字或串字排除，再核准余下字样。每处用 3 至 7 枚同字融合，原位不参与。点击已排除的字可单独核准。'))
+   for(const g of groups)list.append(fusionGroup(g))
+   show(groups[0].targets[0]);return
+  }
   const shown=(q?all.filter(e=>q.includes(items[e.id].ch)):[tips,donors,all][mode]).filter(e=>valid(e)&&(!e.suggest||valid(model.out[e.match]))&&(e.donor==null||valid(model.out[e.donor])))
   list.replaceChildren();list.scrollTop=0
   if(!shown.length){list.append(el('p',q?'未找到对应字样。':'没有符合条件的字位。'));return}
@@ -211,7 +303,7 @@ export function mountBank({get,edit,redraw,download,notice}){
    const items=pageItems(base.rows,s.columns,plans)
    const rows=base.rows,values=rows.map(r=>r.value),checked=rows.map(r=>[...r.checked].join(','))
    const scan=scanPage(img,base.press)
-   const out=await analyze(scan,items)
+   const out=await analyze(scan,items,true)
    if(job!==token)return
    if(rows.some((r,i)=>r.value!==values[i]||checked[i]!==[...r.checked].join(',')))throw Error('校勘稿有变化，请重新集字。')
    const all=out.filter(Boolean)
@@ -226,6 +318,7 @@ export function mountBank({get,edit,redraw,download,notice}){
    }
    all.sort((a,b)=>items[a.id].ch.localeCompare(items[b.id].ch,'zh')||b.quality-a.quality)
    model={items,out,all,donors,tips,img,scan,lookup,rows,values,checked,tiles:new Map()}
+   model.review=reviewBank(model,key,notice)
    changed=false
    summary.textContent=all.length+' 枚　'+new Set(all.map(e=>items[e.id].ch)).size+' 字　·　'+tips.length+' 条建议　·　'+donors.length+' 处可借'
    info.textContent='悬停看原位，双击改字。质量分衡量墨迹，嵌字仅用于自动字体。'
@@ -246,22 +339,32 @@ export function mountBank({get,edit,redraw,download,notice}){
   const target=model.lookup.get(row.sourceRow||row)?.get(j)
   if(!target||!valid(target))return ''
   const donor=model.out[target.donor]
-  if(!valid(donor)||model.items[donor.id].ch!==ch)return ''
-  const [l,t,r,b]=box,canvas=tile(donor)
-  donor.url??=canvas.toDataURL()
-  return '<image class="glyph" aria-label="'+ch+'" data-stamp="'+donor.id+'" x="'+l+'" y="'+t+'" width="'+(r-l)+'" height="'+(b-t)+'" preserveAspectRatio="none" '+(light?'style="filter:invert(1)" ':'')+'href="'+donor.url+'"/>'
+  if(!valid(donor)||model.items[donor.id].ch!==ch||!model.review.usable(target,fusion))return ''
+  const merge=fusion&&!model.review.singleOnly.has(target.id)&&model.review.merged(target)
+  if(merge&&!merge.sources.every(id=>valid(model.out[id])))return ''
+  const [l,t,r,b]=box,canvas=merge?merge.canvas:tile(donor)
+  const src=merge||donor
+  src.url??=canvas.toDataURL()
+  return '<image class="glyph" aria-label="'+ch+'" data-stamp="'+donor.id+'"'+(merge?' data-fused="'+target.id+'"':'')+' x="'+l+'" y="'+t+'" width="'+(r-l)+'" height="'+(b-t)+'" preserveAspectRatio="none" '+(light?'style="filter:invert(1)" ':'')+'href="'+src.url+'"/>'
  }
  function paint(ctx,img){
   if(!model)return
-  ctx.drawImage(tile(model.out[Number(img.dataset.stamp)]),...['x','y','width','height'].map(k=>Number(img.getAttribute(k))))
+  const fused=img.dataset.fused
+  const canvas=fused==null?tile(model.out[Number(img.dataset.stamp)]):model.review.merged(model.out[Number(fused)]).canvas
+  ctx.drawImage(canvas,...['x','y','width','height'].map(k=>Number(img.getAttribute(k))))
  }
  function exportBank(){
   if(!model||changed)return
-  const {items,out}=model
+  const {items,out,review}=model
+  function result(e){
+   if(e.donor==null)return
+   const m=review.merged(e)
+   if(m)return {sources:m.sources,fits:m.fits,ink:m.canvas.toDataURL()}
+  }
   const entries=out.filter(Boolean).map(({id,box,quality,donor,match,similarity,gap,suggest,support})=>({
-   ...items[id],id,box,quality,endorsed:out[id].endorsed,donor,match,similarity,gap,suggest,support,ink:tile(out[id]).toDataURL()
+   ...items[id],id,box,quality,review:review.status(id),singleOnly:review.singleOnly.has(id),fusion:result(out[id]),endorsed:out[id].endorsed,donor,match,similarity,gap,suggest,support,ink:tile(out[id]).toDataURL()
   }))
-  download(new Blob([JSON.stringify({version:1,name:base.name,width:base.w,height:base.h,entries})],{type:'application/json'}),base.name+'-同版字库.json')
+  download(new Blob([JSON.stringify({version:2,mode:enabled?(fusion?'verified':'single'):'off',name:base.name,width:base.w,height:base.h,entries})],{type:'application/json'}),base.name+'-同版字库.json')
  }
  return {reset,restore:()=>{if(enabled)start()},ready:()=>enabled?task:null,renderStamp,paint}
 }

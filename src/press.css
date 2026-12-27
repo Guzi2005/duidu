@@ -164,3 +164,25 @@
 #typeBank .bankStrip button:hover,#typeBank .bankEntry button:hover{background:#c0eef8;color:#111}
 #typeBank .bankTabs button[aria-pressed=true]{background:var(--ink);color:white}
 @media(max-width:1090px){nav:has(#bankBtn:not([hidden])){overflow-x:auto}nav:has(#bankBtn:not([hidden])) button{flex:none}}
+
+.fuseCheck,.fuseHead,.fuseViews,.fuseViews button:has(canvas),.fuseTile{display:flex;align-items:center;gap:6px}
+.fuseCheck{font-size:14px;cursor:pointer}.fuseCheck input{accent-color:#00798c}
+.fuseSeries{border-top:1px solid var(--rule);padding:9px 12px}
+.fuseHead strong{font:24px SimSun,serif}.fuseHead small{flex:1}
+.fuseHead button{color:#006879}
+.fuseStrip{gap:3px;padding:8px 0;border:0}
+.fuseStrip button{padding:4px}.fuseStrip canvas{width:52px;height:52px}
+.fuseStrip button[data-state=confirmed]{background:#ddf6fa}
+.fuseStrip button[data-state=excluded] canvas{opacity:.36}
+.fuseStrip button[data-state=excluded] small{color:#963e22}
+.fuseViews{flex-wrap:wrap;background:#f5f7f7;padding:6px;gap:4px}
+.fuseViews button:has(canvas),.fuseTile{flex-direction:column;gap:3px;padding:4px}
+.fuseViews canvas{width:41px;height:41px;mix-blend-mode:multiply}
+.fuseViews>:nth-child(-n+3) canvas{width:62px;height:62px}
+.fuseViews small{font-size:12px;color:#475050}
+.fuseTile{background:#fff}.fuseTile small{color:#006879}
+@media(max-width:1100px){.bankTabs{flex-wrap:wrap;gap:4px}.bankTabs button{padding:5px 7px}}
+@media(max-width:760px){.fuseCheck{font-size:12px;margin-right:auto}.fuseSeries{padding:6px}.fuseStrip canvas{width:39px;height:39px}.bankTabs input{min-width:4em}.fuseViews>:nth-child(-n+3) canvas{width:48px;height:48px}.bankFoot{font-size:13px}.fuseViews canvas{width:36px;height:36px}}
+.fuseViews .fusePick{font-size:13px;color:#00677c;margin-left:auto}
+.fusePick[aria-pressed=true]{background:#fff}
+@media(max-width:760px){.bankFoot .fuseCheck{flex-basis:100%}.bankFoot .fuseCheck input{margin:0 3px}}

@@ -1,2 +1,6 @@
 import {buildBank} from './press-bank.mjs'
-self.onmessage=({data})=>self.postMessage(buildBank(data))
+import {alignBank} from './type-fusion.mjs'
+self.onmessage=({data})=>{
+ const out=buildBank(data)
+ self.postMessage(data.align?alignBank(data,data.items,out):out)
+}
