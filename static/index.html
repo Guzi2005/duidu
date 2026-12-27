@@ -97,7 +97,7 @@ html:not([data-press]) .pressOnly,html:not([data-press]) .papers,[data-press] .d
 <dialog id="ocrSetup" aria-labelledby="ocrHeading"><form method="dialog">
 <h2 id="ocrHeading">文字识别</h2>
 <small id="ocrSource"></small>
-<label id="engineField" hidden>识别引擎<select id="ocrEngine"><option value="ovis">OvisOCR3　本机</option><option value="ndl">NDLOCR-Lite　日文印刷 · 本机</option><option value="web">浏览器本地识别</option></select></label>
+<label id="engineField" hidden>识别引擎<select id="ocrEngine"><option value="ovis">OvisOCR3　本机</option><option value="japanese">日文印刷书　NDLOCR-Lite 主读 · OvisOCR3 复核</option><option value="ndl">NDLOCR-Lite　仅主读</option><option value="web">浏览器本地识别</option></select></label>
 <small id="localNote" hidden>仅发送到本机连接器，保留双引擎校勘结果。</small>
 <div id="languageField"><label for="ocrLanguage">识别语言</label>
 <select id="ocrLanguage" aria-label="识别语言" style="font:inherit;background:transparent;color:inherit;border:1px solid #999;padding:8px;width:100%;margin-top:5px"><option value="chi_sim+eng">中英混排</option><option value="jpn">日语 · 横排</option><option value="jpn_vert">日语 · 竖排右起</option><option value="ja-hand">日文手写 · 横排分字</option><option value="ja-hand-v">日文手写 · 竖排分字</option><option value="ja-kuzu">古籍草写假名 · 横排分字</option><option value="ja-kuzu-v">古籍草写假名 · 竖排分字</option><option value="eng">英语</option><option value="rus">俄语</option><option value="deu">德语</option><option value="fra">法语</option><option value="spa">西班牙语</option></select></div>

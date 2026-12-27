@@ -62,10 +62,10 @@ class Bridge(BaseHTTPRequestHandler):
         if not self.allowed() or not secrets.compare_digest(self.headers.get("Authorization","").encode(),("Bearer "+TOKEN).encode()):
             return self.reply(403,{})
         if self.path=="/check":
-            return self.reply(200,{"service":"OvisOCR3","busy":LOCK.locked(),"ndl":ndl.executable(ROOT).is_file()})
-        if self.path=="/ndl" and not ndl.executable(ROOT).is_file():
+            return self.reply(200,{"service":"OvisOCR3","busy":LOCK.locked(),"ndl":ndl.executable(ROOT).is_file(),"japanesePrint":ndl.executable(ROOT).is_file()})
+        if self.path in ("/ndl","/japanese") and not ndl.executable(ROOT).is_file():
             return self.reply(503,{})
-        if self.path not in ("/ocr","/ndl"):
+        if self.path not in ("/ocr","/ndl","/japanese"):
             return self.reply(404,{})
         size=self.headers.get("Content-Length","")
         if not size.isdecimal() or not 0<int(size)<=50000000:
@@ -75,7 +75,7 @@ class Bridge(BaseHTTPRequestHandler):
         try:
             self.connection.settimeout(30)
             raw=self.rfile.read(int(size))
-            result=ndl.recognize(ROOT,raw) if self.path=="/ndl" else process(raw)
+            result=process(raw) if self.path=="/ocr" else ndl.recognize(ROOT,raw,review=self.path=="/japanese")
         except Exception as e:
             print("OCR failed:",e)
             return self.reply(500,{})

@@ -143,12 +143,12 @@ if(new URLSearchParams(location.search).get('target')==='metadata'){
  document.querySelector('p.docOnly').textContent='选择同一册的图片或 PDF 页码，识别后进入扉页核验。多页可在核验时用「选页」合并。'
 }
 const connector=$('connect'),code=$('accessCode'),state=$('connection')
-let ndlReady=false
+let ndlReady=false,japanesePrint=false
 let token=sessionStorage.getItem('ovisToken')||''
 const paired=()=>{ $('batch').textContent=token?(ndlReady?'本机双引擎已接入':'OvisOCR3 已接入'):'接入本机引擎';$('disconnect').hidden=!token }
 import {localRequest} from './ovis.js'
 function disconnect(){
- ndlReady=false;token='';sessionStorage.removeItem('ovisToken');paired()
+ ndlReady=false;japanesePrint=false;token='';sessionStorage.removeItem('ovisToken');paired()
  code.value='';state.textContent='已断开本页连接。'
 }
 async function verify(key){
@@ -159,7 +159,7 @@ async function verify(key){
  try{
   const data=await localRequest(key,'check')
   if(data.service!=='OvisOCR3')throw Error('连接器版本不匹配。')
-  ndlReady=!!data.ndl;token=key;sessionStorage.setItem('ovisToken',key);paired();code.value=''
+  ndlReady=!!data.ndl;japanesePrint=!!data.japanesePrint;token=key;sessionStorage.setItem('ovisToken',key);paired();code.value=''
   state.textContent=ndlReady?'已连接 OvisOCR3 和 NDLOCR-Lite。':'已连接 OvisOCR3。安装 NDLOCR-Lite 并重启连接器后可用日文引擎。'
   $('closeConnect').textContent='完成'
  }catch(e){
@@ -185,13 +185,19 @@ if(location.hash.startsWith('#ovis=')){
  showConnect();verify(key)
 }else if(token){
  const saved=token
- localRequest(saved,'check').then(data=>{if(token===saved){ndlReady=!!data.ndl;paired()}}).catch(()=>{if(token===saved)disconnect()})
+ localRequest(saved,'check').then(data=>{if(token===saved){ndlReady=!!data.ndl;japanesePrint=!!data.japanesePrint;paired()}}).catch(()=>{if(token===saved)disconnect()})
 }
+function usePrintDefault(){
+ if($('ocrEngine').value!=='web'||!['jpn','jpn_vert'].includes($('ocrLanguage').value)||!ndlReady)return
+ $('ocrEngine').value=japanesePrint?'japanese':'ndl'
+ $('ocrEngine').onchange()
+}
+$('ocrLanguage').onchange=usePrintDefault
 $('ocrEngine').onchange=()=>{
  const engine=$('ocrEngine').value
  $('languageField').hidden=engine!=='web'
  $('localNote').hidden=engine==='web'&&ndlReady
- $('localNote').textContent=engine==='ndl'?'本机识别日文印刷体，按阅读顺序保留行框。':engine==='ovis'?'仅发送到本机连接器，保留双引擎校勘结果。':token?'本机未启用 NDLOCR-Lite，请更新连接器并安装引擎。':'启动「接入对读.cmd」后可选本机引擎。'
+ $('localNote').textContent=engine==='japanese'?'日文印刷书 · NDLOCR-Lite 主读正文和旁注，OvisOCR3 辅助复核。':engine==='ndl'?'本机识别日文印刷体，按阅读顺序保留行框。':engine==='ovis'?'仅发送到本机连接器，保留双引擎校勘结果。':token?'本机未启用 NDLOCR-Lite，请更新连接器并安装引擎。':'启动「接入对读.cmd」后可选本机引擎。'
 }
 
 for(const key of ['files','folder'])$(key).onchange=e=>{
@@ -247,7 +253,8 @@ async function importProof(pages,getImage){
    if(r.shape)x.shape=r.shape
    return x
   })
-  return {image,rows,engine:'OvisOCR3',name:p.name,w:p.w,h:p.h,proof:p.proof,note:String(p.note||''),page:Number(p.page),limited:!!p.limited,missing:Number(p.missing)}
+  const readings=Array.isArray(p.readings)?p.readings.filter(m=>m&&Number.isInteger(m.row)&&rows[m.row]&&Number.isInteger(m.start)&&Number.isInteger(m.end)&&m.start>=0&&m.start<m.end&&typeof m.base==='string'&&typeof m.reading==='string'&&typeof m.kind==='string'&&box(m.box)&&rows[m.row].text.slice(m.start,m.end)===m.base).map(({row,start,end,base,reading,box,kind})=>({row,start,end,base,reading,box,kind})):[]
+  return {image,rows,readings,wordSeeds:Array.isArray(p.wordSeeds)?p.wordSeeds.filter(e=>e?.action==='摘录'):[],engine:['NDLOCR-Lite','NDLOCR-Lite + OvisOCR3'].includes(p.engine)?p.engine:'OvisOCR3',name:p.name,w:p.w,h:p.h,proof:p.proof,note:String(p.note||''),page:Number(p.page),limited:!!p.limited,missing:Number(p.missing)}
  }))
 }
 function selection(max){
@@ -281,7 +288,7 @@ function pickPages(name,count){
   dialog.showModal();$('range').select()
  })
 }
-async function* inputs(files){
+async function* inputs(files,printMode){
  for(const file of files){
   if(file.type==='application/pdf'||/\.pdf$/i.test(file.name)){
    const pdf=await import('/vendor/pdf.min.mjs')
@@ -289,11 +296,16 @@ async function* inputs(files){
    const task=pdf.getDocument({data:await file.arrayBuffer(),cMapUrl:'/vendor/cmaps/',cMapPacked:true,standardFontDataUrl:'/vendor/standard_fonts/',wasmUrl:'/vendor/wasm/',isEvalSupported:false});const doc=await task.promise
    try{
     for(const n of await pickPages(file.name,doc.numPages)){
-     const p=await doc.getPage(n),v=p.getViewport({scale:1}),viewport=p.getViewport({scale:2200/Math.max(v.width,v.height)})
-     const c=document.createElement('canvas');c.width=Math.ceil(viewport.width);c.height=Math.ceil(viewport.height)
-     await p.render({canvasContext:c.getContext('2d'),viewport}).promise
-     yield [file.name,await new Promise(r=>c.toBlob(r)),n]
-     p.cleanup()
+     const p=await doc.getPage(n),v=p.getViewport({scale:1})
+     const render=async hd=>{
+      const scale=hd?Math.min(4600/Math.max(v.width,v.height),Math.sqrt(15500000/(v.width*v.height))):2200/Math.max(v.width,v.height)
+      const viewport=p.getViewport({scale}),c=document.createElement('canvas')
+      c.width=Math.ceil(viewport.width);c.height=Math.ceil(viewport.height)
+      await p.render({canvasContext:c.getContext('2d'),viewport}).promise
+      return new Promise(resolve=>c.toBlob(resolve))
+     }
+     const hd=printMode()
+     try{yield [file.name,await render(hd),n,hd?null:()=>render(true)]}finally{p.cleanup()}
     }
    }finally{await task.destroy()}
   }else{
@@ -308,10 +320,13 @@ function chooseLanguage(source,previous){
  const engines=$('ocrEngine')
  engines.querySelector('[value=ovis]').disabled=!token
  engines.querySelector('[value=ndl]').disabled=!ndlReady
- engines.value=previous==='ndl'&&ndlReady?'ndl':token&&(!previous||previous==='ovis')?'ovis':'web'
+ engines.querySelector('[value=japanese]').disabled=!japanesePrint
+ const bookLanguage=previous||localStorage.getItem('duidu/last-print')
+ const japanese=['jpn','jpn_vert','ndl','japanese'].includes(bookLanguage)||(!bookLanguage&&/[ぁ-ヿ]|日本語|日文(?:印刷|书|書)/.test(source))
+ engines.value=japanese&&ndlReady?(japanesePrint?'japanese':'ndl'):token&&(!previous||previous==='ovis')?'ovis':'web'
  $('ocrEngine').onchange()
  $('ocrSource').textContent=source
- if(previous)select.value=previous
+ if(bookLanguage||japanese)select.value=japanese&&!['jpn','jpn_vert'].includes(bookLanguage)?'jpn_vert':bookLanguage
  if(!select.value)select.value='chi_sim+eng'
  dialog.returnValue=''
  $('ocrCancel').onclick=()=>dialog.close('cancel')
@@ -324,7 +339,9 @@ async function readFiles(files,originals,asPress=press,previous){
  const pages=[]
  let worker,language,localKey
  try{
-  for await(const [name,image,n] of originals||inputs(files)){
+  const printMode=()=>language==='japanese'||language==='ndl'
+  for await(const [name,input,n,highRes] of originals||inputs(files,printMode)){
+   let image=input
    if(pages.length>=20)throw Error('每批最多 20 页，请缩小选取范围。')
    const bitmap=await createImageBitmap(image),{width:w,height:h}=bitmap;bitmap.close()
    if(w*h>24000000)throw Error('请缩小至 2400 万像素以内。')
@@ -334,16 +351,19 @@ async function readFiles(files,originals,asPress=press,previous){
     bar.hidden=true
     $('message').textContent=''
     language=await chooseLanguage(name+(count>1?' 等 '+count+(originals?' 页':' 个文件'):''),previous)
+    if(!originals&&!['japanese','ovis','ndl'].includes(language))localStorage.setItem('duidu/last-print',language)
     localKey=token
     bar.hidden=false
    }
-   if(language==='ovis'||language==='ndl'){
-    const engine=language==='ndl'?'NDLOCR-Lite':'OvisOCR3'
+   if(highRes&&printMode())image=await highRes()
+   if(language==='ovis'||language==='ndl'||language==='japanese'){
+    const engine=language==='japanese'?'NDLOCR-Lite + OvisOCR3':language==='ndl'?'NDLOCR-Lite':'OvisOCR3'
     $('message').textContent='本机 '+engine+' 正在识别第 '+(pages.length+1)+' 页…'
-    const result=await localRequest(localKey,language==='ndl'?'ndl':'ocr',image)
+    const result=await localRequest(localKey,language==='ovis'?'ocr':language,image)
     const png=new Blob([Uint8Array.from(atob(result.png),c=>c.charCodeAt(0))],{type:'image/png'})
     const [item]=await importProof(result.pages,()=>png)
-    pages.push({...item,name,page:n,engine,ocrLanguage:language,...(language==='ndl'?{lang:'jpn'}:{})})
+    pages.push({...item,name,page:n,engine,ocrLanguage:language,...(language!=='ovis'?{lang:'jpn'}:{})})
+    if(!originals)localStorage.setItem('duidu/last-print',language)
     continue
    }
    if(language.startsWith('ja-')){

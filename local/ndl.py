@@ -34,10 +34,10 @@ def convert(doc, width, height):
         raise ValueError('NDLOCR-Lite found no text lines')
     return dict(id='001', w=width, h=height, proof=''.join(parts), rows=rows,
                 name='NDLOCR-Lite', engine='NDLOCR-Lite', missing=0,
-                note='NDLOCR-Lite 2.0 · 日语印刷体。框为整行检测结果，字位按行估算，注音请对照原图另核。')
+                note='NDLOCR-Lite 2.0 · 日语印刷体。竖排按墨迹估算字位，旁注候选需对照原图确认。')
 
 
-def recognize(root, raw):
+def recognize(root, raw, review=False):
     with tempfile.TemporaryDirectory(dir=root / 'temp') as folder:
         src = Path(folder) / 'input.png'
         with Image.open(io.BytesIO(raw)) as im:
@@ -49,4 +49,22 @@ def recognize(root, raw):
                         '--device', 'cpu', '--json-only'], cwd=folder, timeout=1200, check=True,
                        env={**os.environ, 'PYTHONUTF8': '1'})
         doc = json.loads((Path(folder) / 'out/input.json').read_text('utf8'))
-        return {'pages': [convert(doc, *image.size)], 'png': base64.b64encode(src.read_bytes()).decode('ascii')}
+        from japanese_print import enrich, compare_ovis
+        page=convert(doc, *image.size)
+        try:
+            enrich(page,src,executable(root).with_name('python.exe'))
+        except (OSError,ValueError,subprocess.SubprocessError) as error:
+            print('Ruby:',error)
+            page['note']+=' 旁注识别未完成。'
+        if review:
+            try:
+                subprocess.run([str(root/'runtime/venv/Scripts/python.exe'),str(root/'ocr.py'),
+                                str(src),'--max-pixels','3200000','--output',folder],
+                               cwd=root,timeout=900,check=True,env={**os.environ,'PYTHONUTF8':'1'})
+                other=(Path(folder)/'input-plain_ocr.txt').read_text('utf8')
+                count=compare_ovis(page,other)
+                page['note']+=f" OvisOCR3 复核已匹配 {count} / {len(page['rows'])} 行。"
+            except (OSError,ValueError,ImportError,subprocess.SubprocessError) as error:
+                print('Ovis:',error)
+                page['note']+=' OvisOCR3 复核未完成，已保留主读结果。'
+        return {'pages': [page], 'png': base64.b64encode(src.read_bytes()).decode('ascii')}

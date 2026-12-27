@@ -266,7 +266,7 @@ export async function japaneseManuscript(image,vertical=false,mode='hand',onProg
  return rows
 }
 
-export function openJapaneseDesk({rows,index,at,image,bounds,pick,change,reading,notify,kuzu=false}){
+export function openJapaneseDesk({saveBox,rows,index,at,image,bounds,pick,change,reading,notify,kuzu=false}){
  if(document.getElementById('jpDesk'))return
  const dialog=document.createElement('dialog')
  dialog.id='jpDesk'
@@ -299,7 +299,7 @@ export function openJapaneseDesk({rows,index,at,image,bounds,pick,change,reading
  <div class="jpView">
  <div><canvas width="420" height="420" data-j="canvas" aria-label="原图，可拖框选择单字"></canvas>
  <small style="margin-top:5px">拖框重选单字，可避开邻字或注音。</small>
- <button data-j="reset">还原字框</button></div>
+ <button data-j="keepBox">保存字框</button><button data-j="reset">还原字框</button></div>
  <div>
  <div class="jpFlex"><select data-j="mode" aria-label="选择日文识别模型"><option value="hand">手写、旧字与假名</option><option value="mark">横排与全角标点</option><option value="vmark">竖排标点</option><option value="kuzu">古籍草写假名 · 49 类</option></select></div>
  <small data-j="status" role="status"></small>
@@ -495,7 +495,7 @@ export function openJapaneseDesk({rows,index,at,image,bounds,pick,change,reading
   if(!alts.length)other.textContent='—'
   originalBox=box=initialBox(row,j,bounds(row))
   const [l,t,r,b]=box
-  const size=Math.max(r-l,b-t,8)*1.92
+  const size=Math.max(r-l,b-t,8)*3
   view=[(l+r-size)/2,(t+b-size)/2,size]
   paint();recognize()
  }
@@ -518,7 +518,19 @@ export function openJapaneseDesk({rows,index,at,image,bounds,pick,change,reading
   if(e.type==='pointercancel'||box[2]-box[0]<3||box[3]-box[1]<3)box=drag.before
   drag=null;paint();recognize()
  }
- el('reset').onclick=()=>{box=originalBox;paint();recognize()}
+ el('keepBox').hidden=!saveBox
+ el('keepBox').onclick=()=>{
+  const [i,j]=positions[pos]
+  if(box===originalBox){el('note').textContent='请在原图上拖出新字框。';return}
+  const result=saveBox(rows[i],j,[...box])
+  originalBox=box;el('note').textContent=result
+ }
+ el('reset').onclick=()=>{
+  if(!saveBox){box=originalBox;paint();recognize();return}
+  const [i,j]=positions[pos]
+  const result=saveBox(rows[i],j,null)
+  display();el('note').textContent=result
+ }
  el('prev').onclick=()=>{pos--;display()};el('next').onclick=()=>{pos++;display()}
  el('apply').onclick=()=>apply(el('manual').value)
  el('manual').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)el('apply').click()}

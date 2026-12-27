@@ -449,7 +449,7 @@ batch.forEach((p,i)=>{
    if(Array.isArray(e[2]))e[2]=e[2].filter(j=>j!==k).map(j=>j>k?j-diff:j)
   }
  }
- r.flags=r.heat;r.value=e?.[1]??r.text;r.checked=new Set(Array.isArray(e?.[2])?e[2]:e?.[2]?Array.from(r.value,(_,j)=>j):[])});
+ loadCrops(r,cropKey(p,r));r.flags=r.heat;r.value=e?.[1]??r.text;r.checked=new Set(Array.isArray(e?.[2])?e[2]:e?.[2]?Array.from(r.value,(_,j)=>j):[])});
  const b=document.createElement('button');b.innerHTML='<img loading="lazy" src="'+p.url+'"><i></i><span>'+p.id+'</span>';b.title=pageTitle(p);b.onclick=()=>{$('dialog').close();openPage(i)};$('rail').append(b);
 });
 import {attachReadings} from './ndl.mjs'
@@ -512,7 +512,7 @@ const marks=panes.map(p=>['row','char'].map(type=>{
 function markTarget(){
  const r=rows[sel];if(!r)return null;
  const [x,y,a,b]=r.box,[l,t,u,v]=bounds(r)[char]||r.box;
- const printed=proofGeometry.get(r),line=[page.press?x:0,y,page.press?a:page.w,b]
+ const printed=proofGeometry.get(r),line=page.press||b-y>a-x?[x,y,a,b]:[0,y,page.w,b]
  return [...line,l,t,u,v,...(printed?.row||line),...(printed?.boxes[char]||[l,t,u,v])]
 }
 function paintMark(mark){
@@ -613,7 +613,28 @@ function visibleHeat(r){
  const map=sourceMap(r);
  return map.map(i=>i<0?1:r.heat[i])
 }
+function cropKey(p,r){return storeKey(p)+'/jp-crop/'+r.at+'/'+hash(JSON.stringify(r.box))}
+function saveJapaneseBox(row,j,box){
+ const at=sourceMap(row)[j]
+ if(!Number.isInteger(at)||at<0)return '新增字没有对应原字，无法保存字框。'
+ const crops={...row.jpCrops}
+ if(box)crops[at]=box
+ else delete crops[at]
+ try{
+  const k=cropKey(page,row)
+  if(Object.keys(crops).length)localStorage.setItem(k,JSON.stringify(crops))
+  else localStorage.removeItem(k)
+ }catch{return '浏览器存储不足，未保存。'}
+ if(Object.keys(crops).length)row.jpCrops=crops
+ else delete row.jpCrops
+ update()
+ return box?'字框已保存，只调整这一处。':'已恢复自动字框。'
+}
 function bounds(r){
+ const auto=automaticBounds(r)
+ return r.jpCrops?cropOverrides(r,auto,sourceMap(r)):auto
+}
+function automaticBounds(r){
  const chars=Array.from(r.value);
  const src=r.projected||printPlan.get(r)?.cells||r.cells||divide(r.box,Array.from(r.text));
  if(r.value===r.text)return src;
@@ -682,14 +703,9 @@ function draw(){
   const imprint=bank.renderStamp(r,j,c,q,heat===3)
   if(imprint){right+=imprint;return}
  }
- if((plan?plan.vertical:r.box[3]-r.box[1]>r.box[2]-r.box[0])&&isJapaneseMark(c)&&japaneseMark(c)===c){
-  const em=plan?fs:r.box[2]-r.box[0],tight=Math.min(u-l,v-t)<em*.62;
-  const cx=(l+u)/2,cy=(t+v)/2;
-  const size=tight?Math.min(em,Math.max(u-l,v-t)*(/^[。、，．・]$/.test(c)?3:1.28)):fs;
-  const corner=tight&&/^[。、，．・]$/.test(c)&&c!=='・';
-  const dx=corner?-.28*size:0,dy=corner?.28*size:0;
-  right+='<text class="glyph" lang="ja" style="writing-mode:vertical-rl;text-orientation:mixed;font-family:'+esc(font).replaceAll('"','&quot;')+';fill:'+(heat===3?'white':'#111')+'" text-anchor="middle" x="'+(cx+dx)+'" y="'+(cy+dy)+'" font-size="'+size+'">'+esc(c)+'</text>';
-  return
+ if((plan?plan.vertical:r.box[3]-r.box[1]>r.box[2]-r.box[0])&&isJapaneseMark(c)){
+  const sign=verticalSign(japaneseMark(c),q,plan?fs:r.box[2]-r.box[0],heat===3?'white':'#111',esc(font).replaceAll('"','&quot;'))
+  if(sign){right+=sign;return}
  }
  if(!plan&&r.cells&&!r.em&&c===original[j]&&chars.length===original.length&&['Tesseract','报刊'].includes(page.engine)&&u>l&&v>t){
   right+=fittedGlyph(c,font,q,heat===3?'white':'#111')
@@ -872,7 +888,7 @@ $('counter').onclick=()=>{
 $('sources').onclick=()=>{
  const r=rows[sel];if(!r)return;
  dialog('整行对照　选择一行替换当前行','');
- if(!page.press&&!activeClip&&page===batch[index]&&page.engine!=='NDLOCR-Lite'&&sessionStorage.getItem('ovisToken')){
+ if(!page.press&&!activeClip&&page===batch[index]&&!page.engine?.startsWith('NDLOCR-Lite')&&sessionStorage.getItem('ovisToken')){
   const target=page
   item('NDLOCR-Lite','本机复读本页 · 只添加行框吻合的异读',()=>reread(target))
  }
@@ -964,9 +980,9 @@ panes.forEach((sheet,i)=>{
   const box=sheet.getBoundingClientRect(),z=views[i].z,x=(e.clientX-box.x)/z,y=(e.clientY-box.y)/z;
   let k=-1,j=-1,dist=Infinity;
   rows.forEach((r,n)=>{
-   const printed=i===1?proofGeometry.get(r):null;const [a,b,c,d]=printed?.row||r.box;if(!r.projected&&(x<a||x>c||y<b||y>d))return;
+   const printed=i===1?proofGeometry.get(r):null;const [a,b,c,d]=printed?.row||r.box;if(!r.jpCrops&&!r.projected&&(x<a||x>c||y<b||y>d))return;
    const chars=Array.from(r.value)
-   const pos=(printed?.boxes||bounds(r)).findIndex(([l,t,u,v],m)=>x>=l&&x<=u&&y>=t&&y<=v&&chars[m]?.trim()),dy=Math.abs((b+d)/2-y);
+   const pos=(printed?.boxes||bounds(r)).findIndex(([l,t,u,v],m)=>x>=l&&x<=u&&y>=t&&y<=v&&chars[m]?.trim()),dy=d-b>c-a?Math.abs((a+c)/2-x):Math.abs((b+d)/2-y);
    if(pos>=0&&dy<dist){k=n;j=pos;dist=dy}
   });
   return k<0?null:[k,j]
@@ -1011,12 +1027,13 @@ $('save').onclick=()=>{
  a.href=URL.createObjectURL(new Blob([batch.map(output).join('\n\n')],{type:'text/plain;charset=utf-8'}))
  a.download=batch[0].name+'-全卷.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 };
+import {verticalSign,cropOverrides,loadCrops} from './vertical-print.mjs'
 import {openJapaneseDesk,japaneseAlternates,recognizePen,isJapaneseMark,japaneseMarkChoices,japaneseMark,penPunctuation} from './japanese.mjs'
 import {openWordbook,rememberCorrection as recordCorrection} from './dictionary.mjs'
 $('wordProof').onclick=async()=>{
  closeChoices()
  try{
-  await openWordbook({rows,index:sel,at:char,pageKey:storeKey(page),title:page.name+' · '+page.id,field,image:$('photo'),bounds,
+  await openWordbook({rows,index:sel,at:char,seeds:batch[0].wordSeeds,pageKey:storeKey(page),title:page.name+' · '+page.id,field,image:$('photo'),bounds,
    apply(i,j,value){pick(i,j,false);if(value!==null)change(value,false)}
   })
  }catch(e){notify('无法打开词典。'+e.message)}
@@ -1028,7 +1045,7 @@ $('jpProof').onclick=async()=>{
   const photo=$('photo')
   const image=photo
   if(image.decode)await image.decode()
-  if(target===page)openJapaneseDesk({rows,index:sel,at:char,image,bounds,pick,change,reading,notify,kuzu:target.ocrLanguage?.startsWith('ja-kuzu')})
+  if(target===page)openJapaneseDesk({saveBox:saveJapaneseBox,rows,index:sel,at:char,image,bounds,pick,change,reading,notify,kuzu:target.ocrLanguage?.startsWith('ja-kuzu')})
  }catch(e){notify('无法读取日文字形。'+e.message)}
 }
 import {openRubyDesk} from './ruby.mjs'

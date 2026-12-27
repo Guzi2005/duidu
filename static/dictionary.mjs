@@ -2,7 +2,7 @@
 const keyName='duidu/dictionary-v1'
 const wikiOrigin='https://ww-wiki.fluorescentmice.fun/'
 const positive=['确认','订正']
-const actions=[...positive,'跳过','驳回','审定','退回','移除','关联']
+const actions=[...positive,'摘录','跳过','驳回','审定','退回','移除','关联']
 const clean=s=>s.trim().toLowerCase()
 const valid=(s,n)=>typeof s==='string'&&s.length<=n
 export function parseWordbook(raw){
@@ -21,9 +21,13 @@ export function wordbook(log){
  const entries=new Map()
  for(const e of log){
   if(e.action==='移除'){entries.delete(e.form);continue}
-  if(!entries.has(e.form)&&!positive.includes(e.action))continue
-  const term=entries.get(e.form)||{form:e.form,authority:'',approved:false,uses:new Map(),errors:new Set()}
+  if(!entries.has(e.form)&&!positive.includes(e.action)&&e.action!=='摘录')continue
+  const term=entries.get(e.form)||{form:e.form,authority:'',approved:false,uses:new Map(),sources:new Map(),errors:new Set()}
   const location=JSON.stringify([e.page,e.line,e.offset])
+  if(e.action==='摘录'){
+   term.sources.set(location,e)
+   if(!term.authority)term.authority=e.authority
+  }
   if(positive.includes(e.action)){
    term.uses.set(location,e)
    if(e.seen!==e.form)term.errors.add(e.seen)
@@ -84,7 +88,7 @@ export function rememberCorrection({row,line,at,original,page,label}){
  if(term?.uses.size===2)return '「'+form+'」已确认 3 处，可在词典中审定。'
 }
 let cachedIndex
-export async function openWordbook({rows,index,at,pageKey,title,field,apply,source,image,bounds}){
+export async function openWordbook({rows,index,at,pageKey,title,field,apply,source,image,bounds,seeds=[]}){
  const wiki=source||(cachedIndex??=await fetch('./wiki-terms.json').then(r=>{if(!r.ok)throw Error('规范词表加载失败');return r.json()}))
  if(document.getElementById('wordDesk'))return
  const byId=new Map(wiki.rows.map(t=>[t.id,t]))
@@ -149,7 +153,9 @@ export async function openWordbook({rows,index,at,pageKey,title,field,apply,sour
   const a=node(parent,t.name+' ↗','a')
   a.href=wikiOrigin+t.href;a.target='_blank';a.rel='noopener noreferrer';a.title=t.id
  }
- const read=()=>parseWordbook(localStorage.getItem(keyName)||'[]')
+ // Editorial excerpts can suggest terms, but never count as confirmations.
+ const excerpts=parseWordbook(JSON.stringify(seeds)).filter(e=>e.action==='摘录')
+ const read=()=>mergeEvents(parseWordbook(localStorage.getItem(keyName)||'[]'),excerpts)
  let log=read(),terms=wordbook(log),line=Math.max(0,index),offset=0,seen='',authority=''
  const clip=el('Clip'),form=el('Form'),query=el('Query'),status=el('Status')
  const current=()=>rows[line]?.value||''
@@ -255,7 +261,7 @@ export async function openWordbook({rows,index,at,pageKey,title,field,apply,sour
    if(!clean([t.form,...t.errors,t.state,ref?.name,t.authority].join(' ')).includes(q))continue
    const row=node(book);row.className='wdFlex'
    button(row,t.form,()=>{form.value=t.form;setForm()})
-   node(row,t.state+' · '+t.uses.size+' 处','small')
+   node(row,t.state+' · '+t.uses.size+' 处'+(t.sources.size?' · 摘录 '+t.sources.size:''),'small')
    link(row,ref)
    if(t.errors.size)node(row,'误识 '+[...t.errors].join('、'),'small')
    function action(label){
@@ -266,6 +272,7 @@ export async function openWordbook({rows,index,at,pageKey,title,field,apply,sour
    button(row,'用例',()=>{
     if(row.querySelector('div')){row.querySelector('div').remove();return}
     const box=node(row);box.style.width='100%'
+    for(const e of t.sources.values())node(box,'摘录 · '+e.label+' · 行 '+(e.line+1)+'　'+e.context)
     for(const e of t.uses.values())node(box,e.label+' · 行 '+(e.line+1)+'　'+e.context)
    })
    button(row,'移除',()=>{if(confirm('从本机词典移除「'+t.form+'」？保留校勘记录。'))action('移除')})
