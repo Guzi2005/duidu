@@ -59,3 +59,17 @@ test('双读保留逐字分数，忽略空白并按右起字序反转',()=>{
  assert.equal(withSymbolScores(row('甲乙'),words).scores,undefined)
  assert.equal(withSymbolScores(row('甲'),[]).scores,undefined)
 })
+import {bothLow} from '../static/pair-align.mjs'
+test('两边都有有效低分才存疑，零分有效，65 分、缺分及单边低分均不触发',()=>{
+ for(const [a,b,expected] of [[0,0,true],[64,64.999,true],[65,5,false],[4,65,false],[undefined,2,false],[1,null,false],[-1,2,false]]){
+  assert.equal(bothLow({browserScore:a,localScore:b}),expected)
+ }
+})
+test('本机分数跟随右起文字反转，缺字不借用邻字的分数',()=>{
+ const out=compareBox({...region,rtl:true},[{...row('甲丙'),scores:[98,0]}],[{text:'丙乙甲',scores:[0,40,90]}])
+ assert.deepEqual(out.cells.map(c=>[c.a,c.b,c.browserScore,c.localScore,bothLow(c)]),[
+  ['甲','甲',98,90,false],['','乙',undefined,40,false],['丙','丙',0,0,true]])
+ const old=compareBox(region,[row('甲')],['甲'])
+ assert.equal(old.cells[0].localScore,undefined)
+ assert.equal(compareBox(region,[row('甲')],[{text:'甲',scores:[12,43]}]).cells[0].localScore,undefined)
+})

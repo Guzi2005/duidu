@@ -24,7 +24,14 @@ def process(raw):
         html = (out/"index.html").read_text(encoding="utf-8")
         data = json.loads(html.split("const batch=",1)[1].split(", $=id=>document.getElementById",1)[0])
         assert len(data)==1 and str(data[0]["id"]).isdigit()
-        image = (out/str(data[0]["id"])/"source.png").read_bytes()
+        page = out/str(data[0]["id"])
+        metrics = json.loads((page/"metrics.json").read_text("utf8"))
+        text = (page/"ovis.txt").read_text("utf8").strip()
+        scores = metrics.get("charScores")
+        if scores is not None and len(scores)==len(text) and data[0]["proof"].strip()==text:
+            data[0]["charScores"]=scores
+            data[0]["scoreMethod"]=metrics.get("scoreMethod")
+        image = (page/"source.png").read_bytes()
         return {"pages":data,"png":base64.b64encode(image).decode("ascii")}
 
 class Bridge(BaseHTTPRequestHandler):

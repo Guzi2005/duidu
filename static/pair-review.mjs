@@ -1,6 +1,7 @@
+import {bothLow} from './pair-align.mjs'
 // The same reviewer runs in the desk and as a portable, offline HTML file.
-export function reviewHTML(name,photo,sections,verified={},suggestions={},positions={}){
- const payload=JSON.stringify({name,photo,sections,verified,suggestions,positions}).replaceAll('<','\\u003c')
+export function reviewHTML(name,photo,sections,verified={},suggestions={},positions={},previous=null){
+ const payload=JSON.stringify({name,photo,sections,verified,suggestions,positions,previous}).replaceAll('<','\\u003c')
  return `<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>对读　逐字核对</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#20201e;background:#fff;font:16px/1.5 "Songti SC",SimSun,serif;height:100dvh;display:flex;flex-direction:column;--blue:#007e9a;--line:#d9d9d4}
@@ -17,6 +18,7 @@ article{background:#eeefed;border-right:1px solid var(--line)}nav,.bar,footer{pa
 .row.done:not(.active){background:#f6f8f5}.row canvas{max-width:100%;width:49px}
 .row button{font-size:23px;line-height:1.4;padding:2px;min-height:40px;overflow-wrap:anywhere}
 .row button.chosen{color:#006e88;background:#d7f2f8;border-color:transparent}
+.score{display:block;font:11px/1.1 system-ui;color:#536569;font-variant-numeric:tabular-nums}
 .row button.empty{font-size:15px;color:#777}.context{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .context small{display:block;color:#777;font-size:12px;overflow:hidden;text-overflow:ellipsis}mark{background:#ade8f4;color:inherit;padding:1px 3px}
 .row .value{font-size:19px;border:none;background:transparent;color:var(--blue)}.row input{width:100%;font-size:19px;border-color:var(--blue)}
@@ -31,11 +33,11 @@ article{background:#eeefed;border-right:1px solid var(--line)}nav,.bar,footer{pa
 <footer>滚轮缩放 · 拖动查看原稿 · 湖蓝色显示字位。漏字、斜排和断笔的字位可能有偏差。</footer></article>
 <aside><nav><select id="zone" aria-label="选区"></select><select id="filter" aria-label="核对范围"><option value="open">待核</option><option value="question">？存疑</option><option value="diff">全部分歧</option><option value="gap">缺字</option><option value="done">已校</option><option value="same">一致</option><option value="all">全部</option></select><button id="defer" title="标为存疑并跳过" aria-label="标为存疑并跳过">？</button><button id="next">下一处</button></nav>
 <div class="legend"><span>原字</span><span>上下文</span><span>浏览器</span><span>本机</span><span>校定</span></div>
-<div id="items"></div><div class="bar" id="status" role="status"></div><footer>单击选字，双击改字。缺表示该侧无字，采用即略去。按 1 / 2 选字，按 ? 存疑并跳过。未核字导出为「？」。</footer></aside></main>
-<script type="application/json" id="payload">${payload}</script><script>(${reviewApp.toString()})()</script></html>`
+<div id="items"></div><div class="bar" id="status" role="status"></div><footer>单击选字，双击改字。缺表示该侧无字，采用即略去。按 1 / 2 选字，按 ? 存疑并跳过。双低分字以「？」占位，其余待核保留候选。</footer></aside></main>
+<script type="application/json" id="payload">${payload}</script><script>(${reviewApp.toString()})(${bothLow.toString()})</script></html>`
 }
-function reviewApp(){
- const $=id=>document.getElementById(id),{name,photo,sections,verified,suggestions,positions}=JSON.parse($('payload').textContent)
+function reviewApp(low){
+ const $=id=>document.getElementById(id),{name,photo,sections,verified,suggestions,positions,previous}=JSON.parse($('payload').textContent)
  $('name').textContent=name
  const img=new Image(),items=$('items'),filter=$('filter'),zone=$('zone'),status=t=>$('status').textContent=t
  const entries=[]
@@ -47,18 +49,14 @@ function reviewApp(){
   }
  }
  applyPositions(positions)
- const low=e=>Number.isFinite(e.browserScore)&&e.browserScore<65
  const autoPass=e=>e.same&&!low(e)&&!['?','？'].includes(e.a)
  const total=entries.length,auto=entries.filter(autoPass).length
  let hash=2166136261
- for(const ch of JSON.stringify(sections,(k,v)=>k==='browserScore'?undefined:v))hash=Math.imul(hash^ch.charCodeAt(0),16777619)
+ for(const ch of JSON.stringify(sections,(k,v)=>k==='browserScore'||k==='localScore'?undefined:v))hash=Math.imul(hash^ch.charCodeAt(0),16777619)
  const key='duidu-pair-v1/'+name+'/'+(hash>>>0)
  let choices={},history=[],active,visible=[],cursor=0,editor=null,scale=1,manual=false,paintToken=0
  const has=e=>Object.hasOwn(choices,e.id),value=e=>has(e)?choices[e.id]:Object.hasOwn(verified,e.id)?verified[e.id]:autoPass(e)?e.a:null,open=e=>value(e)===null
- const placeholder=c=>['?','？','□','〓','�'].includes(c)
- const question=e=>open(e)&&(has(e)||(!suggestions[e.id]&&(
-  low(e)||Object.hasOwn(verified,e.id)||(!e.a&&!e.b)||placeholder(e.a)||placeholder(e.b)
- )))
+ const question=e=>open(e)&&(has(e)||low(e))
  const display=e=>value(e)??(question(e)?'？':suggestions[e.id]||e.b||e.a||'□')
  const rect=$('paper'),canvas=$('source'),mini=$('mini'),center=[0,0]
  function valid(a,allowDeferred=false){return a&&typeof a==='object'&&Object.entries(a).every(([k,v])=>/^\d+$/.test(k)&&entries[k]&&((allowDeferred&&v===null)||typeof v==='string'&&v.length<500))}
@@ -71,10 +69,28 @@ function reviewApp(){
   Object.assign(suggestions,data.suggestions)
   if(data.positions){applyPositions(data.positions);Object.assign(positions,data.positions)}
  }
+ function migrate(old){
+  const result={}
+  for(const [id,text] of Object.entries(old)){
+   if(!Object.hasOwn(previous.move,id))throw Error('unmapped')
+   result[previous.move[id]]=text
+  }
+  return result
+ }
+ let migrationFailed=false
  const reviewKey=key+'/review'
  try{
   const a=JSON.parse(localStorage.getItem(key))
   if(valid(a,true))choices=a
+  else if(previous){
+   const saved=JSON.parse(localStorage.getItem(previous.key))
+   if(saved&&typeof saved==='object'){
+    try{
+     const migrated=migrate(saved)
+     if(valid(migrated,true))choices=migrated
+    }catch{migrationFailed=true}
+   }
+  }
   if(!Object.keys(verified).length)importReview(JSON.parse(localStorage.getItem(reviewKey)))
  }catch{}
  function persist(){
@@ -136,6 +152,7 @@ function reviewApp(){
   const cells=sections[e.i].cells
   const info=document.createElement('small')
   info.textContent=sections[e.i].label+' · '+(e.line+1)+(e.estimated?' 估位':'')
+  if(question(e)&&suggestions[e.id])info.textContent='上轮建议「'+suggestions[e.id]+'」 · '+info.textContent
   const span=document.createElement('div');span.className='context';span.append(info)
   const mark=document.createElement('mark')
   mark.textContent=display(e)
@@ -206,7 +223,14 @@ function reviewApp(){
    btn.textContent=e[side]||'缺';btn.dataset.side=side
    btn.disabled=!e.a&&!e.b
    btn.title=(side==='a'?'浏览器':'本机')+' · '+(e[side]?'单击采用，双击改字':'采用空缺，略去此位')
-   if(side==='a'&&Number.isFinite(e.browserScore))btn.title+=' · 字分 '+e.browserScore
+   const score=side==='a'?e.browserScore:e.localScore
+   btn.title+=Number.isFinite(score)?' · 字分 '+score:' · 无逐字分数'
+   if(Number.isFinite(score)){
+    const note=document.createElement('small')
+    note.textContent=String(Math.floor(score))
+    note.className='score'
+    btn.append(note)
+   }
    if(!e[side])btn.className='empty'
    btn.onclick=ev=>{
     if(ev.detail>1)return
@@ -284,7 +308,7 @@ function reviewApp(){
    if(prev!==e.i){s+='\n\n【'+sections[e.i].label+'】\n';prev=e.i}
    else if(line!==e.line)s+='\n'
    line=e.line
-   s+=value(e)??'？'
+   s+=value(e)??(question(e)?'？':'〔'+(e.a||'缺')+'｜'+(e.b||'缺')+'〕')
   }
   download(s.trim()+'\n','-校稿.txt')
  }
@@ -293,6 +317,11 @@ function reviewApp(){
   const f=$('file').files[0];if(!f)return
   try{
    const data=JSON.parse(await f.text())
+   if(previous&&data.key===previous.key){
+    data.choices=migrate(data.choices)
+    delete data.verified
+    data.key=key
+   }
    if(data.key!==key||!valid(data.choices,true))throw Error()
    if(Object.keys(choices).length&&!confirm('用导入的进度替换当前校改？'))return
    importReview(data)
@@ -302,12 +331,12 @@ function reviewApp(){
     }
    }
    choices=data.choices;history=[];persist();count();list()
-  }catch{status('请使用同一批识别结果的进度文件。')}
+  }catch(e){status(e.message==='unmapped'?'旧稿有字位变动，未覆盖进度。请在旧页核对。':'请使用同一批识别结果的进度文件。')}
   finally{$('file').value=''}
  }
  zone.add(new Option('整版',''));sections.forEach((s,i)=>zone.add(new Option(s.label,i)))
  zone.onchange=filter.onchange=list
- if(Object.keys(suggestions).length)$('status').nextElementSibling.textContent='校定栏蓝字是校读建议。单击采用，双击修改。按 ? 存疑并跳过。未核字导出为「？」。'
- img.onload=()=>{mini.height=Math.round(200*img.height/img.width);count();list();status('单击选字，双击修改。按 ? 暂留存疑，导出时未核字以「？」占位。')}
+ if(Object.keys(suggestions).length)$('status').nextElementSibling.textContent='校定栏蓝字是校读建议。单击采用，双击修改。按 ? 存疑并跳过。双低分字以「？」占位，其余待核保留候选。'
+ img.onload=()=>{if(previous&&entries.some(question))filter.value='question';mini.height=Math.round(200*img.height/img.width);count();list();status(migrationFailed?'旧稿有字位变动，未自动迁移，请保留旧稿。':'单击选字，双击修改。按 ? 暂留存疑，两边均低于 65 分才自动标「？」。')}
  img.src=photo
 }

@@ -53,13 +53,13 @@ export async function modelRead(img,regions,notify,all=[]){
   for(const part of parts){
    const c=localCrop(img,part,all)
    try{
-    const text=await readLocal(c)
-    if(parts.length>1)lines.push(text.join(''))
+    const text=await readLocal(c,true)
+    if(parts.length>1)lines.push({text:text.map(l=>l.text).join(''),scores:text.flatMap(l=>l.scores)})
     else lines.push(...text)
    }catch(e){if(!e.message.includes('没有读出'))throw e;lines.push('')}
    finally{c.width=0}
   }
-  results.push(lines.map(line=>/(.)\1{20,}/u.test(line)?'':line))
+  results.push(lines.map(line=>/(.)\1{20,}/u.test(line.text||'')?'':line))
  }
  return results
 }

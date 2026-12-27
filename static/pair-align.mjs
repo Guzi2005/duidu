@@ -31,6 +31,10 @@ export function fitRotated(section,region,rgba,w,h,transform){
  }
 }
 
+export function bothLow(e){
+ return [e.browserScore,e.localScore].every(s=>Number.isFinite(s)&&s>=0&&s<65)
+}
+
 // Ignore layout whitespace only. No conversion of variant forms or punctuation.
 const letters=t=>Array.from(t||'').filter(c=>!/[\s\u200b\ufeff]/u.test(c))
 function align(a,b){
@@ -41,7 +45,7 @@ function align(a,b){
  for(let i=1;i<h;i++){
   next[0]=i
   for(let j=1;j<w;j++){
-   const sub=prev[j-1]+(a[i-1].char===b[j-1]?0:1.12)
+   const sub=prev[j-1]+(a[i-1].char===b[j-1].char?0:1.12)
    const add=next[j-1]+1,del=prev[j]+1,best=Math.min(sub,add,del)
    back[i*w+j]=best===sub?0:best===add?1:2
    next[j]=best+Math.abs(i/h-j/w)*.2
@@ -67,7 +71,10 @@ function browserChars(row,line,a){
 }
 export function compareBox(region,rows,local){
  const groups=rows.map((r,i)=>browserChars(r,i,region))
- const model=local.map(t=>letters(t)).filter(t=>t.length||region.separateLines)
+ const model=local.map(t=>{
+  const chars=letters(typeof t==='string'?t:t.text)
+  return chars.map((char,i)=>({char,score:t.scores?.length===chars.length?t.scores[i]:null}))
+ }).filter(t=>t.length||region.separateLines)
  if(region.rtl)model.forEach(line=>line.reverse())
  const cells=[]
  function join(input,other,line){
@@ -75,7 +82,8 @@ export function compareBox(region,rows,local){
   let next=null
   for(let i=pairs.length-1;i>=0;i--){next=pairs[i][0]||next;pairs[i].push(next)}
   let last=null,modelIndex=-1
-  pairs.forEach(([token,b,after],i)=>{
+  pairs.forEach(([token,otherToken,after],i)=>{
+   const b=otherToken?.char||''
    if(b)modelIndex++
    const a=token?.char||''
    const same=a===b&&a!==''&&!['□','�','〓'].includes(a)
@@ -88,7 +96,7 @@ export function compareBox(region,rows,local){
     else if(last&&after&&last.line===after.line)box=last.box.map((v,j)=>(v+after.box[j])/2)
     else box=after?.box||last?.box||sliceBox(bounds,i,pairs.length,region)
    }
-   cells.push({a,b,...(Number.isFinite(token?.score)?{browserScore:token.score}:{}),line:k,box:box.map(v=>Math.round(v*10)/10),same,estimated:!!useModel||!token||token.estimated||!!region.turn||!!region.rtl})
+   cells.push({a,b,...(Number.isFinite(otherToken?.score)?{localScore:otherToken.score}:{}),...(Number.isFinite(token?.score)?{browserScore:token.score}:{}),line:k,box:box.map(v=>Math.round(v*10)/10),same,estimated:!!useModel||!token||token.estimated||!!region.turn||!!region.rtl})
    if(token)last=token
   })
  }
