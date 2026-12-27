@@ -24,7 +24,13 @@ article{background:#eeefed;border-right:1px solid var(--line)}nav,.bar,footer{pa
 .row .value{font-size:19px;border:none;background:transparent;color:var(--blue)}.row input{width:100%;font-size:19px;border-color:var(--blue)}
 #status{font-size:13px;color:var(--blue)}footer{border-top:1px solid var(--line);border-bottom:0;color:#666;line-height:1.6}#count{font-variant-numeric:tabular-nums;color:var(--blue)}
 #meter{height:3px;background:#ddd}#meter div{height:100%;background:#00a3c7}
-@media(max-width:850px){header{padding:5px 9px;gap:5px}header strong{font-size:17px}header button,select,.bar button{font-size:13px;padding:4px}main{display:grid;grid-template-columns:100%;grid-template-rows:36% 64%}.row,.legend{grid-template-columns:40px minmax(0,1fr) 45px 45px 48px;padding:4px 6px;gap:4px}.bar,nav{padding:4px 7px;gap:4px;font-size:12px}#mini{height:50%;width:auto}#location{max-width:48%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}footer{display:none}.row button{font-size:19px}.row{min-height:54px}.context{font-size:14px}#name{display:none}#count{width:100%;font-size:13px}}
+#location,#name{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#location{flex:1}article .bar{flex-wrap:nowrap}article .grow{display:none}
+#name{max-width:32vw}#source{position:absolute;inset:0}
+@media(max-width:1000px){header{padding:6px 10px;gap:5px}#name{display:none}nav,.bar,footer{padding:5px 8px;gap:4px;font-size:13px}main{grid-template-columns:minmax(0,1fr) minmax(372px,48%)}.row,.legend{grid-template-columns:42px minmax(0,1fr) 49px 49px 52px;gap:4px;padding:5px 7px}.row button{font-size:20px}}
+@media(max-width:719px){header{padding:5px 9px;gap:5px}header strong{font-size:17px}header button,select,.bar button{font-size:13px;padding:4px}main{display:grid;grid-template-columns:100%;grid-template-rows:42% 58%}.row,.legend{grid-template-columns:40px minmax(0,1fr) 45px 45px 48px;padding:4px 6px;gap:4px}.bar,nav{padding:4px 7px;gap:4px;font-size:12px}#mini{height:50%;width:auto}#location{max-width:48%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}footer{display:none}.row button{font-size:19px}.row{min-height:54px}.context{font-size:14px}#name{display:none}#count{font-size:13px}article{border-right:0}#status{font-size:12px;max-height:2.2em;overflow:auto}}
+@media(max-width:510px){header .grow{display:none}#count{margin-left:auto}header strong{margin-right:8px}header{display:grid;grid-template-columns:1fr auto auto auto auto}#count{grid-column:2/-1}#undo{grid-column:2}#location{max-width:none}article .bar button{padding:3px 5px}}
+@media(max-height:560px){footer,#status{display:none}.bar,nav,.legend{padding-block:2px}}
 </style>
 <header><strong>对读</strong><span id="name"></span><span class="grow"></span><span id="count"></span><button id="undo">撤销</button><button id="load">导入</button><input hidden id="file" type="file" accept=".json"><button id="save">保存进度</button><button class="solid" id="txt">导出校稿</button></header>
 <div id="meter"><div></div></div><main>
@@ -49,6 +55,15 @@ function reviewApp(low){
   }
  }
  applyPositions(positions)
+ // Projection valleys can collapse a damaged glyph to a fraction of a pixel.
+ // Keep its center and pad the preview only, preserving the original OCR boxes.
+ for(const e of entries){
+  const [x,y,r,b]=e.box,w=r-x,h=b-y
+  if(Math.min(w,h)>=2||Math.max(w,h)<6)continue
+  const pad=Math.min(20,Math.max(w,h)*.42)
+  e.box=w<h?[(x+r)/2-pad,y,(x+r)/2+pad,b]:[x,(y+b)/2-pad,r,(y+b)/2+pad]
+  e.estimated=true
+ }
  const autoPass=e=>e.same&&!low(e)&&!['?','？'].includes(e.a)
  const total=entries.length,auto=entries.filter(autoPass).length
  let hash=2166136261
@@ -122,21 +137,22 @@ function reviewApp(low){
   g.fillStyle='rgba(0,177,224,.32)';g.fillRect(l,t,r-l,b-t)
   m.fillStyle='#009fc6';m.beginPath();m.arc((l+r)*ratio/2,(t+b)*ratio/2,5,0,7);m.fill()
  }
- function locate(e,force=false){
-  if(!e||editor)return
+ function locate(e){
+  if(!e)return
   if(active!==e){
    items.querySelector('.active')?.classList.remove('active');active=e
    $('row'+e.id)?.classList.add('active')
   }
   const [l,t,r,b]=e.box
   $('location').textContent=(e.i+1)+'　'+sections[e.i].label+' · 第 '+(e.line+1)+' 行'+(e.estimated?' · 估位':'')
-  if(!manual||force){
-   center[0]=(l+r)/2;center[1]=(t+b)/2
-   scale=Math.min(7,Math.max(.28,Math.min(rect.clientWidth,rect.clientHeight)*.19/Math.max(9,r-l,b-t)))
-  }
+  // Manual navigation lasts only while inspecting the paper.
+  manual=false
+  center[0]=(l+r)/2;center[1]=(t+b)/2
+  const size=Math.min(rect.clientWidth*.26,rect.clientHeight*.32,128)
+  scale=Math.min(7,Math.max(.025,size/Math.max(9,r-l,b-t)))
   cancelAnimationFrame(paintToken);paintToken=requestAnimationFrame(render)
  }
- function follow(){manual=false;locate(active,true)}
+ function follow(){locate(active)}
  function zoom(f){manual=true;scale=Math.max(.025,Math.min(15,scale*f));render()}
  $('zoomIn').onclick=()=>zoom(1.4);$('zoomOut').onclick=()=>zoom(1/1.4)
  $('focus').onclick=follow
@@ -147,7 +163,9 @@ function reviewApp(low){
  canvas.onpointermove=e=>{if(!pan)return;manual=true;center[0]-=(e.clientX-pan[0])/scale;center[1]-=(e.clientY-pan[1])/scale;pan=[e.clientX,e.clientY];render()}
  canvas.onpointerup=canvas.onlostpointercapture=()=>pan=null
  mini.onclick=e=>{const r=mini.getBoundingClientRect();center[0]=(e.clientX-r.left)*img.width/r.width;center[1]=(e.clientY-r.top)*img.height/r.height;manual=true;render()}
- window.onresize=render
+ const resize=()=>active&&!manual?follow():render()
+ if(window.ResizeObserver)new ResizeObserver(resize).observe(rect)
+ else window.onresize=resize
  function context(e){
   const cells=sections[e.i].cells
   const info=document.createElement('small')
@@ -216,6 +234,7 @@ function reviewApp(low){
   const row=document.createElement('div');row.id='row'+e.id;row.className='row'
   row.append(thumb(e),context(e))
   row.onmouseenter=()=>locate(e)
+  row.onpointermove=()=>{if(active!==e||manual)locate(e)}
   row.onclick=()=>locate(e)
   row.ondblclick=ev=>{ev.preventDefault();edit(e)}
   for(const side of ['a','b']){
