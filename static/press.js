@@ -1,6 +1,7 @@
 import './vendor/polygon.js'
 import {imagePoint} from './glyph-geometry.mjs'
 import {pickSticker,stickers} from './stickers.js'
+import {pressJobs} from './sh11-review.mjs'
 import {areas,inkWindow,erase,stencil} from './restore.mjs'
 import {openStudio} from './studio.js'
 import {combine,containsCentre} from './selection.mjs'
@@ -27,7 +28,7 @@ export function arrange(p){
  for(const [regionIndex,a] of order.entries()){
   const list=a.rows.length?a.rows.map(r=>{const row={...r,at:next,regionIndex,preserve:!!a.preserve,regionFont:a.regionFont};next+=r.text.length+1;return row}):base.filter(t=>containsCentre(a,t.box)&&!result.includes(t))
   const vertical=a.dir!=='h'
-  if(!a.turn)list.sort((r,s)=>vertical?(a.dir==='v'?-1:1)*(r.box[0]-s.box[0])||r.box[1]-s.box[1]:r.box[1]-s.box[1]||r.box[0]-s.box[0])
+  if(!a.turn&&!list.some(r=>r.typeBlock!=null))list.sort((r,s)=>vertical?(a.dir==='v'?-1:1)*(r.box[0]-s.box[0])||r.box[1]-s.box[1]:r.box[1]-s.box[1]||r.box[0]-s.box[0])
   if(!a.rows.length)for(const r of list){r.regionIndex=regionIndex;r.preserve=!!a.preserve;r.regionFont=a.regionFont}
   result.push(...list)
  }
@@ -716,7 +717,8 @@ export function mountPress({getPage,save}){
   controls.forEach(el=>el.disabled=true)
   try{
    if(jobs.length){
-    const results=await recognize(img,regions,lang,msg=>{say(msg);$('pressSave').textContent=msg},jobs)
+    const {parts,collect}=pressJobs(p,lang,jobs)
+    const results=collect(await recognize(img,regions,lang,msg=>{say(msg);$('pressSave').textContent=msg},parts))
     remember()
     let total=0
     jobs.forEach((a,i)=>{

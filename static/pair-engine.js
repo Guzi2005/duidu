@@ -2,6 +2,7 @@ import {recognize,maskedColumn} from './press-ocr.js'
 import {upright} from './deskew.mjs'
 import {protectedRects} from './ocr-mask.mjs'
 import {readLocal} from './ovis.js'
+import {columnStrips} from './sh11-review.mjs'
 
 export function localCrop(img,a,all=[]){
  const raw=maskedColumn(img,a,a.preserve?[]:protectedRects(all)).c
@@ -20,12 +21,7 @@ export async function browserRead(img,regions,language,notify,all=[]){
   const key=a.language||language
   if(!groups.has(key))groups.set(key,[])
   const group=groups.get(key)
-  if(!a.cuts){group.push({...a,index,single:a.single||a.language==='eng'});return}
-  const [x,y,r,b]=a.box,xs=[x,...a.cuts,r]
-  for(let j=xs.length-1;j>0;j--){
-   const t=a.outline?Math.min(b,Math.round(y+(b-y)*(.47+.53*(xs[j]-x)/(r-x)))):b
-   group.push({...a,index,single:true,outline:null,box:[xs[j-1],y,xs[j],t]})
-  }
+  for(const part of columnStrips(a))group.push({...part,index,single:part.single||part.language==='eng'})
  })
  for(const [lang,jobs] of groups){
   const result=await recognize(img,all,lang,notify,jobs)
@@ -41,14 +37,7 @@ export async function modelRead(img,regions,notify,all=[]){
  const results=[]
  for(const a of regions){
   notify(results.length+1)
-  const parts=[]
-  if(a.separateLines&&a.cuts){
-   const [x,y,r,b]=a.box,xs=[x,...a.cuts,r]
-   for(let j=xs.length-1;j>0;j--){
-    const bottom=a.outline?Math.round(y+(b-y)*(.47+.53*(xs[j]-x)/(r-x))):b
-    parts.push({...a,outline:null,box:[xs[j-1],y,xs[j],bottom]})
-   }
-  }else parts.push(a)
+  const parts=a.separateLines?columnStrips(a):[a]
   const lines=[]
   for(const part of parts){
    const c=localCrop(img,part,all)

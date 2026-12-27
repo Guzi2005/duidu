@@ -20,6 +20,7 @@ test('字框平移，校改共享，原页坐标保留',()=>{
  const rows=regions.map(r=>({box:r.box,cells:[r.box],value:r.uid,checked:new Set()}))
  const view=stitchRows(rows,tiles({regions,joins:[pair]})[0])
  assert.deepEqual(view.map(r=>r.value),['a','c'])
+ assert.equal(view[1].sourceRow,rows[2])
  assert.deepEqual(view[1].cells,[[0,80,40,160]])
  view[1].value='改';view[1].checked=new Set([0])
  assert.equal(rows[2].value,'改')

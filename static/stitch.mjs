@@ -44,6 +44,7 @@ export function stitchRows(rows,t){
    if(seen.has(original)||!inside(rect,box))continue
    seen.add(original)
    const r={...original,orig:shift(rect),box:shift(rect),cells:original.cells?.map(shift),projected:undefined}
+   Object.defineProperty(r,'sourceRow',{value:original})
    for(const key of ['value','checked'])Object.defineProperty(r,key,{get:()=>original[key],set:v=>original[key]=v})
    result.push(r)
   }

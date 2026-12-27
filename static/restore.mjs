@@ -31,9 +31,31 @@ export function stencil(w,h,{include,exclude},all=false){
  g.globalCompositeOperation='source-over'
  return c
 }
+// A tight symbol box may cut a character in half. Bridge only small gaps
+// within a single line of type, never across a heading or a large blank.
+export function inkBands(r){
+ const cells=r.projected||r.cells||[r.box]
+ if(cells.length<2||!/[\p{Script=Han}ぁ-ヿ]/u.test(r.text))return cells
+ const vertical=r.typeDir?r.typeDir!=='h':!!r.em||r.box[3]-r.box[1]>r.box[2]-r.box[0]
+ const k=vertical?1:0,j=1-k,joined=[]
+ for(const cell of cells){
+  const prev=joined.at(-1)
+  if(prev){
+   const em=Math.min(prev[j+2]-prev[j],cell[j+2]-cell[j])
+   const gap=Math.max(cell[k]-prev[k+2],prev[k]-cell[k+2])
+   if(em>0&&gap<=em*.7&&Math.abs(prev[j]-cell[j])<=em*.2&&Math.abs(prev[j+2]-cell[j+2])<=em*.2){
+    prev[k]=Math.min(prev[k],cell[k]);prev[k+2]=Math.max(prev[k+2],cell[k+2])
+    prev[j]=Math.min(prev[j],cell[j]);prev[j+2]=Math.max(prev[j+2],cell[j+2])
+    continue
+   }
+  }
+  joined.push(cell.slice())
+ }
+ return joined
+}
 export function inkWindow(w,h,paths,rows){
  const c=surface(w,h),g=c.getContext('2d')
- for(const r of rows)if(!r.preserve)for(const [x,y,u,v] of r.projected||r.cells||[r.box])
+ for(const r of rows)if(!r.preserve)for(const [x,y,u,v] of inkBands(r))
   g.fillRect(Math.floor(x)-1,Math.floor(y)-1,Math.ceil(u-x)+3,Math.ceil(v-y)+3)
  g.globalCompositeOperation='destination-in';g.drawImage(stencil(w,h,paths),0,0)
  return c

@@ -1,4 +1,4 @@
-import {paperLayout} from './paper-layout.mjs'
+import {paperLayout,advertisement} from './paper-layout.mjs'
 // Original scan pixels. Reading order and layout only, no supplied readings.
 export function sh11Review(w=2382,h=3700){
  const src=paperLayout('sh11',2382,3700),list=[]
@@ -102,4 +102,63 @@ export function sh11Review(w=2382,h=3700){
  for(const i of [7,29,30,31,39,62])list[i].separateLines=true
  for(const [i,xs] of Object.entries(cuts))list[i].cuts=xs.map(x=>Math.round(x*w/2382))
  return list.map(a=>({...a,box:a.box.map((v,i)=>Math.round(v*(i%2?h/3700:w/2382)))}))
+}
+
+// The two reading modes share the same gutters, including the sloping edge
+// under the cream jar. Never extend a strip outside the current selection.
+export function columnStrips(a){
+ if(!a.cuts)return [a]
+ const [x,y,r,b]=a.box,xs=[x,...a.cuts.filter(u=>u>x&&u<r),r],parts=[]
+ for(let j=xs.length-1;j>0;j--){
+  const t=a.outline?Math.min(b,Math.round(y+(b-y)*(.47+.53*(xs[j]-x)/(r-x)))):b
+  if(xs[j]>xs[j-1])parts.push({...a,single:true,outline:null,box:[xs[j-1],y,xs[j],t]})
+ }
+ return parts
+}
+
+function subcolumns(a,templates,detail){
+ if(!a.auto||a.rtl||a.preserve||a.outline||a.polygons||a.turn||a.art||a.transcript||a.reviewed||a.imported)return []
+ if(!templates.some(t=>t.label===a.label&&t.dir===a.dir&&t.role===a.role&&t.kind===a.kind&&t.box.every((v,i)=>v===a.box[i])))return []
+ const [l,t,r,b]=a.box,blocks=[]
+ for(const part of detail){
+  if(part.preserve||part.outline||part.polygons||part.language||part.turn)continue
+  const [x,y,u,v]=part.box
+  const box=[Math.max(l,x),Math.max(t,y),Math.min(r,u),Math.min(b,v)]
+  const w=box[2]-box[0],h=box[3]-box[1]
+  if(w<1||h<1||w*h<(u-x)*(v-y)*.84)continue
+  blocks.push({...part,box,single:part.role==='title'||part.single})
+ }
+ return blocks.some(p=>p.cuts||p.rtl)?blocks:[]
+}
+
+// Retain the editable parent regions and their masks. Each result still
+// belongs to its original selection, with a separate scale for each block.
+export function pressJobs(page,lang,jobs){
+ const refine=page.paperSample==='sh11'&&lang==='chi_tra'
+ // The first sample release clipped three outer lanes. Recognize old
+ // unmodified templates too, without expanding the user's saved boxes.
+ const templates=refine?[...advertisement(page.w,page.h),...advertisement(page.w,page.h,true)]:[]
+ const detail=refine?sh11Review(page.w,page.h):[]
+ const parts=[],owners=[]
+ jobs.forEach((job,index)=>{
+  const blocks=refine?subcolumns(job,templates,detail):[]
+  if(!blocks.length){parts.push(job);owners.push({index});return}
+  blocks.forEach((block,typeBlock)=>{
+   const {box,dir,role}=block
+   for(const strip of columnStrips(block)){
+    parts.push(strip)
+    owners.push({index,layout:{typeBlock,typeBox:box,typeDir:dir,typeRole:role}})
+   }
+  })
+ })
+ function collect(results){
+  const out=jobs.map(()=>({rows:[],rules:[]}))
+  results.forEach(({rows,rules},i)=>{
+   const {index,layout}=owners[i]
+   out[index].rows.push(...(layout?rows.map(row=>({...row,...layout})):rows))
+   out[index].rules.push(...rules)
+  })
+  return out
+ }
+ return {parts,collect}
 }
