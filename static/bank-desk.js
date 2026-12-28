@@ -4,6 +4,7 @@ import {loadShapes,contrast} from './print-shape.mjs'
 import {cropStore,editCrop} from './bank-crop.mjs'
 import {cropEdges,cropKey,editPatch} from './crop-data.mjs'
 import {loadCounts,evidence} from './periodical.mjs'
+import {inlayDesk,exportDecisions} from './inlay-desk.js'
 import {reviewBank} from './bank-review.mjs'
 import {scanPage,pageItems,analyze,stamp} from './bank-source.mjs'
 
@@ -60,7 +61,7 @@ export function mountBank({get,edit,redraw,download,notice}){
   openCrop(e,queue.indexOf(e))
  }
  dlg.addEventListener('keydown',ev=>{
-  if(ev.target.tagName==='INPUT'||ev.ctrlKey||ev.altKey||ev.metaKey)return
+  if(repair.hidden||ev.target.tagName==='SELECT'||ev.target.tagName==='INPUT'||ev.ctrlKey||ev.altKey||ev.metaKey)return
   if(ev.key.toLowerCase()==='r'){ev.preventDefault();ev.stopPropagation();fix(focus)}
  })
  right.append(tabs,list);main.append(left,right)
@@ -74,7 +75,7 @@ export function mountBank({get,edit,redraw,download,notice}){
  head.append(el('strong','同版集字'),summary,button('关闭',()=>dlg.close()))
  const select=el('label',null,'fuseCheck'),check=el('input')
  check.type='checkbox'
- select.append(check,'仅用已核，优先融合')
+ select.append(check,'仅用已核，自动择样')
  foot.append(info,select,refresh,save,toggle)
  function saveMode(){
   try{localStorage.setItem(key,enabled?(fusion?'2':'1'):'0')}catch{notice('本次切换仅在当前页面有效')}
@@ -90,11 +91,11 @@ export function mountBank({get,edit,redraw,download,notice}){
   if(!loading)task=collect(force)
   return task
  }
- const choices=['纠错建议','优样嵌字','集字盘','同字融合','修框'].map((text,i)=>button(text,()=>{query.value='';mode=i;render()}))
+ const choices=['纠错建议','优样嵌字','集字盘','同字融合','修框','原位嵌字'].map((text,i)=>button(text,()=>{query.value='';mode=i;render()}))
  tabs.append(...choices,query)
  query.oninput=render
  function clear(){
-  repair.hidden=true;model=null;focus=null;list.replaceChildren();context.width=0;label.textContent=''
+  repair.hidden=true;lastView=null;model=null;focus=null;list.replaceChildren();context.width=0;label.textContent=''
  }
  function reset(){
   const s=get()
@@ -112,10 +113,17 @@ export function mountBank({get,edit,redraw,download,notice}){
   open.classList.toggle('on',on)
   open.textContent=loading?'集字中':on?'集字 ✓':'集字'
   check.checked=fusion;check.disabled=loading||!model
-  const {fused,single}=model?.review.count()||{}
-  if(model&&mode===3&&!changed)info.textContent='已核可用　融合 '+fused+' 处 · 单枚 '+single+' 处'
+  const inlay=mode===5
+  const view=inlay&&model?.replay||model
+  if(model)summary.textContent=inlay&&model.replay?'核样记录　'+view.review.approved.size+' 枚已核　·　'+view.review.plans().size+' 处可借':model.summary
+  const {fused,single,original}=view?.review.count()||{}
+  select.hidden=toggle.hidden=inlay
+  save.textContent=inlay?'下载决定':'下载字库'
+  const stats='融合 '+fused+' · 单枚 '+single+' · 原印 '+original
+  if(view&&inlay&&!changed)info.textContent=stats+'　悬停原印可对照，下载原位稿不会改写扫描图。'
+  else if(model&&mode===3&&!changed)info.textContent='已核自动择样　'+stats
   else if(model&&mode===4&&!changed)info.textContent='右键任意字样或按 R 修框，保存后按新范围重新比对。'
-  else if(model&&!changed)info.textContent=fusion?'仅嵌已核字位 · 融合 '+fused+' 处 · 单枚 '+single+' 处':'悬停定位，双击改字。单枚模式允许未核候选。'
+  else if(model&&!changed)info.textContent=fusion?'已核自动择样　'+stats:'悬停定位，双击改字。单枚模式允许未核候选。'
   toggle.disabled=!model||loading||(!on&&(!model.donors.length||fusion&&!(fused+single)))
   toggle.textContent=(on?'停用':'启用')+(fusion?'已核嵌字':'优样嵌字')
   toggle.className=on?'on':'solid'
@@ -124,10 +132,11 @@ export function mountBank({get,edit,redraw,download,notice}){
   refresh.disabled=loading
   for(const b of [...choices,query])b.disabled=!model||loading
  }
- function show(e,preview=false){
+ let lastView
+ function show(e,preview=false,view=model,plan=null){
   if(!model||!e||!dlg.open)return
-  focus=e;repair.hidden=false
-  const {img,items}=model,t=items[e.id],[l,y,r,b]=preview?e.plan.box:e.box
+  focus=e;lastView=[e,preview,view,plan];repair.hidden=view!==model
+  const {img,items}=view,t=items[e.id],[l,y,r,b]=preview?e.plan.box:e.box
   const W=context.clientWidth,H=context.clientHeight
   if(!W||!H)return
   const z=Math.min(W/((r-l)*5),H/((b-y)*7),5)
@@ -136,10 +145,20 @@ export function mountBank({get,edit,redraw,download,notice}){
   const d=devicePixelRatio||1;context.width=W*d;context.height=H*d
   const g=context.getContext('2d');g.scale(d,d)
   g.drawImage(img,x,top,img.width*z,img.height*z)
-  g.fillStyle='rgba(0,178,215,.33)';g.fillRect(x+l*z,top+y*z,(r-l)*z,(b-y)*z)
+  if(plan?.pixels){
+   const patch=el('canvas')
+   patch.width=r-l;patch.height=b-y
+   patch.getContext('2d').putImageData(plan.pixels,0,0)
+   g.drawImage(patch,x+l*z,top+y*z,(r-l)*z,(b-y)*z)
+  }
+  g.fillStyle='rgba(0,178,215,.25)';g.fillRect(x+l*z,top+y*z,(r-l)*z,(b-y)*z)
+  if(mode===5){
+   label.textContent=t.ch+'　№ '+e.id+'　'+(plan?({original:'保留原印',single:'单枚嵌回',fused:'融合嵌回'})[plan.mode]:'原印')+'　'+l+'，'+y
+   return
+  }
   label.textContent='第 '+(t.line+1)+' 行　第 '+(t.j+1)+' 字　·　'+(preview?'建议框 '+e.plan.quality:'印迹质量 '+e.quality)+' / 100'+(e.crop?' · 手修':'')
  }
- new ResizeObserver(()=>show(focus)).observe(context)
+ new ResizeObserver(()=>{if(lastView)show(...lastView)}).observe(context)
  function valid(e){
   const {items,rows,values}=model,t=items[e.id]
   return rows[t.line].value===values[t.line]
@@ -292,13 +311,13 @@ export function mountBank({get,edit,redraw,download,notice}){
      views.append(frame)
      for(const id of merge.sources.slice(1))views.append(slot(id,'参照'))
      const single=review.singleOnly.has(e.id)
-     const pick=button(single?'此处改用融合':'此处保留单枚',()=>{
+     const pick=button(single?'恢复自动择样':'此处保留单枚',()=>{
       review.preferSingle(e.id);showRow();reflect()
       if(enabled&&fusion)redraw()
      })
      pick.className='fusePick';pick.setAttribute('aria-pressed',String(single))
      views.append(pick)
-    }else views.append(el('small',ready.length?'独立参照不足或分歧大，保留单枚。':'请先核准原位和供字。'))
+    }else views.append(el('small',ready.length?'独立参照不足或分歧大，自动评估单枚。':'请先核准原位和供字。'))
     if(rows.length>1)views.append(button((index+1)+' / '+rows.length+'　›',()=>{index=(index+1)%rows.length;showRow()}))
    }
    showRow()
@@ -381,6 +400,17 @@ export function mountBank({get,edit,redraw,download,notice}){
   reflect()
   const q=query.value.trim(),{all,items,tips,donors}=model
   choices.forEach((b,i)=>b.setAttribute('aria-pressed',String((!q||mode>=3)&&mode===i)))
+  if(mode===5){
+   context.width=0;repair.hidden=true;lastView=null;label.textContent=''
+   if(model.all.length)show(model.all[0])
+   if(changed){list.replaceChildren(el('p','校勘稿已改，请先重新集字。'));return}
+   const snapshot=model
+   inlayDesk({model,base,q,list,el,button,show,download,
+    current:()=>snapshot===model&&!changed&&mode===5,
+    refresh:reset=>{if(reset)query.value='';render();if(enabled&&fusion)redraw()},
+    goReview:()=>choices[3].click()})
+   return
+  }
   if(mode===4){cropList(q);return}
   if(mode===3){
    list.replaceChildren();list.scrollTop=0
@@ -457,10 +487,10 @@ export function mountBank({get,edit,redraw,download,notice}){
     lookup.get(row).set(t.j,e)
    }
    all.sort((a,b)=>items[a.id].ch.localeCompare(items[b.id].ch,'zh')||b.quality-a.quality)
-   model={items,out,counts,raw,all,donors,tips,img,scan,lookup,rows,values,checked,tiles:new Map()}
+   model={press:base.press,items,out,counts,raw,all,donors,tips,img,scan,lookup,rows,values,checked,tiles:new Map()}
    model.review=reviewBank(model,key,notice)
    changed=false
-   summary.textContent=all.length+' 枚　'+new Set(all.map(e=>items[e.id].ch)).size+' 字　·　'+tips.length+' 条建议　·　'+donors.length+' 处可借'
+   model.summary=all.length+' 枚　'+new Set(all.map(e=>items[e.id].ch)).size+' 字　·　'+tips.length+' 条建议　·　'+donors.length+' 处可借'
    info.textContent=''
    mode=tips.length?0:donors.length?1:2
    if(!donors.length)enabled=false
@@ -480,12 +510,14 @@ export function mountBank({get,edit,redraw,download,notice}){
   if(!target||!valid(target))return ''
   const donor=model.out[target.donor]
   if(!valid(donor)||model.items[donor.id].ch!==ch||!model.review.usable(target,fusion))return ''
-  const merge=fusion&&!model.review.singleOnly.has(target.id)&&model.review.merged(target)
+  const pick=fusion&&model.review.plans().get(target.id)
+  const merge=pick?.mode==='fused'&&model.review.merged(target)
+  const sample=pick?.mode==='original'?target:donor
   if(merge&&!merge.sources.every(id=>valid(model.out[id])))return ''
-  const [l,t,r,b]=box,canvas=merge?merge.canvas:tile(donor)
-  const src=merge||donor
+  const [l,t,r,b]=box,canvas=merge?merge.canvas:tile(sample)
+  const src=merge||sample
   src.url??=canvas.toDataURL()
-  return '<image class="glyph" aria-label="'+ch+'" data-stamp="'+donor.id+'"'+(merge?' data-fused="'+target.id+'"':'')+' x="'+l+'" y="'+t+'" width="'+(r-l)+'" height="'+(b-t)+'" preserveAspectRatio="none" '+(light?'style="filter:invert(1)" ':'')+'href="'+src.url+'"/>'
+  return '<image class="glyph" aria-label="'+ch+'" data-stamp="'+sample.id+'"'+(merge?' data-fused="'+target.id+'"':'')+' x="'+l+'" y="'+t+'" width="'+(r-l)+'" height="'+(b-t)+'" preserveAspectRatio="none" '+(light?'style="filter:invert(1)" ':'')+'href="'+src.url+'"/>'
  }
  function paint(ctx,img){
   if(!model)return
@@ -495,6 +527,11 @@ export function mountBank({get,edit,redraw,download,notice}){
  }
  function exportBank(){
   if(!model||changed)return
+  if(mode===5){
+   const report=exportDecisions(model)
+   download(new Blob([JSON.stringify(report)],{type:'application/json'}),base.name+'-嵌字决定.json')
+   return
+  }
   const {items,out,review}=model
   function result(e){
    if(e.donor==null)return
@@ -505,7 +542,7 @@ export function mountBank({get,edit,redraw,download,notice}){
    return crop?{...t,crop:{auto:crop.auto,removed:crop.removed}}:t
   }
   const entries=out.filter(Boolean).map(({id,box,quality,donor,match,similarity,gap,suggest,support})=>({
-   ...reference(items[id]),id,box,quality,cropSuggestion:out[id].plan||undefined,visualHint:out[id].visual,review:review.status(id),singleOnly:review.singleOnly.has(id),fusion:result(out[id]),endorsed:out[id].endorsed,donor,match,similarity,gap,suggest,support,ink:tile(out[id]).toDataURL()
+   ...reference(items[id]),id,box,quality,cropSuggestion:out[id].plan||undefined,visualHint:out[id].visual,review:review.status(id),singleOnly:review.singleOnly.has(id),keep:review.keep.has(id),decision:review.plans().get(id)?.mode,fusion:result(out[id]),endorsed:out[id].endorsed,donor,match,similarity,gap,suggest,support,ink:tile(out[id]).toDataURL()
   }))
   download(new Blob([JSON.stringify({version:3,mode:enabled?(fusion?'verified':'single'):'off',name:base.name,width:base.w,height:base.h,entries})],{type:'application/json'}),base.name+'-同版字库.json')
  }

@@ -1,4 +1,5 @@
 import {maskKeyFor} from './crop-data.mjs'
+import {inlayPlans} from './inlay.mjs'
 import {combine} from './type-fusion.mjs'
 import {inkCanvas} from './bank-source.mjs'
 
@@ -7,16 +8,19 @@ import {inkCanvas} from './bank-source.mjs'
 export function reviewBank(model,key,notice){
  const {items,out,donors,scan}=model
  const singleOnly=new Set(),approved=new Set(),excluded=new Set(),tiles=new Map(),groups=new Map()
+ const keep=new Set(),pairs=new Map()
+ let plan
  const storage=key+'/review-1'
  const token=id=>items[id].ch+'@'+out[id].box.join(',')+maskKeyFor(out[id])
  const status=id=>approved.has(id)?'confirmed':excluded.has(id)?'excluded':'pending'
  let saved
- try{saved=JSON.parse(localStorage.getItem(storage))}catch{}
+ try{if(key)saved=JSON.parse(localStorage.getItem(storage))}catch{}
  for(const e of model.all){
   const mark=saved?.[token(e.id)]
   if(mark===1)approved.add(e.id)
   if(mark===-1)excluded.add(e.id)
-  if(saved?.['single/'+token(e.id)])singleOnly.add(e.id)
+  if(mark===1&&saved?.['single/'+token(e.id)])singleOnly.add(e.id)
+  if(mark===1&&saved?.['keep/'+token(e.id)])keep.add(e.id)
  }
  for(const e of donors){
   const ch=items[e.id].ch
@@ -32,44 +36,57 @@ export function reviewBank(model,key,notice){
    if(value===1)approved.add(id)
    if(value===-1)excluded.add(id)
   }
+  const affected=new Set()
   for(const id of ids){
-   if(value!==1)singleOnly.delete(id)
-   for(const e of groups.get(items[id].ch)?.targets||[])tiles.delete(e.id)
+   if(value!==1){singleOnly.delete(id);keep.delete(id)}
+   affected.add(items[id].ch)
+  }
+  for(const ch of affected)for(const e of groups.get(ch)?.targets||[]){
+   tiles.delete(e.id);pairs.delete(e.id)
   }
   persist()
  }
  function preferSingle(id){
-  if(singleOnly.has(id))singleOnly.delete(id)
-  else singleOnly.add(id)
+  prefer(id,singleOnly.has(id)?'auto':'single')
+ }
+ function prefer(id,choice){
+  if(!approved.has(id))return
+  keep.delete(id);singleOnly.delete(id)
+  if(choice==='single')singleOnly.add(id)
+  if(choice==='original')keep.add(id)
   persist()
  }
  function persist(){
+  plan=null
+  if(!key)return
   try{
    const marks={}
    for(const id of approved)marks[token(id)]=1
    for(const id of excluded)marks[token(id)]=-1
    for(const id of singleOnly)marks['single/'+token(id)]=1
+   for(const id of keep)marks['keep/'+token(id)]=1
    localStorage.setItem(storage,JSON.stringify(marks))
   }catch{notice('该页核样结果只在本次打开时生效，请导出字库。')}
  }
  function merged(e){
   if(!tiles.has(e.id)){
    const res=combine(scan,items,out,e,approved)
-   tiles.set(e.id,res?{sources:res.sources,fits:res.fits,canvas:inkCanvas(res)}:null)
+   tiles.set(e.id,res?{...res,canvas:inkCanvas(res)}:null)
   }
   return tiles.get(e.id)
  }
  function usable(e,fusion){
   return fusion?approved.has(e.id)&&approved.has(e.donor):!excluded.has(e.id)&&!excluded.has(e.donor)
  }
+ function plans(){
+  return plan??=inlayPlans(model,api,pairs)
+ }
  function count(){
-  let single=0,fused=0
-  for(const e of donors)if(usable(e,true)){
-   if(!singleOnly.has(e.id)&&merged(e))fused++
-   else single++
-  }
-  return {single,fused}
+  const tally={single:0,fused:0,original:0}
+  for(const p of plans().values())tally[p.mode]++
+  return tally
  }
  const order=[...groups.values()].sort((a,b)=>b.targets.length-a.targets.length||b.ids.size-a.ids.size)
- return {status,set,singleOnly,preferSingle,merged,usable,count,order,approved,excluded}
+ const api={status,set,singleOnly,preferSingle,merged,usable,count,order,approved,excluded,keep,prefer,plans}
+ return api
 }
