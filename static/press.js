@@ -540,7 +540,23 @@ export function mountPress({getPage,save}){
   say(preview?'仅显示送入 OCR 的文字区。再次点击返回分区。':'单击调整分区。')
   paint()
  }
- const cards=rubber=>openCards({p,img,regions,selection:regions[selected],rubber,download}).catch(err=>say(err.message))
+ const readCards=async(boxes,status)=>{
+  const lang=$('pressLang').value
+  const jobs=new Set()
+  for(const box of boxes){
+   const [x,y,r,b]=box
+   const columns=regions.filter(a=>{
+    const [l,t,u,d]=a.box
+    return a.kind==='column'&&Math.max(l,x)<Math.min(u,r)&&Math.max(t,y)<Math.min(d,b)
+   })
+   for(const a of columns)jobs.add(a)
+   if(!columns.length)jobs.add({box,kind:'column',dir:$('pressDir').value,rows:[]})
+  }
+  const ordered=[...jobs],{parts,collect}=pressJobs(p,lang,ordered)
+  const results=collect(await recognize(img,regions,lang,status,parts))
+  return ordered.map((a,i)=>({...a,rows:a.rows?.length?a.rows:results[i].rows}))
+ }
+ const cards=rubber=>openCards({p,img,regions,selection:regions[selected],rubber,download,read:readCards}).catch(err=>say(err.message))
  $('adCards').onclick=()=>cards(false)
  $('dustRub').onclick=()=>cards(true)
  $('pointSticker').onclick=()=>pickSticker(img,download)

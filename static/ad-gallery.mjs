@@ -15,16 +15,18 @@ function mountGallery(){
  function render(){
   const k=q.value.trim()
   list.replaceChildren()
-  view=data.cards.filter(c=>!k||[c.title,c.category,c.advertiser,c.note,c.transcript,c.id].some(v=>v.includes(k))||
+  view=data.cards.filter(c=>!k||[c.reading.title,c.reading.body,c.category,c.advertiser,c.note,c.id].some(v=>v.includes(k))||
    c.verified.some(t=>match(t,k))||c.ocr.some(r=>r.text.includes(k)))
   $('count').textContent=view.length+' / '+data.cards.length+' 张'
   for(const [i,c] of view.entries()){
-   const btn=el('button'),im=el('img')
-   im.src=c.orig;im.alt=c.title;im.loading='lazy'
+   const card=el('article'),top=el('div'),btn=el('button','对照原图 ↗')
    const hits=c.verified.filter(t=>match(t,k)).length
-   btn.append(im,el('strong',c.title||'未题名'),el('small',[c.category,c.checked?'已核题名和范围':'题名和范围待核',hits?hits+' 枚命中':c.verified.length+' 枚已核字'].filter(Boolean).join(' · ')))
+   const tag=c.reading.source==='edited'?'编辑稿':c.reading.source==='ocr'?'自动合并':'待识别'
+   top.append(el('small',[c.id.startsWith('ad-')?c.id.slice(3):'',c.category,tag,hits?hits+' 枚命中':''].filter(Boolean).join('　·　')),btn)
    btn.onclick=()=>show(i)
-   list.append(btn)
+   card.append(top,el('h2',c.reading.title||'未题名'))
+   for(const para of c.reading.body.split(/\n{2,}/))card.append(el('p',para||'暂无正文'))
+   list.append(card)
   }
  }
  function locate(t){
@@ -51,9 +53,9 @@ function mountGallery(){
   at=(i+view.length)%view.length
   const c=view[at],k=q.value.trim()
   clean=false;update()
-  $('title').textContent=c.title||'未题名'
+  $('title').textContent=c.reading.title||'未题名'
   $('meta').textContent=[title,c.advertiser,c.category,c.checked?'已核题名和范围':'题名和范围待核','原页 '+c.box.join('，')].filter(Boolean).join(' · ')
-  $('notes').textContent=[c.note,c.transcript].filter(Boolean).join('\n')
+  $('notes').textContent=[c.reading.body,c.note].filter(Boolean).join('\n')
   $('ocr').textContent=c.ocr.map(r=>r.text).join('\n')||'暂无机器初读。'
   const tray=$('tray'),base=new Image()
   tray.replaceChildren()
@@ -107,16 +109,20 @@ export function gallery(data,crop,img,clean){
  }
  const json=JSON.stringify({...data,cards,verified:undefined,strokes:undefined}).replaceAll('<','\\u003c')
  return `<!DOCTYPE html><html lang="zh"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>对读 · 广告图册</title><style>
+<title>对读 · 横排广告卡片</title><style>
 *{box-sizing:border-box}body,dialog{font:16px/1.55 "Songti SC",SimSun,serif;color:#202120;background:#faf9f6}
 body{max-width:1280px;margin:auto;padding:24px}h1,h2{font-weight:400;margin:6px 0}small,p{color:#646560}
 a{color:#00748a}button,input{border:1px solid #cacac7;background:white;font:inherit;padding:6px 10px;cursor:pointer;color:inherit}input{cursor:text;max-width:100%}
 button:hover,.hit{background:#def6f8}header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid #333}
-#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(245px,100%),1fr));gap:26px 18px;margin:24px 0}
-#list button{border:none;text-align:left;display:flex;flex-direction:column;padding:10px;gap:6px}
-#list img{width:100%;height:270px;object-fit:contain;background:#eeeDE8}
-#list strong{font-size:19px;font-weight:400}dialog{width:min(1400px,97vw);max-width:98vw;height:94dvh;max-height:97dvh;border:0;padding:12px}
-dialog::backdrop{background:#0006}dialog[open]{display:grid;grid-template: auto minmax(0,1fr) / minmax(0,1fr) 300px;gap:10px}
+#list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:24px 0;align-items:start}
+article{background:white;border-top:2px solid #252625;padding:18px clamp(16px,2.1vw,34px) 25px;overflow-wrap:anywhere}
+article>div{display:flex;align-items:center;justify-content:space-between;gap:12px}
+article button{font-size:14px;flex:none;color:#00748a;border:none}
+article h2{font-size:clamp(22px,2.2vw,29px);line-height:1.4;margin:14px 0 18px}
+article p,#notes{font-size:17px;line-height:1.9;text-align:justify;white-space:pre-wrap;color:#212524;margin:0 0 .85em}
+article p:last-child{margin-bottom:0}article p::selection{background:#b9ecf5}
+dialog{width:min(1400px,97vw);max-width:98vw;height:94dvh;max-height:97dvh;border:0;padding:12px}
+dialog::backdrop{background:#0006}dialog[open]{display:grid;grid-template: auto minmax(0,1fr) / minmax(0,1fr) clamp(320px,32vw,460px);gap:10px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere}dialog header{grid-column:1/-1;padding:0 0 8px}#close{margin-left:auto}#stage,aside{overflow:auto}
 #stage{background:#e9e8e4}#frame{position:relative;width:fit-content;max-width:100%;margin:auto}
 #image{display:block;max-width:100%}#frame.pixel{max-width:none;width:max-content}
@@ -125,9 +131,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere}dialog header{grid-column:1/-1;p
 pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
 #tray{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:4px;margin-top:12px}
 #tray canvas{width:56px;height:56px;object-fit:contain;image-rendering:pixelated}#tray small{display:block;font-size:12px}
-@media(max-width:750px){body{padding:12px}dialog[open]{grid-template:auto minmax(0,1fr) 30dvh/100%}header{gap:4px;font-size:14px}button{padding:4px}}
-</style><small>对读　/　报刊文献</small><h1>广告图册</h1><p id="source"></p>
-<header><input id="find" type="search" placeholder="查题名、内文、汉字或 U+4E4B"><span id="count"></span><small>点卡片查看原版，悬停字样定位。机器初读仅供检索。</small></header><main id="list"></main>
+@media(max-width:800px){#list{grid-template-columns:1fr}body{padding:12px}dialog[open]{grid-template:auto minmax(0,1fr) 40dvh/100%}header{gap:4px;font-size:14px}button{padding:4px}}
+</style><small>对读　/　报刊文献</small><h1>横排广告卡片</h1><p id="source"></p>
+<header><input id="find" type="search" placeholder="查题名、内文、汉字或 U+4E4B"><span id="count"></span><small>按原文顺序合并续行，文字待核。点「对照原图」查看原印。</small></header><main id="list"></main>
 <dialog id="detail"><header><button id="prev">上一张</button><button id="next">下一张</button><button id="size">原尺寸</button><button id="toggle"></button><a id="save">下载图片</a><button id="close">关闭</button></header>
 <div id="stage"><div id="frame"><img id="image" alt="广告原件"><div id="mark" hidden></div></div></div>
 <aside><small id="position"></small><h2 id="title"></h2><small id="meta"></small><pre id="notes"></pre><details><summary>机器初读 · 未核</summary><pre id="ocr"></pre></details><div id="tray"></div></aside></dialog>

@@ -1,5 +1,6 @@
 import {pageId} from './ink-record.mjs'
 import {cardRecord,initialCards,readCards,verifiedGlyphs,validBox} from './ad-data.mjs'
+import {cardBoxes,joinWraps,plainText} from './ad-flow.mjs'
 import {gallery} from './ad-gallery.mjs'
 
 function crop(img,[x,y,r,b],max=Infinity){
@@ -36,14 +37,14 @@ function paper(g,x,y,w,h,size){
  const rgb=pixels[Math.floor(pixels.length*.22)]
  return light(rgb)<420?[255,255,255]:rgb
 }
-export async function openCards({p,img,regions,selection,rubber,download}){
+export async function openCards({p,img,regions,selection,rubber,download,read}){
  if(document.getElementById('adDesk'))return
  const page=await pageId(p.image),key='duidu-ads-1/'+page,w=p.w,h=p.h,full=[0,0,w,h]
  const dlg=node('dialog');dlg.id='adDesk';dlg.setAttribute('aria-label','广告卡片与清理')
  dlg.innerHTML=`
- <div class="adBar"><strong>广告卡片</strong><button id="acAll">整版</button><button id="acDraw">框选新卡</button><button id="acTake">选区成卡</button>
+ <div class="adBar"><strong>广告卡片</strong><button id="acAll">整版</button><button id="acDraw">框选新卡</button><button id="acTake">选区成卡</button><button id="acBatch" title="按顶层分组或标题和后续正文批量提取">分区成卡</button><button id="acRead">识别空卡</button>
  <button id="acImport">导入核样或卡片</button><input id="acFile" type="file" hidden accept=".json">
- <button id="acJson">存卡片集</button><button id="acGallery" class="solid">下载图册</button><button id="acClose">完成</button></div>
+ <button id="acJson">存卡片集</button><button id="acText">导出横排文本</button><button id="acGallery" class="solid">下载横排卡片</button><button id="acClose">完成</button></div>
  <section class="adWork">
  <div class="adBar"><button data-mode="pick">选卡</button><button data-mode="move">移动</button><button data-mode="erase" title="E · 按住右键恢复原图">橡皮</button><button data-mode="restore">恢复</button>
  <label>直径 <input type="number" id="acSize" min="1" max="120" value="8" aria-label="橡皮直径"> px</label>
@@ -62,6 +63,39 @@ export async function openCards({p,img,regions,selection,rubber,download}){
  const pattern=g.createPattern(img,'no-repeat'),vp=$('Viewport'),sheet=$('Sheet')
  const buttons=dlg.querySelectorAll('[data-mode]')
  let data=initialCards(p),index=-1,z=1,mode=rubber?'erase':'pick',drag,original=false,redo=[],saved=true
+ const drafts=new WeakMap()
+ function draft(c){
+  let d=drafts.get(c)
+  if(!d||d.box!==c.box||d.title!==c.title||d.transcript!==c.transcript||d.cache!==c.ocr){
+   d={...cardRecord(c,regions,[]),cache:c.ocr};drafts.set(c,d)
+  }
+  return d
+ }
+ let recognizing=false
+ async function recognizeCards(cards){
+  if(recognizing||!cards.length)return
+  const targets=cards.map(c=>({c,box:c.box}))
+  recognizing=true;$('Read').disabled=true
+  try{
+   const parts=await read(targets.map(t=>t.box),status)
+   if(!dlg.open)return
+   let count=0
+   for(const {c,box} of targets){
+    if(!data.cards.includes(c)||c.box!==box)continue
+    const result=cardRecord({...c,ocr:[]},parts,[]).ocr
+    if(result.length){c.ocr=result;count++}
+   }
+   if(count)persist()
+   select(index)
+   status(count?'已更新 '+count+' 张卡的初读，保留编辑稿。':'未读出文字，请检查范围或在版面中分栏。')
+  }catch(err){status(err.message)}finally{recognizing=false;$('Read').disabled=false}
+ }
+ $('Read').onclick=()=>{
+  const missing=data.cards.filter(c=>!draft(c).reading.body)
+  if(!missing.length){status('请先分区成卡，已有正文的卡片无需重读。');return}
+  recognizeCards(missing)
+ }
+ const titleOf=c=>draft(c).reading.title||'未题名'
  let timer,dirty=false,search='',restoreMode,undo=[]
  const status=msg=>{$('Status').textContent=msg}
  const current=()=>data.cards[index]
@@ -127,7 +161,7 @@ export async function openCards({p,img,regions,selection,rubber,download}){
   $('Boxes').replaceChildren()
   if(mode==='pick'&&index<0&&!original)data.cards.forEach((c,i)=>{
    const btn=marker(c.box,'adMark')
-   btn.append(node('small',String(i+1).padStart(2,'0')+'　'+c.title))
+   btn.append(node('small',String(i+1).padStart(2,'0')+'　'+titleOf(c)))
   })
   else if(index>=0&&!original&&mode!=='resize')marker(current().box,'adEdge')
  }
@@ -156,7 +190,7 @@ export async function openCards({p,img,regions,selection,rubber,download}){
  function menu(){
   const s=$('Select')
   s.replaceChildren(new Option('整版 · '+data.cards.length+' 张广告','-1'))
-  data.cards.forEach((c,i)=>s.add(new Option((i+1)+'　'+(c.title||'未题名'),String(i))))
+  data.cards.forEach((c,i)=>s.add(new Option((i+1)+'　'+titleOf(c),String(i))))
   s.value=String(index)
   $('Prev').disabled=!data.cards.length;$('Next').disabled=!data.cards.length
  }
@@ -192,12 +226,52 @@ export async function openCards({p,img,regions,selection,rubber,download}){
  }
  function select(i,next='pick'){
   index=i
+  dlg.querySelector('aside').scrollTop=0
   const c=current(),meta=$('Meta'),list=$('List'),src=$('Source').querySelector('div')
   meta.replaceChildren();list.replaceChildren();src.replaceChildren();menu()
   for(const [k,v] of Object.entries({paper:'报刊',date:'日期',issue:'期号',page:'版次',url:'来源'}))field(src,data.source,k,v)
   pngLabel()
   if(c){
-   field(meta,c,'title','题名');field(meta,c,'advertiser','广告主');field(meta,c,'category','类别')
+   const {reading:r,ocr:lines}=draft(c)
+   const title=field(meta,c,'title','标题')
+   title.value=r.title;title.placeholder='输入标题，或在版面标出标题框'
+   const body=field(meta,c,'transcript','横排正文',true)
+   body.value=r.body;body.placeholder='识别后按阅读顺序自动接续各行，也可以粘贴文字后合并换行。'
+   const tools=node('div'),join=node('button','合并换行'),reset=node('button','恢复自动稿'),copy=node('button','复制全文')
+   const source=node('small')
+   tools.className='adBar'
+   function describe(){
+    source.textContent=c.transcript.trim()?'编辑稿 · 保留手动分段':r.automatic?'自动合并 · '+lines.length+' 行原文 · 待核':'暂无正文'
+    reset.disabled=!c.transcript.trim()||!r.automatic
+    copy.disabled=!(title.value||body.value)
+   }
+   body.addEventListener('input',describe);title.addEventListener('input',describe)
+   describe()
+   join.onclick=()=>{
+    const merged=joinWraps(body.value)
+    if(merged===body.value){status('没有可合并的单换行。空行保留分段。');return}
+    body.value=merged;body.dispatchEvent(new Event('input'));status('已合并行末换行，保留空行分段。')
+   }
+   reset.onclick=()=>{
+    if(!confirm('用自动合并的正文替换当前编辑稿？'))return
+    c.transcript='';body.value=r.automatic;describe();persist()
+   }
+   copy.onclick=async()=>{
+    try{await navigator.clipboard.writeText([title.value,body.value].filter(Boolean).join('\n\n'));status('已复制横排标题和正文。')}
+    catch{body.select();status('浏览器未允许复制，请按 Ctrl+C 复制选中的正文。')}
+   }
+   tools.append(join,reset,copy)
+   if(!r.automatic&&read){
+    const get=node('button','识别成稿')
+    get.className='solid'
+    get.onclick=()=>recognizeCards([c])
+    tools.prepend(get)
+   }
+   meta.append(source,tools)
+   const info=node('details')
+   info.append(node('summary','机器初读 · '+lines.length+' 行'),node('pre',lines.map(r=>r.text).join('\n')||'暂无机器初读。'))
+   meta.append(info)
+   field(meta,c,'advertiser','广告主');field(meta,c,'category','类别')
    const lab=node('label'),check=node('input')
    check.type='checkbox';check.checked=c.checked;check.onchange=()=>{c.checked=check.checked;persist()}
    lab.append(check,' 已核题名与范围');meta.append(lab)
@@ -206,17 +280,14 @@ export async function openCards({p,img,regions,selection,rubber,download}){
    adjust.onclick=()=>{setMode('resize');fit()}
    remove.onclick=()=>change(()=>{data.cards.splice(i,1);select(-1)})
    rect.append(node('small',c.box.join('，')),adjust,remove);meta.append(rect)
-   field(meta,c,'transcript','人工转录',true)
    field(meta,c,'note','备注',true)
-   const info=node('details'),lines=cardRecord(c,regions,[]).ocr
-   info.append(node('summary','机器初读 · '+lines.length+' 行'),node('pre',lines.map(r=>r.text).join('\n')||'请先在版面里识别文字。'))
-   meta.append(info)
   }else{
    if(!data.cards.length)meta.append(node('p','点「框选新卡」拖出范围，也可用版面中选定的区域成卡。'))
    for(const [j,c] of data.cards.entries()){
-    const btn=node('button'),desc=node('span',c.title||'未题名')
+    const btn=node('button'),desc=node('span',titleOf(c))
     desc.append(node('small',(c.category||'未分类')+' · '+(c.checked?'已核':'待核')))
-    btn.append(crop(canvas,c.box,105),desc);btn.onclick=()=>select(j)
+    desc.append(node('span',draft(c).reading.body.slice(0,64)))
+    btn.append(crop(img,c.box,105),desc);btn.onclick=()=>select(j)
     btn.onmouseenter=()=>{boxes();marker(c.box,'adFocus')};btn.onmouseleave=boxes
     list.append(btn)
    }
@@ -225,12 +296,13 @@ export async function openCards({p,img,regions,selection,rubber,download}){
   setMode(next);fit()
  }
 
- function add(b,title){
+ const blank=box=>({id:crypto.randomUUID(),box,title:'',advertiser:'',category:'',transcript:'',note:'',checked:false})
+ function add(b){
   if(!validBox(b,w,h))return
   const old=data.cards.findIndex(c=>c.box.every((v,i)=>v===b[i]))
   if(old>=0){select(old);return}
   change(()=>{
-   data.cards.push({id:crypto.randomUUID(),box:b,title:title||'新广告',advertiser:'',category:'',transcript:'',note:'',checked:false})
+   data.cards.push(blank(b))
    select(data.cards.length-1)
   })
   $('Meta').querySelector('input').select()
@@ -311,7 +383,31 @@ export async function openCards({p,img,regions,selection,rubber,download}){
  $('Original').onclick=()=>{compare(!original);boxes()}
  $('Draw').onclick=()=>{setMode('new');fit()}
  $('Take').disabled=!selection
- $('Take').onclick=()=>add(selection.box.map((v,i)=>clamp(Math.round(v),0,i%2?h:w)),selection.label)
+ $('Take').onclick=()=>add(selection.box.map((v,i)=>clamp(Math.round(v),0,i%2?h:w)))
+ function covered([x,y,r,b],cards){
+  let area=0
+  for(const {box:[l,t,u,d]} of cards){
+   area+=Math.max(0,Math.min(r,u)-Math.max(x,l))*Math.max(0,Math.min(b,d)-Math.max(y,t))
+  }
+  return area>=(r-x)*(b-y)*.95
+ }
+ $('Batch').onclick=()=>{
+  const all=new Set(data.cards.map(c=>c.box.join(','))),fresh=[]
+  for(const b of cardBoxes(regions)){
+   const rect=b.map(Math.round),key=rect.join(',')
+   if(!validBox(rect,w,h)||all.has(key)||covered(rect,data.cards))continue
+   all.add(key);fresh.push(blank(rect))
+  }
+  if(!fresh.length){status('没有新分区。可在版面框选标题与正文，或把多个栏框编为一组。');return}
+  const first=data.cards.length
+  change(()=>{data.cards.push(...fresh);select(first)})
+  status('已新增 '+fresh.length+' 张卡。空白卡片可点「识别空卡」批量填充。')
+ }
+ $('Text').onclick=()=>{
+  const text=plainText(data.cards.map(draft))
+  if(!text){status('暂无文字，请先识别或输入正文。');return}
+  download(new Blob([text],{type:'text/plain;charset=utf-8'}),name()+'-横排.txt')
+ }
  $('All').onclick=()=>select(-1)
  $('Select').onchange=e=>select(Number(e.target.value))
  $('Prev').onclick=()=>select(index<=0?data.cards.length-1:index-1)
@@ -320,7 +416,7 @@ export async function openCards({p,img,regions,selection,rubber,download}){
  $('Glyphs').querySelector('input').oninput=e=>{search=e.target.value.trim();glyphs()}
  const name=()=>filename([data.source.paper,data.source.date,data.source.page&&'第'+data.source.page+'版'].filter(Boolean).join('-')||'报刊')
  $('PNG').onclick=()=>{
-  const c=current(),title=name()+'-'+(c?filename(c.title)+'-'+c.id:'整版')+(original?'-原图':'-清理')+'.png'
+  const c=current(),title=name()+'-'+(c?filename(titleOf(c))+'-'+c.id:'整版')+(original?'-原图':'-清理')+'.png'
   crop(canvas,box()).toBlob(blob=>blob?download(blob,title):status('未能生成图片。'))
  }
  $('Json').onclick=()=>{
@@ -373,6 +469,7 @@ export async function openCards({p,img,regions,selection,rubber,download}){
  dlg.onkeyup=e=>{if(e.key===' '&&restoreMode){setMode(restoreMode);restoreMode=null}}
  function done(){
   if(drag)return
+  if(recognizing&&!confirm('识别尚未结束，关闭后将不保留本次识别结果。仍要关闭吗？'))return
   if(dirty)store()
   if(!saved&&dirty&&!confirm('未能自动保存。仍要关闭吗？'))return
   dlg.close()

@@ -1,3 +1,4 @@
+import {reading} from './ad-flow.mjs'
 // Card boundaries are independent of OCR columns. Newspaper coordinates
 // use half-open rectangles on the undecorated original scan.
 const sh11=[
@@ -6,7 +7,7 @@ const sh11=[
  ['京都天寶齋','医药',[1455,156,1783,2364]],
  ['萬國儲蓄會','金融',[1188,156,1455,2364]],
  ['上海潤德堂陳膠出售','医药',[1014,156,1188,2364]],
- ['山崎洋行做掛麵機器','机械',[870,156,1014,2364]],
+ ['眞崎洋行做掛麵機器','机械',[870,156,1014,2364]],
  ['好立克麥精牛乳','食品',[11,146,870,2364]],
  ['前清御醫留滬','医疗',[2824,2364,2961,4598]],
  ['盈昌記','商业',[2723,2364,2824,4598]],
@@ -18,7 +19,7 @@ const sh11=[
  ['印墨批發','商业',[1560,4173,1949,4598]],
  ['美最時洋行機器現貨招售廣告','机械',[17,3256,1560,4598]]
 ]
-const advertisers=['英商茂成洋行','茂成洋行','京都天寶齋','萬國儲蓄會','上海潤德堂','山崎洋行',
+const advertisers=['英商茂成洋行','茂成洋行','京都天寶齋','萬國儲蓄會','上海潤德堂','眞崎洋行',
  '','','盈昌記','','德國滿克藥廠','','','三井洋行','','美最時洋行']
 export function initialCards(p){
  const sample=p.paperSample==='sh11'
@@ -59,13 +60,13 @@ export function cardRecord(card,regions,verified){
    })
    if(glyphs.length)lines.push({role:row.typeRole||r.role||'body',text:glyphs.map(t=>t.ch).join(''),glyphs})
   }else if(row.box&&row.box[0]>=box[0]&&row.box[1]>=box[1]&&row.box[2]<=box[2]&&row.box[3]<=box[3]){
-   lines.push({role:r.role||'body',text:row.text,box:row.box})
+   lines.push({role:row.typeRole||r.role||'body',text:row.text,box:row.box})
   }
  }
  const glyphs=verified.filter(e=>contains(box,e.box)).map(e=>({...e,code:unicode(e.ch),localBox:e.box.map((v,i)=>v-box[i%2])}))
  // A fresh scan opened from the sample picker has no local OCR yet.
- const ocr=regions.some(r=>r.rows?.length)?lines:card.ocr||[]
- return {...card,ocr,verified:glyphs}
+ const ocr=lines.length&&(!card.ocr?.length||lines.some(r=>!['title','masthead'].includes(r.role)))?lines:card.ocr||[]
+ return {...card,ocr,verified:glyphs,reading:reading(card,ocr)}
 }
 export function readCards(record,page,w,h){
  const fail=()=>{throw Error('文件格式、坐标或原图指纹不符。')}
