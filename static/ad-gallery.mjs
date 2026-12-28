@@ -49,7 +49,7 @@ function mountGallery(sourceMap,typesetText){
   }
   const localBox=ref.box.map((v,i)=>v-c.box[i%2])
   if(detail){
-   locate({ch,box:ref.box,localBox,code:ref.approx?'近似位置':'原图'})
+   locate({ch,box:ref.box,localBox,code:ref.approx?'近似位置':ref.registration==='ink'?'墨迹配准':ref.registration?'已核字框':'原图'})
    mark.scrollIntoView({block:'nearest',inline:'nearest'})
    return
   }
@@ -65,7 +65,7 @@ function mountGallery(sourceMap,typesetText){
   if(zoomImage.complete&&zoomImage.naturalWidth)draw()
   else zoomImage.onload=draw
   proof.hidden=false
-  proof.querySelector('small').textContent=ch+' · '+(ref.approx?'近似位置':'原印')+'　'+ref.box.slice(0,2).map(Math.round).join('，')
+  proof.querySelector('small').textContent=ch+' · '+(ref.approx?'近似位置':ref.registration==='ink'?'墨迹配准':ref.registration?'已核字框':'原印')+'　'+ref.box.slice(0,2).map(Math.round).join('，')
   proof.style.left=Math.max(4,Math.min(innerWidth-proof.offsetWidth-6,e.clientX-proof.offsetWidth/2))+'px'
   proof.style.top=(e.clientY>proof.offsetHeight+40?e.clientY-proof.offsetHeight-22:e.clientY+23)+'px'
  }

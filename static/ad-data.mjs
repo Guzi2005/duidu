@@ -65,7 +65,8 @@ export function cardRecord(card,regions,verified){
  }
  const glyphs=verified.filter(e=>contains(box,e.box)).map(e=>({...e,code:unicode(e.ch),localBox:e.box.map((v,i)=>v-box[i%2])}))
  // A fresh scan opened from the sample picker has no local OCR yet.
- const ocr=lines.length&&(!card.ocr?.length||lines.some(r=>!['title','masthead'].includes(r.role)))?lines:card.ocr||[]
+ const aligned=card.ocr?.some(r=>r.glyphs?.some(g=>g.priorBox))&&card.ocr.length===lines.length&&lines.every((r,i)=>r.text===card.ocr[i].text&&r.role===card.ocr[i].role)
+ const ocr=!aligned&&lines.length&&(!card.ocr?.length||lines.some(r=>!['title','masthead'].includes(r.role)))?lines:card.ocr||[]
  return {...card,ocr,verified:glyphs,reading:reading(card,ocr)}
 }
 export function readCards(record,page,w,h){
@@ -91,9 +92,10 @@ export function readCards(record,page,w,h){
      const line=fields(row,['role','text'])
      if(row.glyphs){
       if(!Array.isArray(row.glyphs))fail()
-      line.glyphs=row.glyphs.map(({ch,box,score,estimated})=>{
+      line.glyphs=row.glyphs.map(({ch,box,score,estimated,priorBox,registration})=>{
        if(typeof ch!=='string'||[...ch].length!==1||!validBox(box,w,h,Number.isFinite)||!contains(c.box,box))fail()
-       return {ch,code:unicode(ch),box,score:Number.isFinite(score)?score:null,...(estimated===true?{estimated:true}:{})}
+       const fitted=validBox(priorBox,w,h,Number.isFinite)&&contains(c.box,priorBox)&&['ink','verified'].includes(registration)
+       return {ch,code:unicode(ch),box,...(fitted?{priorBox,registration}:{}),score:Number.isFinite(score)?score:null,...(estimated===true?{estimated:true}:{})}
       })
       if(line.glyphs.map(g=>g.ch).join('')!==line.text)fail()
      }else if(validBox(row.box,w,h,Number.isFinite))line.box=row.box

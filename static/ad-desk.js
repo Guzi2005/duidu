@@ -1,3 +1,4 @@
+import {registerRows,verifiedIndex} from './ad-register.mjs'
 import {sourceMap,typesetText} from './ad-prose.mjs'
 import {punctuate} from './ad-punctuation.mjs'
 import {illustrationBank} from './ad-figures.mjs'
@@ -45,7 +46,7 @@ export async function openCards({p,img,regions,selection,rubber,download,read}){
  const page=await pageId(p.image),key='duidu-ads-1/'+page,w=p.w,h=p.h,full=[0,0,w,h]
  const dlg=node('dialog');dlg.id='adDesk';dlg.setAttribute('aria-label','广告卡片与清理')
  dlg.innerHTML=`
- <div class="adBar"><strong>广告卡片</strong><button id="acAll">整版</button><button id="acDraw">框选新卡</button><button id="acTake">选区成卡</button><button id="acBatch" title="按顶层分组或标题和后续正文批量提取">分区成卡</button><button id="acRead">识别空卡</button><button id="acPunctuate" title="为已有编辑稿补断句和分段，可撤销">整版断句</button>
+ <div class="adBar"><strong>广告卡片</strong><button id="acAll">整版</button><button id="acDraw">框选新卡</button><button id="acTake">选区成卡</button><button id="acBatch" title="按顶层分组或标题和后续正文批量提取">分区成卡</button><button id="acRead">识别空卡</button><button id="acPunctuate" title="为已有编辑稿补断句和分段，可撤销">整版断句</button><button id="acRegister" title="用已核字样和原图墨迹收紧单字估算框，可撤销">原图配准</button>
  <button id="acImport">导入核样或卡片</button><input id="acFile" type="file" hidden accept=".json">
  <button id="acJson">存卡片集</button><button id="acText">导出横排文本</button><button id="acGallery" class="solid">下载横排卡片</button><button id="acClose">完成</button></div>
  <section class="adWork">
@@ -238,7 +239,7 @@ export async function openCards({p,img,regions,selection,rubber,download,read}){
   if(x*z+b.left<v.left||r*z+b.left>v.right)vp.scrollLeft=(x+r)*z/2-vp.clientWidth/2
   if(y*z+b.top<v.top||d*z+b.top>v.bottom)vp.scrollTop=(y+d)*z/2-vp.clientHeight/2
   marker(ref.box,'adFocus')
-  status((ch||'')+'　'+(ref.approx?'近似位置 · ':'')+ref.box.map(Math.round).join('，')+'　双击改字')
+  status((ch||'')+'　'+(ref.approx?'近似位置 · ':ref.registration==='ink'?'墨迹配准 · ':ref.registration?'已核字框 · ':'')+ref.box.map(Math.round).join('，')+'　双击改字')
  }
  function select(i,next='pick'){
   index=i
@@ -460,6 +461,23 @@ export async function openCards({p,img,regions,selection,rubber,download,read}){
   const first=data.cards.length
   change(()=>{data.cards.push(...fresh);select(first)})
   status('已新增 '+fresh.length+' 张卡。空白卡片可点「识别空卡」批量填充。')
+ }
+ $('Register').onclick=()=>{
+  const samples=verifiedIndex(data.verified),edits=[]
+  let changed=0
+  for(const c of data.cards){
+   const rows=structuredClone(draft(c).ocr)
+   if(!rows.some(row=>row.glyphs?.some(g=>g.estimated)))continue
+   const tile=crop(img,c.box)
+   const scan=tile.getContext('2d').getImageData(0,0,tile.width,tile.height)
+   const count=registerRows(scan,rows,c.box,samples)
+   if(count){edits.push([c,rows]);changed+=count}
+  }
+  if(changed)change(()=>{
+   for(const [c,rows] of edits)c.ocr=rows
+   select(index)
+  })
+  status(changed?'已配准 '+changed+' 个估算字位，可撤销。共框及证据不足的字保留近似提示。':'没有可进一步配准的独立估算框。')
  }
  $('Punctuate').onclick=()=>{
   let changed=0

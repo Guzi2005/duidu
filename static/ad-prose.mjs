@@ -5,15 +5,21 @@ export function sourceMap(text,rows,title=false,inferred=false){
  const chars=[...text],map=Array(chars.length).fill(null),target=[],source=[]
  const content=c=>/[\p{L}\p{N}□]/u.test(c)
  chars.forEach((ch,i)=>{if(content(ch))target.push({ch,i})})
+ const counts=new Map()
  let inTitle=false,found=false
  for(const row of rows){
   const head=row.role==='title'||row.role==='masthead'||inferred&&row===rows[0]
   inTitle=head&&(!found||inTitle)
   if(inTitle)found=true
+  for(const g of row.glyphs||[]){
+   if(!g.box)continue
+   const key=g.box.join()
+   counts.set(key,(counts.get(key)||0)+1)
+  }
   if(inTitle!==title)continue
   for(const [j,ch] of Array.from(row.text).entries()){
    const glyph=row.glyphs?.[j],box=glyph?.box||row.box
-   if(content(ch)&&box)source.push({ch,box,approx:!glyph||!!glyph.estimated})
+   if(content(ch)&&box)source.push({ch,box,registration:glyph?.registration,approx:!glyph||!!glyph.estimated||counts.get(box.join())>1})
   }
  }
  const n=target.length,m=source.length,used=new Set()
@@ -21,7 +27,7 @@ export function sourceMap(text,rows,title=false,inferred=false){
  function link(i,j){
   const t=target[i],s=source[j]
   used.add(j)
-  map[t.i]={box:s.box,approx:s.approx||t.ch!==s.ch,match:t.ch===s.ch}
+  map[t.i]={box:s.box,...(s.registration?{registration:s.registration}:{}),approx:s.approx||t.ch!==s.ch,match:t.ch===s.ch}
  }
  if(n===m&&target.every((v,i)=>v.ch===source[i].ch)){
   for(let i=0;i<n;i++)link(i,i)
