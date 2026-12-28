@@ -1,6 +1,7 @@
+import {sourceMap,typesetText} from './ad-prose.mjs'
 // The portable gallery has no dependencies or network requests. Read the
 // character index on the original pixels regardless of the cleaning layer.
-function mountGallery(){
+function mountGallery(sourceMap,typesetText){
  const $=id=>document.getElementById(id)
  const data=JSON.parse($('data').textContent),s=data.source
  const title=[s.paper,s.date,s.issue&&'第 '+s.issue+' 号',s.page&&'第 '+s.page+' 版'].filter(Boolean).join('　')
@@ -12,7 +13,108 @@ function mountGallery(){
  const list=$('list'),q=$('find'),dialog=$('detail'),pic=$('image'),mark=$('mark')
  let view=[],at=0,clean=false
  const match=(t,k)=>t.ch===k||t.code===k.toUpperCase()
+ const byId=new Map(),proof=$('proof'),lens=$('lens')
+ const key='duidu-offline-ads-2/'+data.page
+ // Only reuse a correction when both the original text and bounds agree.
+ let edits={}
+ try{edits=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch{}
+ const baseline=new Map()
+ for(const c of data.cards){
+  const start=JSON.stringify([c.box,c.reading.title,c.reading.body])
+  baseline.set(c,start)
+  const saved=edits[c.id]
+  if(saved?.start===start&&typeof saved.body==='string'&&typeof saved.title==='string'){
+   Object.assign(c.reading,{title:saved.title,body:saved.body,source:'edited'})
+   c.title=saved.title;c.transcript=saved.body;c.checked=false
+  }
+ }
+ function keep(c){
+  edits[c.id]={start:baseline.get(c),title:c.reading.title,body:c.reading.body}
+  try{localStorage.setItem(key,JSON.stringify(edits));$('state').textContent='校改已存本机，可导出卡片集。'}
+  catch{$('state').textContent='请导出卡片集以保留校改。'}
+ }
+ $('export').onclick=()=>{
+  const a=el('a')
+  const out={...data,cards:data.cards.map(({orig,clean,...card})=>card)}
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(out)],{type:'application/json'}))
+  a.download=(s.paper||'报刊')+'-校改卡片集.json';a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+ }
+ let zoomImage,zoomCard
+ function hover(c,ref,ch,e,detail){
+  proof.hidden=true
+  if(!ref){
+   if(detail){locate(null);if(ch)$('position').textContent=/[，。；：、！？]/.test(ch)?'标点不占字位':'此字暂无可靠坐标'}
+   return
+  }
+  const localBox=ref.box.map((v,i)=>v-c.box[i%2])
+  if(detail){
+   locate({ch,box:ref.box,localBox,code:ref.approx?'近似位置':'原图'})
+   mark.scrollIntoView({block:'nearest',inline:'nearest'})
+   return
+  }
+  if(zoomCard!==c){zoomImage=new Image();zoomImage.src=c.orig;zoomCard=c}
+  const [x,y,r,b]=localBox,g=lens.getContext('2d'),W=lens.width,H=lens.height
+  const scale=Math.min(4,82/(r-x),82/(b-y))
+  const ox=W/2-(x+r)*scale/2,oy=H/2-(y+b)*scale/2
+  const draw=()=>{
+   g.fillStyle='#fff';g.fillRect(0,0,W,H);g.imageSmoothingEnabled=false
+   g.drawImage(zoomImage,ox,oy,zoomImage.width*scale,zoomImage.height*scale)
+   g.fillStyle='#00bad849';g.fillRect(ox+x*scale,oy+y*scale,(r-x)*scale,(b-y)*scale)
+  }
+  if(zoomImage.complete&&zoomImage.naturalWidth)draw()
+  else zoomImage.onload=draw
+  proof.hidden=false
+  proof.querySelector('small').textContent=ch+' · '+(ref.approx?'近似位置':'原印')+'　'+ref.box.slice(0,2).map(Math.round).join('，')
+  proof.style.left=Math.max(4,Math.min(innerWidth-proof.offsetWidth-6,e.clientX-proof.offsetWidth/2))+'px'
+  proof.style.top=(e.clientY>proof.offsetHeight+40?e.clientY-proof.offsetHeight-22:e.clientY+23)+'px'
+ }
+ function present(host,c,part,detail){
+  const title=part==='title',text=c.reading[part],links=sourceMap(text,c.ocr,title,c.reading.inferredTitle)
+  const edit=(pos,len)=>{
+   const input=el(title?'input':'textarea')
+   input.className='correction';input.setAttribute('aria-label',title?'校改标题':'校改正文')
+   input.value=text;input.style.height=Math.max(title?50:140,host.offsetHeight+18)+'px'
+   input.style.maxHeight='68vh'
+   host.hidden=true;host.after(input)
+   input.focus({preventScroll:true});input.setSelectionRange(pos,pos+len)
+   input.onkeydown=e=>{
+    e.stopPropagation()
+    if(e.isComposing)return
+    if(e.key==='Escape'){e.preventDefault();input.value=text;input.blur()}
+    if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();input.blur()}
+   }
+   input.onblur=()=>{
+    input.remove();host.hidden=false
+    const value=input.value.trim()
+    if(!value||value===text)return
+    c.reading[part]=value;c.reading.source='edited'
+    if(title){c.title=value;c.checked=false}
+    else c.transcript=value
+    keep(c)
+    const item=byId.get(c)
+    if(item){
+     present(item.querySelector(title?'h2':'p'),c,part,false)
+     item.querySelector('small').textContent=[c.category,'编辑稿'].filter(Boolean).join(' · ')
+    }
+    if(detail)present(host,c,part,true)
+   }
+  }
+  typesetText(host,text||(title?'未题名':'暂无正文'),links,(ref,ch,e)=>hover(c,ref,ch,e,detail),edit)
+ }
+ function illustrate(card,c){
+  if(!c.figures?.length)return
+  const strip=el('figure')
+  for(const f of c.figures){
+   const a=el('a'),im=el('img')
+   im.src=a.href=f.src;im.alt=f.label
+   a.download=f.label+'-'+f.box[0]+'.png';a.title=f.label+' · 下载透明 PNG'
+   a.append(im);strip.append(a)
+  }
+  card.append(strip)
+ }
  function render(){
+  byId.clear();proof.hidden=true
   const k=q.value.trim()
   list.replaceChildren()
   view=data.cards.filter(c=>!k||[c.reading.title,c.reading.body,c.category,c.advertiser,c.note,c.id].some(v=>v.includes(k))||
@@ -21,11 +123,12 @@ function mountGallery(){
   for(const [i,c] of view.entries()){
    const card=el('article'),top=el('div'),btn=el('button','对照原图 ↗')
    const hits=c.verified.filter(t=>match(t,k)).length
-   const tag=c.reading.source==='edited'?'编辑稿':c.reading.source==='ocr'?'自动合并':'待识别'
+   const tag=c.reading.source==='edited'?'编辑稿':c.reading.source==='ocr'?'自动断句':'待识别'
    top.append(el('small',[c.id.startsWith('ad-')?c.id.slice(3):'',c.category,tag,hits?hits+' 枚命中':''].filter(Boolean).join('　·　')),btn)
    btn.onclick=()=>show(i)
-   card.append(top,el('h2',c.reading.title||'未题名'))
-   for(const para of c.reading.body.split(/\n{2,}/))card.append(el('p',para||'暂无正文'))
+   const head=el('h2'),body=el('p')
+   byId.set(c,card);card.append(top,head);illustrate(card,c);card.append(body)
+   present(head,c,'title',false);present(body,c,'body',false)
    list.append(card)
   }
  }
@@ -34,7 +137,7 @@ function mountGallery(){
   if(!t){$('position').textContent='在图上移动，查看已核字码。';return}
   const [x,y,r,b]=t.localBox,c=view[at],w=c.box[2]-c.box[0],h=c.box[3]-c.box[1]
   Object.assign(mark.style,{left:x/w*100+'%',top:y/h*100+'%',width:(r-x)/w*100+'%',height:(b-y)/h*100+'%'})
-  $('position').textContent=t.ch+'　'+t.code+'　原印 № '+t.id+'　原页 '+t.box.join('，')
+  $('position').textContent=t.ch+'　'+t.code+(t.id!=null?'　原印 № '+t.id:'')+'　原页 '+t.box.map(Math.round).join('，')
  }
  function point(e){
   const c=view[at],r=pic.getBoundingClientRect()
@@ -53,9 +156,9 @@ function mountGallery(){
   at=(i+view.length)%view.length
   const c=view[at],k=q.value.trim()
   clean=false;update()
-  $('title').textContent=c.reading.title||'未题名'
+  present($('title'),c,'title',true)
   $('meta').textContent=[title,c.advertiser,c.category,c.checked?'已核题名和范围':'题名和范围待核','原页 '+c.box.join('，')].filter(Boolean).join(' · ')
-  $('notes').textContent=[c.reading.body,c.note].filter(Boolean).join('\n')
+  present($('notes'),c,'body',true);$('remark').textContent=c.note
   $('ocr').textContent=c.ocr.map(r=>r.text).join('\n')||'暂无机器初读。'
   const tray=$('tray'),base=new Image()
   tray.replaceChildren()
@@ -107,7 +210,7 @@ export function gallery(data,crop,img,clean){
   })
   cards.push({...c,verified,orig,clean:edited===orig?null:edited})
  }
- const json=JSON.stringify({...data,cards,verified:undefined,strokes:undefined}).replaceAll('<','\\u003c')
+ const json=JSON.stringify({...data,cards}).replaceAll('<','\\u003c')
  return `<!DOCTYPE html><html lang="zh"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>对读 · 横排广告卡片</title><style>
 *{box-sizing:border-box}body,dialog{font:16px/1.55 "Songti SC",SimSun,serif;color:#202120;background:#faf9f6}
@@ -117,6 +220,16 @@ button:hover,.hit{background:#def6f8}header{display:flex;align-items:center;gap:
 #list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:24px 0;align-items:start}
 article{background:white;border-top:2px solid #252625;padding:18px clamp(16px,2.1vw,34px) 25px;overflow-wrap:anywhere}
 article>div{display:flex;align-items:center;justify-content:space-between;gap:12px}
+figure{display:flex;gap:14px;justify-content:center;align-items:center;margin:15px 0 20px;flex-wrap:wrap}
+figure a{display:flex;justify-content:center;flex:1;min-width:85px}
+figure img{max-width:100%;height:clamp(178px,26vh,280px);object-fit:contain}
+figure a:hover{background:#00b5d910}
+.linkedText{cursor:text;overflow-wrap:anywhere}
+.located:hover{background:#00b5d940}
+.correction{width:100%;font:inherit;line-height:1.9;resize:vertical;padding:4px;outline:1px solid #009eb6;border:0;background:#f2fcfd}
+#proof{background:white;box-shadow:0 6px 22px #13292f38;position:fixed;z-index:5;pointer-events:none;padding:7px}
+#lens{width:230px;max-width:75vw;display:block}
+#proof small,#remark{display:block;color:#00778e;margin:4px 0}
 article button{font-size:14px;flex:none;color:#00748a;border:none}
 article h2{font-size:clamp(22px,2.2vw,29px);line-height:1.4;margin:14px 0 18px}
 article p,#notes{font-size:17px;line-height:1.9;text-align:justify;white-space:pre-wrap;color:#212524;margin:0 0 .85em}
@@ -133,9 +246,9 @@ pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
 #tray canvas{width:56px;height:56px;object-fit:contain;image-rendering:pixelated}#tray small{display:block;font-size:12px}
 @media(max-width:800px){#list{grid-template-columns:1fr}body{padding:12px}dialog[open]{grid-template:auto minmax(0,1fr) 40dvh/100%}header{gap:4px;font-size:14px}button{padding:4px}}
 </style><small>对读　/　报刊文献</small><h1>横排广告卡片</h1><p id="source"></p>
-<header><input id="find" type="search" placeholder="查题名、内文、汉字或 U+4E4B"><span id="count"></span><small>按原文顺序合并续行，文字待核。点「对照原图」查看原印。</small></header><main id="list"></main>
+<header><input id="find" type="search" placeholder="查题名、内文、汉字或 U+4E4B"><span id="count"></span><small>悬停看原印，双击校改。回车保存，Shift＋回车换行。点击插图下载。</small><button id="export">导出校改</button><small id="state">文字与断句待核</small></header><div id="proof" hidden><canvas id="lens" width="320" height="200"></canvas><small></small></div><main id="list"></main>
 <dialog id="detail"><header><button id="prev">上一张</button><button id="next">下一张</button><button id="size">原尺寸</button><button id="toggle"></button><a id="save">下载图片</a><button id="close">关闭</button></header>
 <div id="stage"><div id="frame"><img id="image" alt="广告原件"><div id="mark" hidden></div></div></div>
-<aside><small id="position"></small><h2 id="title"></h2><small id="meta"></small><pre id="notes"></pre><details><summary>机器初读 · 未核</summary><pre id="ocr"></pre></details><div id="tray"></div></aside></dialog>
-<script type="application/json" id="data">${json}</script><script>(${mountGallery.toString()})()</script></html>`
+<aside><small id="position"></small><h2 id="title"></h2><small id="meta"></small><p id="notes"></p><small id="remark"></small><details><summary>机器初读 · 未核</summary><pre id="ocr"></pre></details><div id="tray"></div></aside></dialog>
+<script type="application/json" id="data">${json}</script><script>(${mountGallery.toString()})(${sourceMap.toString()},${typesetText.toString()})</script></html>`
 }

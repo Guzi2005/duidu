@@ -369,3 +369,12 @@
 @media(max-width:800px){
  #acMeta [data-field=transcript]{min-height:165px}
 }
+
+#adDesk #acMeta [hidden]{display:none}
+#acMeta .linkedText{font-size:17px;line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0;cursor:text}
+#acMeta h2.linkedText{font-size:23px;line-height:1.45;font-weight:500}
+#acMeta .located:hover{background:#00b5d940}
+#acMeta .adPictures{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;padding:5px 0 12px;border-bottom:1px solid var(--rule)}
+#acMeta .adPictures a{display:flex;justify-content:center;flex:1;min-width:78px}
+#acMeta .adPictures img{height:clamp(100px,19dvh,206px);max-width:100%;object-fit:contain}
+#acMeta .adPictures a:hover{background:#00b3d518}

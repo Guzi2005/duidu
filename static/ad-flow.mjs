@@ -1,3 +1,4 @@
+import {punctuate} from './ad-punctuation.mjs'
 // OCR and the editor already give logical reading order, including right-to-left
 // headings and vertical columns. Never reverse strings or sort across regions.
 const heading=role=>role==='title'||role==='masthead'
@@ -52,10 +53,10 @@ export function reading(card,rows){
   lastRole=role
  }
  flush()
- const body=paragraphs.join('\n\n')
+ const body=paragraphs.map(punctuate).join('\n\n')
  const manual=card.transcript?.trim()
  return {title:card.title?.trim()||title||'',body:manual||body,
-  source:manual?'edited':body?'ocr':'empty',automatic:body}
+  ...(inferred?{inferredTitle:true}:{}),source:manual?'edited':body?'ocr':'empty',automatic:body}
 }
 export function plainText(cards){
  return cards.map(({reading:r})=>[r.title,r.body].filter(Boolean).join('\n\n')).filter(Boolean).join('\n\n────────\n\n')

@@ -7,7 +7,7 @@ test('horizontal reading keeps logical order and removes the headline from the b
  const rows=[['title','最新式'],['title','榨油機器'],['ad','每小時可出潔白麪粉五'],['body','十磅至一百五十磅'],['caption','附圖'],['byline','茂成洋行'],['byline','謹啓']]
  const r=reading({},rows.map(([role,text])=>({role,text})))
  assert.equal(r.title,'最新式榨油機器')
- assert.equal(r.body,'每小時可出潔白麪粉五十磅至一百五十磅\n\n附圖\n\n茂成洋行謹啓')
+ assert.equal(r.body,'每小時可出潔白麪粉五十磅至一百五十磅。\n\n附圖\n\n茂成洋行謹啓')
  assert.equal(plainText([{reading:r}]),r.title+'\n\n'+r.body)
 })
 test('preserve paragraphs, join embedded breaks and split English words',()=>{

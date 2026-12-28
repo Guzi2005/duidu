@@ -91,9 +91,9 @@ export function readCards(record,page,w,h){
      const line=fields(row,['role','text'])
      if(row.glyphs){
       if(!Array.isArray(row.glyphs))fail()
-      line.glyphs=row.glyphs.map(({ch,box,score})=>{
+      line.glyphs=row.glyphs.map(({ch,box,score,estimated})=>{
        if(typeof ch!=='string'||[...ch].length!==1||!validBox(box,w,h,Number.isFinite)||!contains(c.box,box))fail()
-       return {ch,code:unicode(ch),box,score:Number.isFinite(score)?score:null}
+       return {ch,code:unicode(ch),box,score:Number.isFinite(score)?score:null,...(estimated===true?{estimated:true}:{})}
       })
       if(line.glyphs.map(g=>g.ch).join('')!==line.text)fail()
      }else if(validBox(row.box,w,h,Number.isFinite))line.box=row.box
