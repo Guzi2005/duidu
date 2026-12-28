@@ -309,3 +309,54 @@
 
 #typeBank .bankList>details>summary{padding:10px;background:#f4f5f2;cursor:pointer;font-size:14px}
 #typeBank .inlayText small[tabindex]{cursor:pointer}
+
+#adDesk{width:min(96vw,1530px);height:94dvh;max-width:98vw;max-height:97dvh;background:var(--paper,#fff);padding:0}
+#adDesk[open]{display:grid;grid-template-columns:minmax(0,1fr) 306px;grid-template-rows:auto minmax(0,1fr)}
+#adDesk .adBar{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:6px 8px;border-bottom:1px solid var(--rule)}
+#adDesk>.adBar{grid-column:1/-1;border-bottom:1px solid var(--ink)}
+#adDesk .adBar strong{font-size:19px;font-weight:400;margin:0 10px}
+#adDesk button{font-size:14px;padding:5px 8px}
+#adDesk button[aria-pressed=true]{background:#171717;color:white}
+#acClose{margin-left:auto}
+#adDesk .adWork{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-width:0;min-height:0}
+#acViewport{background:#ebeae6;overflow:auto;min-height:0;overscroll-behavior:contain}
+#acSheet{position:relative;margin:auto;touch-action:none;user-select:none}
+#acSheet canvas{display:block;width:100%;height:100%;max-width:none;cursor:crosshair;touch-action:none}
+#acSheet[data-mode=move] canvas{cursor:grab}
+#acSheet[data-mode=pick] canvas{cursor:pointer}
+#acBoxes,#acBoxes>div,#acRing{position:absolute;pointer-events:none}
+#acBoxes{inset:0;overflow:hidden}
+#acRing{border-radius:50%;outline:1px solid #fff;box-shadow:0 0 0 2px #0088a0;transform:translate(-50%,-50%);background:#00b3d544}
+#adDesk .adMark{background:#00aac415;overflow:hidden}
+#adDesk .adMark small{background:#007287eb;color:white;font-size:12px;padding:2px 5px;display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#adDesk .adFocus{background:#00b2d74a}
+#adDesk .adEdge{box-shadow:0 0 0 20000px #20242155}
+#acStatus{padding:6px 12px;color:var(--gray)}
+#adDesk aside{overflow:auto;min-height:0;border-left:1px solid var(--rule);padding:0 12px;scrollbar-width:thin}
+#adDesk aside>.adBar{position:sticky;top:0;background:var(--paper,#fff);padding-inline:0;z-index:1}
+#adDesk aside select{flex:1;min-width:0}
+#adDesk input:not([type=checkbox]),#adDesk textarea,#adDesk select{border:1px solid var(--rule);background:transparent;font:inherit;padding:4px 6px;color:inherit}
+#adDesk aside input:not([type=checkbox]),#adDesk textarea{width:100%;display:block}
+#adDesk textarea{min-height:64px;resize:vertical}
+#adDesk aside label{display:block;margin:9px 0}
+#adDesk details{margin:10px 0}
+#adDesk summary{cursor:pointer}
+#adDesk pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+#adDesk #acSize{width:56px;padding:2px}
+#acList button{width:100%;text-align:left;border-top:1px solid var(--rule);justify-content:flex-start;padding:10px 0;white-space:normal;overflow-wrap:anywhere}
+#acList canvas{width:80px;height:80px;object-fit:contain;background:#f4f3f0}
+#adDesk aside small{display:block;color:var(--gray);overflow-wrap:anywhere}
+#acGlyphs div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:7px}
+#acGlyphs button{flex-direction:column;white-space:normal}
+#acGlyphs canvas{width:58px;height:58px;object-fit:contain;image-rendering:pixelated}
+@media(max-width:800px){
+ #adDesk[open]{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) minmax(110px,28dvh)}
+ #adDesk aside{border-left:0;border-top:1px solid var(--ink)}
+ #adDesk .adBar{gap:2px;padding:3px}
+ #adDesk .adBar strong{font-size:15px;margin:0 4px}
+ #adDesk button,#adDesk .adBar label{font-size:13px;padding:4px}
+ #acStatus{padding:3px 6px;font-size:12px}
+ #adDesk .adWork .adBar{overflow-x:auto;flex-wrap:nowrap}
+ #adDesk .adWork label{white-space:nowrap}
+ #adDesk .adWork .adBar>*{flex:none}
+}

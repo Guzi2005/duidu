@@ -1,3 +1,4 @@
+import {openCards} from './ad-desk.js'
 import './vendor/polygon.js'
 import {hierarchy,nestNew,moveRegion,reparent,ungroup,groupFor,splitRegion,partitionRows,cutRegions,removableHints,groupAt} from './region-tree.mjs'
 import {imagePoint} from './glyph-geometry.mjs'
@@ -539,6 +540,9 @@ export function mountPress({getPage,save}){
   say(preview?'仅显示送入 OCR 的文字区。再次点击返回分区。':'单击调整分区。')
   paint()
  }
+ const cards=rubber=>openCards({p,img,regions,selection:regions[selected],rubber,download}).catch(err=>say(err.message))
+ $('adCards').onclick=()=>cards(false)
+ $('dustRub').onclick=()=>cards(true)
  $('pointSticker').onclick=()=>pickSticker(img,download)
  $('cutSticker').onclick=()=>stickers(img,regions,regions[selected],download,say)
  $('artRegion').onclick=()=>{

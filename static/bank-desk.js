@@ -118,7 +118,7 @@ export function mountBank({get,edit,redraw,download,notice}){
   const view=inlay&&model?.replay||model
   const local=inlay&&view&&!model.whole
   const waiting=local&&!view.review.repairs.results
-  if(model)summary.textContent=inlay?'原位嵌字　·　'+(local?(view.review.repairs.baseline?'旧版同号':'局部修补'):'整字替换')+'　·　已核 '+view.review.approved.size+' 枚':model.summary
+  if(model)summary.textContent=inlay?'原位嵌字　·　'+(local?(view.review.repairs.baseline?'同号修补':'跨号试验'):'整字替换')+'　·　已核 '+view.review.approved.size+' 枚':model.summary
   const {fused,single,original}=waiting?{}:view?.review.count(local?localPlans(view):undefined)||{}
   select.hidden=toggle.hidden=inlay
   save.textContent=inlay?'下载决定':'下载字库'

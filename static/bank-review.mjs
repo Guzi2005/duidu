@@ -30,7 +30,7 @@ export function reviewBank(model,key,notice){
   g.ids.add(e.donor);g.ids.add(e.id)
   for(const p of out[e.donor].peers||[])if(p.id!==e.id)g.ids.add(p.id)
  }
- const repairs={}
+ const repairs={baseline:true}
  function set(ids,value){
   repairs.batch=null;repairs.plans=null;repairs.results=null;repairs.hints=null
   for(const id of ids){

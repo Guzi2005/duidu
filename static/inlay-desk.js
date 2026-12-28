@@ -78,14 +78,14 @@ export function inlayDesk({model,base,q,list,el,button,show,hintEntry,refresh,cu
  bar.append(filter,method,load,input,save,print)
  if(local&&total&&!model.cross){
   const state=review.repairs
-  bar.append(button(state.baseline?'启用分组与大字':'对照旧版同号修补',()=>{
+  bar.append(button(state.baseline?'试用跨号修补':'只用同号修补',()=>{
    state.baseline=!state.baseline;state.plans=null
    model.inlayFilter='all';refresh()
   }))
  }
  if(local&&total)bar.append(button(model.cross?'回到修补':'跨号辨字',()=>{model.cross=!model.cross;refresh(true)}))
  if(model.replay)bar.append(button('回本页核样',()=>{model.cross=false;model.replay=null;model.inlayFilter='all';refresh(true)}))
- message.textContent=(local?(review.repairs.baseline?'旧版同号修补，不使用分组和大字。':'局部修补 · 同字分组，大字最多一票。'):'整字替换沿用原印重合度择样。')+(model.replay?'导入预览，未改校勘稿。调整后请存核样。':'仅使用已核的原位和供字。')+
+ message.textContent=(local?(review.repairs.baseline?'只用同号修补。大字可辅助辨字，字体关系待核。':'跨号试验 · 同字不一定同字体，大字最多一票。'):'整字替换沿用原印重合度择样。')+(model.replay?'导入预览，未改校勘稿。调整后请存核样。':'仅使用已核的原位和供字。')+
   (total?'整页按原图坐标嵌回，筛选只影响列表。':'先在「同字融合」核准同字样本，或导入这张原图的核样记录。')
  list.replaceChildren(bar,message);list.scrollTop=0
  if(!total){list.append(button('去核样',goReview));return}

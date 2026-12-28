@@ -4,7 +4,7 @@ import {reviewBank} from './bank-review.mjs'
 
 // A portable record is local data, never an executable model or a replacement
 // transcription. Recompute features, donors, alignment and choices on this scan.
-async function pageId(image){
+export async function pageId(image){
  const sum=await crypto.subtle.digest('SHA-256',await image.arrayBuffer())
  return Array.from(new Uint8Array(sum),n=>n.toString(16).padStart(2,'0')).join('')
 }
