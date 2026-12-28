@@ -18,6 +18,8 @@ Noto Serif、Libre Baskerville、Roboto 拉丁字库由 Fontsource 提供，许�
 报刊原版样例均为历史报纸扫描件，本站按屏幕阅读尺寸转为 WebP。报刊分区在浏览器中动态计算。
 申报，1912-12-01，第 1、6、11 个扫描页。Internet Archive，shenbao-1912.12-324。
 https://archive.org/details/shenbao-1912.12-324
+第 11 版原图取自第 14289 号 PDF 第 11 页内嵌黑白影像，2975 × 4623 像素，原尺寸无损转存。
+https://archive.org/download/shenbao-1912.12-324/1912.12%20-%20324%20-%2014289.pdf#page=11
 https://commons.wikimedia.org/wiki/File:Shenbao_1912-12-01.pdf
 New-York Tribune, 1912-04-16, front page. Library of Congress, Chronicling America / Wikimedia Commons.
 https://commons.wikimedia.org/wiki/File:NewYorkTribune-Titanic-1912-4-16.jpg

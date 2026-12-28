@@ -53,3 +53,51 @@ test('修补点不能进入未修的邻字，字框重叠处以外的笔画仍�
  p.patch.alpha[12]=255
  assert.equal(touchesNeighbor(p,plans),true)
 })
+
+const votes=alpha=>Array.from({length:3},()=>({score:.9,alpha}))
+
+test('同字参照即使一致，也不能把仍与主笔相连的细锋当成飞墨',()=>{
+ const old=blank(),ref=blank()
+ for(let y=4;y<27;y+=4){
+  for(let x=3;x<=19;x++)old[y*w+x]=ref[y*w+x]=255
+  old[y*w+20]=old[y*w+21]=255
+ }
+ assert.equal(mendPrint(old,w,votes(ref)),null)
+ // Genuine detached specks elsewhere should not cause nearby tips to be cut.
+ for(let y=4;y<27;y+=4)old[y*w+25]=255
+ const patch=mendPrint(old,w,votes(ref))
+ assert.equal(patch.erase,6)
+ for(let y=4;y<27;y+=4){
+  assert.equal(patch.alpha[y*w+25],0)
+  assert.equal(patch.alpha[y*w+21],255)
+ }
+})
+test('不把同字横画间距差异、偏移轮廓当断画补齐',()=>{
+ const old=blank(),ref=blank()
+ for(let y=5;y<27;y+=5)for(let x=4;x<=25;x++){
+  old[y*w+x]=ref[(y+1)*w+x]=255
+  old[(y+2)*w+x]=ref[(y+2)*w+x]=255
+ }
+ assert.equal(mendPrint(old,w,votes(ref)),null)
+})
+test('参照间的自然留白不算原样的额外缺损',()=>{
+ const old=blank(),ref=blank()
+ for(let y=5;y<27;y+=6)for(let x=4;x<=25;x++){
+  old[y*w+x]=ref[y*w+x]=255
+  old[(y+2)*w+x]=ref[(y+2)*w+x]=255
+  if(x===14||x===15)ref[(y+1)*w+x]=255
+ }
+ assert.equal(mendPrint(old,w,votes(ref)),null)
+})
+
+test('补断笔不向完全空白的页边延伸，淡墨仍算字面范围',()=>{
+ const old=blank(),ref=blank()
+ for(let y=1;y<26;y++)for(let x=13;x<=16;x++){
+  ref[y*w+x]=255
+  if(y>=8)old[y*w+x]=255
+ }
+ assert.equal(mendPrint(old,w,votes(ref)),null)
+ for(let y=1;y<8;y++)for(let x=13;x<=16;x++)old[y*w+x]=83
+ const result=mendPrint(old,w,votes(ref))
+ assert.ok(result.add>=12)
+})

@@ -42,15 +42,15 @@ async function run(job,id=crypto.randomUUID()){
 }
 $('sample').onclick=()=>run(async()=>[page('說文解字敘',await new Promise(r=>canvas.toBlob(r)),1080,660,demoRows,'示例')],'sample')
 for(const button of document.querySelectorAll('[data-paper]'))button.onclick=()=>run(async()=>{
- const key=button.dataset.paper
+ const key=button.dataset.paper,native=key==='sh11-native'
  $('message').textContent='正在载入报刊原版…'
  const response=await fetch('/papers/'+key+'.webp')
  if(!response.ok)throw Error('报刊载入失败，请稍后重试。')
  const blob=await response.blob(),bitmap=await createImageBitmap(blob)
- const name=button.querySelector('strong').textContent+'　'+button.nextElementSibling.textContent.replace(' ↗','')
+ const name=button.parentElement.querySelector('strong').textContent+(native?'（原图）':'')+'　'+button.parentElement.querySelector('a').textContent.replace(' ↗','')
  const item=page(name,blob,bitmap.width,bitmap.height,[],'报刊')
  bitmap.close()
- item.paperSample=key
+ item.paperSample=native?'sh11':key
  if(key==='tribune'||key==='xplor')item.lang='eng'
  if(key==='people')item.lang='chi_sim'
  return [item]
