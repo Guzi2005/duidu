@@ -16,9 +16,9 @@ export function sh11Review(w=2382,h=3700){
  old(5);old(6)
  strip('机器厂告白',[1584,1792,1968,2144,2354],1480,1873)
  old(8)
- add('天缘丸 · 右侧',1388,195,1425,1251)
+ add('天缘丸 · 右侧',1388,195,1425,1246)
  add('天缘丸 · 标题',1303,129,1388,1251,'v','title')
- add('天缘丸 · 下段',1303,1251,1425,1871)
+ add('天缘丸 · 下段',1303,1246,1425,1871)
  strip('天缘丸 · 正文',[1168,1235,1303],128,1873)
  add('储蓄会 · 特色',1102,127,1165,615,'v','title')
  add('储蓄会 · 上段',1024,128,1097,615)
@@ -99,7 +99,18 @@ export function sh11Review(w=2382,h=3700){
   90:[1281,1304,1326,1349,1372,1394,1417,1440,1463,1485,1508,1531],
   91:[868,1053],92:[83,159,239,332,420,506,599]
  }
- for(const i of [7,29,30,31,39,62])list[i].separateLines=true
+ // The end of a column need not coincide with the bottom of the ad.
+ // The Chen Jiao ad changes from two lanes to one and back twice.
+ // Keep the same review sections, with a separate grid for each run.
+ const splitRuns={
+  18:[[1391,1246,1425,1716],[1368,1251,1391,1871],[1346,1251,1368,1871],[1324,1251,1346,1871],[1303,1251,1324,1871]],
+  29:[[925,692,951,919],[902,692,925,919],[902,919,951,1202],
+      [925,1202,951,1819],[902,1202,925,1819],[902,1819,951,1873]]
+ }
+ for(const [i,boxes] of Object.entries(splitRuns)){
+  list[i].runs=boxes.map(box=>box.map((v,k)=>Math.round(v*(k%2?h/3700:w/2382))))
+ }
+ for(const i of [7,18,29,30,31,39,62])list[i].separateLines=true
  for(const [i,xs] of Object.entries(cuts))list[i].cuts=xs.map(x=>Math.round(x*w/2382))
  return list.map(a=>({...a,box:a.box.map((v,i)=>Math.round(v*(i%2?h/3700:w/2382)))}))
 }
@@ -107,6 +118,12 @@ export function sh11Review(w=2382,h=3700){
 // The two reading modes share the same gutters, including the sloping edge
 // under the cream jar. Never extend a strip outside the current selection.
 export function columnStrips(a){
+ if(a.runs){
+  const [l,t,r,b]=a.box
+  return a.runs.map(([x,y,u,v])=>({...a,runs:null,single:true,
+   box:[Math.max(x,l),Math.max(y,t),Math.min(u,r),Math.min(v,b)]}))
+   .filter(({box:[x,y,u,v]})=>x<u&&y<v)
+ }
  if(!a.cuts)return [a]
  const [x,y,r,b]=a.box,xs=[x,...a.cuts.filter(u=>u>x&&u<r),r],parts=[]
  for(let j=xs.length-1;j>0;j--){
@@ -154,9 +171,10 @@ export function pressJobs(page,lang,jobs){
   if(!blocks.length){parts.push(job);owners.push({index});return}
   blocks.forEach((block,typeBlock)=>{
    const {box,dir,role}=block
-   for(const strip of columnStrips(block)){
+   for(const [i,strip] of columnStrips(block).entries()){
     parts.push(strip)
-    owners.push({index,layout:{typeBlock,typeBox:box,typeDir:dir,typeRole:role}})
+    const layout=block.runs?{typeBlock:typeBlock+'.'+i,typeBox:strip.box}:{typeBlock,typeBox:box}
+    owners.push({index,layout:{...layout,typeDir:dir,typeRole:role}})
    }
   })
  })

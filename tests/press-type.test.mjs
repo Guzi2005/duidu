@@ -97,3 +97,21 @@ test('斜边分条由两种读法共用，窄条不越过原图边界',()=>{
  assert(strips.at(-1).box[3]<a.box[3])
  assert(strips.every(s=>s.single&&!s.outline&&s.box[0]>=a.box[0]&&s.box[2]<=a.box[2]))
 })
+
+test('申报天缘丸收在末字，陈胶两段小字与穿栏大字分开识读',()=>{
+ for(const scale of [1,.5,1.5]){
+  const sample=sh11Review(2382*scale,3700*scale)
+  const t=sample.find(a=>a.label==='天缘丸 · 下段'),j=sample.find(a=>a.label==='陈胶 · 正文 · 1')
+  const first=columnStrips(t)[0]
+  assert.equal(first.box[1],sample.find(a=>a.label==='天缘丸 · 右侧').box[3])
+  assert.equal(first.box[3],Math.round(1716*scale))
+  assert.ok(t.separateLines&&j.separateLines)
+  const parts=columnStrips(j)
+  assert.equal(parts.length,6)
+  assert.deepEqual(parts.map(a=>a.box),[[925,692,951,919],[902,692,925,919],[902,919,951,1202],
+   [925,1202,951,1819],[902,1202,925,1819],[902,1819,951,1873]].map(b=>b.map(v=>Math.round(v*scale))))
+  const cut=columnStrips({...j,box:parts[3].box})
+  assert.equal(cut.length,1)
+  assert.deepEqual(cut[0].box,parts[3].box)
+ }
+})
