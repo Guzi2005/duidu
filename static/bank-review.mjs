@@ -30,7 +30,9 @@ export function reviewBank(model,key,notice){
   g.ids.add(e.donor);g.ids.add(e.id)
   for(const p of out[e.donor].peers||[])if(p.id!==e.id)g.ids.add(p.id)
  }
+ const repairs={}
  function set(ids,value){
+  repairs.batch=null;repairs.plans=null;repairs.results=null
   for(const id of ids){
    approved.delete(id);excluded.delete(id)
    if(value===1)approved.add(id)
@@ -57,7 +59,7 @@ export function reviewBank(model,key,notice){
   persist()
  }
  function persist(){
-  plan=null
+  plan=null;repairs.plans=null
   if(!key)return
   try{
    const marks={}
@@ -81,12 +83,12 @@ export function reviewBank(model,key,notice){
  function plans(){
   return plan??=inlayPlans(model,api,pairs)
  }
- function count(){
+ function count(entries=plans()){
   const tally={single:0,fused:0,original:0}
-  for(const p of plans().values())tally[p.mode]++
+  for(const p of entries.values())tally[p.mode]++
   return tally
  }
  const order=[...groups.values()].sort((a,b)=>b.targets.length-a.targets.length||b.ids.size-a.ids.size)
- const api={status,set,singleOnly,preferSingle,merged,usable,count,order,approved,excluded,keep,prefer,plans}
+ const api={repairs,status,set,singleOnly,preferSingle,merged,usable,count,order,approved,excluded,keep,prefer,plans}
  return api
 }

@@ -1,3 +1,5 @@
+import {editPatch} from './crop-data.mjs'
+import {repairBatch} from './ink-repair.mjs'
 import {cut} from './type-fusion.mjs'
 import {areas,contour,stencil,surface} from './restore.mjs'
 import {applyInk,choosePrint,collisions,comparePrint} from './ink-choice.mjs'
@@ -22,11 +24,96 @@ function maskFor(model){
   return allowed
  }
 }
+function patchWriter(model){
+ let mask,ctx
+ return (e,old,ink,local=false)=>{
+  const [x,y,r,b]=e.box,w=r-x,h=b-y
+  mask??=maskFor(model)
+  ctx??=surface(192,192).getContext('2d',{willReadFrequently:true})
+  ctx.clearRect(0,0,w,h)
+  ctx.drawImage(model.img,x,y,w,h,0,0,w,h)
+  const pixels=ctx.getImageData(0,0,w,h)
+  const allowed=mask(e)
+  if(ink.some((v,i)=>!allowed[i]&&(local?v!==old[i]:Math.max(v,old[i])>=96)))
+   return {mode:'original',reason:'笔画触及保护区'}
+  if(!applyInk(pixels.data,old,ink,allowed))return {mode:'original',reason:'纸色或墨色样本不足'}
+  return {pixels}
+ }
+}
+
+export async function prepareRepairs(model){
+ const {scan,review,out,items}=model,{repairs,approved}=review
+ if(repairs.batch)return repairs.batch
+ const samples=[...approved].sort((a,b)=>a-b).map(id=>{
+  const e=out[id],{ch,group}=items[id]
+  const gray=e.crop?.gray||editPatch({...scan,left:0,top:0},e.box,[],scan.width).gray
+  return {id,ch,group,box:e.box,gray}
+ })
+ const job=repairs.batch=new Promise((resolve,reject)=>{
+  if(!samples.length)return resolve(new Map())
+  if(typeof Worker==='undefined')return resolve(repairBatch(samples))
+  const worker=new Worker(new URL('./repair-worker.mjs',import.meta.url),{type:'module'})
+  worker.onmessage=e=>{worker.terminate();resolve(e.data)}
+  worker.onerror=()=>{worker.terminate();reject(Error('修补计算未完成，请重新集字。'))}
+  worker.postMessage(samples)
+ })
+ try{
+  const results=await job
+  if(repairs.batch===job)repairs.results=results
+  return results
+ }catch(e){if(repairs.batch===job)repairs.batch=null;throw e}
+}
+
+export function touchesNeighbor(p,plans){
+ const [l,t,r,b]=p.box
+ for(const other of plans.values()){
+  if(other.id===p.id)continue
+  const [x,y,u,v]=other.box
+  if(x>=r||y>=b||u<=l||v<=t)continue
+  for(let j=Math.max(t,y);j<Math.min(b,v);j++)for(let i=Math.max(l,x);i<Math.min(r,u);i++){
+   const k=(j-t)*(r-l)+i-l
+   if(p.trial.old[k]!==p.patch.alpha[k])return true
+  }
+ }
+ return false
+}
+
+export function localPlans(model){
+ const {out,review}=model,{repairs}=review
+ if(repairs.plans)return repairs.plans
+ const plans=new Map(),active=[],write=patchWriter(model)
+ for(const id of [...review.approved].sort((a,b)=>a-b)){
+  const trial=repairs.results.get(id),one=review.singleOnly.has(id)
+  const patch=one?trial?.single:trial?.patch
+  const sources=one?trial?.sources.slice(0,1):trial?.sources
+  const p={id,box:out[id].box,mode:'original',reason:'无可靠同字参照',sources,trial,patch}
+  plans.set(id,p)
+  if(review.keep.has(id))p.reason='手动保留原印'
+  else if(!patch){if(trial)p.reason='缺损证据不足'}
+  else active.push(p)
+ }
+ // Leave overlapping retained impressions untouched, even when their own
+ // ink is too faint to produce a repair proposal.
+ const conflict=collisions(active),shared=collisions([...plans.values()])
+ for(const p of active){
+  if(conflict.has(p.id)){p.reason='与另一处字框重叠';continue}
+  const {patch,trial}=p
+  if(shared.has(p.id)&&touchesNeighbor(p,plans)){
+   p.reason='修补点落入相邻字框'
+   continue
+  }
+  p.mode=p.sources.length>1?'fused':'single'
+  p.reason=(patch.add?'补墨 '+patch.add+' 像素 ':'')+(patch.erase?'减墨 '+patch.erase+' 像素':'')
+  Object.assign(p,write(out[p.id],trial.old,patch.alpha,true))
+ }
+ return repairs.plans=plans
+}
+
 export function inlayPlans(model,review,cache){
- const {scan,donors,out,img}=model
+ const {scan,donors,out}=model
  const targets=donors.filter(e=>review.usable(e,true)).sort((a,b)=>a.id-b.id)
  const conflicts=collisions(targets),plans=new Map()
- let mask,ctx
+ const write=patchWriter(model)
  for(const e of targets){
   let pair=cache.get(e.id)
   if(!pair){
@@ -45,19 +132,7 @@ export function inlayPlans(model,review,cache){
    Object.assign(p,pair[p.mode])
    continue
   }
-  const [x,y,r,b]=e.box,w=r-x,h=b-y
-  mask??=maskFor(model)
-  ctx??=surface(192,192).getContext('2d',{willReadFrequently:true})
-  ctx.clearRect(0,0,w,h)
-  ctx.drawImage(img,x,y,w,h,0,0,w,h)
-  const pixels=ctx.getImageData(0,0,w,h)
-  const allowed=mask(e),ink=test[p.mode]
-  let result
-  if(ink.some((v,i)=>!allowed[i]&&Math.max(v,old.alpha[i])>=96)){
-   result={mode:'original',reason:'笔画触及保护区'}
-  }else if(!applyInk(pixels.data,old.alpha,ink,allowed)){
-   result={mode:'original',reason:'纸色或墨色样本不足'}
-  }else result={pixels}
+  const result=write(e,old.alpha,test[p.mode])
   pair[p.mode]=result
   Object.assign(p,result)
  }

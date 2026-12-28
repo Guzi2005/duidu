@@ -301,7 +301,7 @@
 .inlayRow{cursor:default;gap:6px}
 .inlayRow .fuseTile{background:transparent;min-width:48px}
 .inlayRow .fuseTile canvas,.inlayRow .fuseTile span{display:block;object-fit:contain;width:46px;height:46px;text-align:center;line-height:46px}
-.inlayRow[data-mode="original"]>:first-child,.inlayRow[data-mode="single"]>:nth-child(2),.inlayRow[data-mode="fused"]>:nth-child(3){background:#d7f5fb}
+.inlayRow[data-mode="original"]>:first-child,.inlayRow:not(.localRepair)[data-mode="single"]>:nth-child(2),.localRepair[data-mode="single"]>:nth-child(3),.inlayRow[data-mode="fused"]>:nth-child(3){background:#d7f5fb}
 .inlayText{flex:1;font-size:14px;min-width:0}
 .inlayText strong{font-size:17px;font-weight:400}
 .inlayRow:focus-within{background:#eefbfc}

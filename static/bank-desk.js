@@ -4,6 +4,7 @@ import {loadShapes,contrast} from './print-shape.mjs'
 import {cropStore,editCrop} from './bank-crop.mjs'
 import {cropEdges,cropKey,editPatch} from './crop-data.mjs'
 import {loadCounts,evidence} from './periodical.mjs'
+import {localPlans} from './inlay.mjs'
 import {inlayDesk,exportDecisions} from './inlay-desk.js'
 import {reviewBank} from './bank-review.mjs'
 import {scanPage,pageItems,analyze,stamp} from './bank-source.mjs'
@@ -115,12 +116,15 @@ export function mountBank({get,edit,redraw,download,notice}){
   check.checked=fusion;check.disabled=loading||!model
   const inlay=mode===5
   const view=inlay&&model?.replay||model
-  if(model)summary.textContent=inlay&&model.replay?'核样记录　'+view.review.approved.size+' 枚已核　·　'+view.review.plans().size+' 处可借':model.summary
-  const {fused,single,original}=view?.review.count()||{}
+  const local=inlay&&view&&!model.whole
+  const waiting=local&&!view.review.repairs.results
+  if(model)summary.textContent=inlay?'原位嵌字　·　'+(local?'局部修补':'整字替换')+'　·　已核 '+view.review.approved.size+' 枚':model.summary
+  const {fused,single,original}=waiting?{}:view?.review.count(local?localPlans(view):undefined)||{}
   select.hidden=toggle.hidden=inlay
   save.textContent=inlay?'下载决定':'下载字库'
-  const stats='融合 '+fused+' · 单枚 '+single+' · 原印 '+original
-  if(view&&inlay&&!changed)info.textContent=stats+'　悬停原印可对照，下载原位稿不会改写扫描图。'
+  const stats=(local?'多枚修补 ':'融合 ')+fused+' · 单枚 '+single+' · 原印 '+original
+  if(waiting)info.textContent='计算中…'
+  else if(view&&inlay&&!changed)info.textContent=stats+'　悬停原印可对照，下载原位稿不会改写扫描图。'
   else if(model&&mode===3&&!changed)info.textContent='已核自动择样　'+stats
   else if(model&&mode===4&&!changed)info.textContent='右键任意字样或按 R 修框，保存后按新范围重新比对。'
   else if(model&&!changed)info.textContent=fusion?'已核自动择样　'+stats:'悬停定位，双击改字。单枚模式允许未核候选。'
@@ -128,7 +132,7 @@ export function mountBank({get,edit,redraw,download,notice}){
   toggle.textContent=(on?'停用':'启用')+(fusion?'已核嵌字':'优样嵌字')
   toggle.className=on?'on':'solid'
   toggle.setAttribute('aria-pressed',String(on))
-  save.disabled=!model||loading||changed
+  save.disabled=!model||loading||changed||!!waiting
   refresh.disabled=loading
   for(const b of [...choices,query])b.disabled=!model||loading
  }
@@ -153,7 +157,7 @@ export function mountBank({get,edit,redraw,download,notice}){
   }
   g.fillStyle='rgba(0,178,215,.25)';g.fillRect(x+l*z,top+y*z,(r-l)*z,(b-y)*z)
   if(mode===5){
-   label.textContent=t.ch+'　№ '+e.id+'　'+(plan?({original:'保留原印',single:'单枚嵌回',fused:'融合嵌回'})[plan.mode]:'原印')+'　'+l+'，'+y
+   label.textContent=t.ch+'　№ '+e.id+'　'+(plan?({original:'保留原印',single:model.whole?'单枚嵌回':'单枚修补',fused:model.whole?'融合嵌回':'多枚修补'})[plan.mode]:'原印')+'　'+l+'，'+y
    return
   }
   label.textContent='第 '+(t.line+1)+' 行　第 '+(t.j+1)+' 字　·　'+(preview?'建议框 '+e.plan.quality:'印迹质量 '+e.quality)+' / 100'+(e.crop?' · 手修':'')
