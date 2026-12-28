@@ -1,3 +1,5 @@
+import {describeType,largeFloor,typeFamilies} from './type-groups.mjs'
+import {selectType,reconcile} from './type-guide.mjs'
 import {buildBank} from './press-bank.mjs'
 import {cut,register,warp} from './type-fusion.mjs'
 import {intersects} from './ocr-mask.mjs'
@@ -161,7 +163,7 @@ export function mendPrint(old,w,refs){
 }
 
 // Re-evaluate quality within this verified type, without competing OCR labels.
-export function repairTrial(samples){
+export function repairTrial(samples,options){
  const items=samples.map(({ch,group,box,gray})=>({ch,group,region:0,box,crop:{box,gray},checked:true,score:100}))
  const out=buildBank({items}),target=out[0]
  if(!target)return null
@@ -169,20 +171,33 @@ export function repairTrial(samples){
  if(!refs.length)return null
  const old=printAlpha({},target),w=target.box[2]-target.box[0]
  const sources=refs.map(({id,matrix,score})=>({id:samples[id].id,matrix,score}))
- return {sources,old,anchor:refs[0].alpha,patch:mendPrint(old,w,refs),single:mendPrint(old,w,refs.slice(0,1))}
+ const base=mendPrint(old,w,refs),guide=options?.guide
+ const within=options?.excluded.length?repairTrial([samples[0],...options.same])?.patch:base
+ // A single aligned large impression may vote alongside same-size sources.
+ const mixed=guide?mendPrint(old,w,[...refs,guide]):base
+ const patch=reconcile(old,base,within,mixed,guide)
+ return {sources,old,anchor:refs[0].alpha,base,patch,single:mendPrint(old,w,refs.slice(0,1))}
 }
 
 export function repairBatch(samples){
- const groups=new Map()
+ const groups=new Map(),library=samples.map(describeType)
+ const families=typeFamilies(library),floor=largeFloor(library)
  for(const s of samples){
-  const key=s.ch+'/'+s.group
-  if(!groups.has(key))groups.set(key,[])
-  groups.get(key).push(s)
+  if(!groups.has(s.ch))groups.set(s.ch,[])
+  groups.get(s.ch).push(s)
  }
  const results=new Map()
  for(const group of groups.values())for(const s of group){
-  const others=group.filter(e=>s.id!==e.id&&!intersects(s.box,e.box))
-  if(others.length)results.set(s.id,repairTrial([s,...others.slice(0,64)]))
+  const peers=group.filter(e=>e!==s&&!intersects(s.box,e.box)).slice(0,96)
+  const choice=selectType(s,peers,families,floor)
+  const others=peers.filter(e=>e.group===s.group&&e.id!==choice.guide?.id)
+  const trial=others.length?repairTrial([s,...others],choice):null
+  const type={...families.get(s.id),large:Math.min(s.box[2]-s.box[0],s.box[3]-s.box[1])>=floor}
+  if(choice.guide){
+   const {id,similarity,score}=choice.guide
+   type.guide={id,similarity,score}
+  }
+  if(trial||others.length||type.large||type.guide)results.set(s.id,{...trial,type})
  }
  return results
 }

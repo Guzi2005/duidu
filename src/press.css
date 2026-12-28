@@ -306,3 +306,6 @@
 .inlayText strong{font-size:17px;font-weight:400}
 .inlayRow:focus-within{background:#eefbfc}
 @media(max-width:760px){.inlayRow .fuseTile{min-width:33px;padding:1px}.inlayRow .fuseTile canvas,.inlayRow .fuseTile span{width:31px;height:31px;line-height:31px}.inlayRow{gap:3px}.inlayText strong{font-size:15px}.inlayRow select,.inlayBar{font-size:12px}.inlayBar{padding:4px;gap:4px}.inlayBar button{padding:4px}.inlayRow select{padding:2px}}
+
+#typeBank .bankList>details>summary{padding:10px;background:#f4f5f2;cursor:pointer;font-size:14px}
+#typeBank .inlayText small[tabindex]{cursor:pointer}

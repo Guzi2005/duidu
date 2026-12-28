@@ -1,4 +1,5 @@
 import {editPatch} from './crop-data.mjs'
+import {crossRead} from './type-groups.mjs'
 import {repairBatch} from './ink-repair.mjs'
 import {cut} from './type-fusion.mjs'
 import {areas,contour,stencil,surface} from './restore.mjs'
@@ -41,22 +42,38 @@ function patchWriter(model){
  }
 }
 
-export async function prepareRepairs(model){
- const {scan,review,out,items}=model,{repairs,approved}=review
- if(repairs.batch)return repairs.batch
- const samples=[...approved].sort((a,b)=>a-b).map(id=>{
-  const e=out[id],{ch,group}=items[id]
-  const gray=e.crop?.gray||editPatch({...scan,left:0,top:0},e.box,[],scan.width).gray
-  return {id,ch,group,box:e.box,gray}
- })
- const job=repairs.batch=new Promise((resolve,reject)=>{
-  if(!samples.length)return resolve(new Map())
-  if(typeof Worker==='undefined')return resolve(repairBatch(samples))
+function sample(model,id){
+ const e=model.out[id],{ch,group}=model.items[id],{scan}=model
+ const gray=e.crop?.gray||editPatch({...scan,left:0,top:0},e.box,[],scan.width).gray
+ return {id,ch,group,box:e.box,gray}
+}
+function runWorker(data){
+ return new Promise((resolve,reject)=>{
+  if(typeof Worker==='undefined')return resolve(data.queries?crossRead(data.samples,data.queries):repairBatch(data))
   const worker=new Worker(new URL('./repair-worker.mjs',import.meta.url),{type:'module'})
   worker.onmessage=e=>{worker.terminate();resolve(e.data)}
-  worker.onerror=()=>{worker.terminate();reject(Error('修补计算未完成，请重新集字。'))}
-  worker.postMessage(samples)
+  worker.onerror=()=>{worker.terminate();reject(Error('字形比对未完成，请重新集字。'))}
+  worker.postMessage(data)
  })
+}
+export async function crossHints(model,view){
+ const {repairs,approved,excluded}=view.review
+ if(repairs.hints)return repairs.hints
+ const samples=[...approved].sort((a,b)=>a-b).map(id=>sample(view,id))
+ const queries=model.all.filter(e=>!model.items[e.id].checked&&
+  !model.review.excluded.has(e.id)&&!model.review.approved.has(e.id)).map(e=>sample(model,e.id))
+ const results=await runWorker({samples,queries})
+ // A replay has independent IDs. Do not offer to rewrite a verified crop.
+ const known=[...approved,...excluded].map(id=>view.out[id].box)
+ repairs.hints=results.filter(({box:[x,y,r,b]})=>!known.some(([l,t,u,v])=>
+  2*Math.max(0,Math.min(r,u)-Math.max(x,l))*Math.max(0,Math.min(b,v)-Math.max(y,t))>=(r-x)*(b-y)))
+ return repairs.hints
+}
+export async function prepareRepairs(model){
+ const {repairs,approved}=model.review
+ if(repairs.batch)return repairs.batch
+ const samples=[...approved].sort((a,b)=>a-b).map(id=>sample(model,id))
+ const job=repairs.batch=samples.length?runWorker(samples):Promise.resolve(new Map())
  try{
   const results=await job
   if(repairs.batch===job)repairs.results=results
@@ -84,12 +101,12 @@ export function localPlans(model){
  const plans=new Map(),active=[],write=patchWriter(model)
  for(const id of [...review.approved].sort((a,b)=>a-b)){
   const trial=repairs.results.get(id),one=review.singleOnly.has(id)
-  const patch=one?trial?.single:trial?.patch
-  const sources=one?trial?.sources.slice(0,1):trial?.sources
+  const patch=one?trial?.single:repairs.baseline?trial?.base:trial?.patch
+  const sources=one?trial?.sources?.slice(0,1):trial?.sources
   const p={id,box:out[id].box,mode:'original',reason:'无可靠同字参照',sources,trial,patch}
   plans.set(id,p)
   if(review.keep.has(id))p.reason='手动保留原印'
-  else if(!patch){if(trial)p.reason='缺损证据不足'}
+  else if(!patch){if(trial?.old)p.reason='缺损证据不足'}
   else active.push(p)
  }
  // Leave overlapping retained impressions untouched, even when their own
@@ -102,8 +119,10 @@ export function localPlans(model){
    p.reason='修补点落入相邻字框'
    continue
   }
-  p.mode=p.sources.length>1?'fused':'single'
+  const guided=!repairs.baseline&&trial.type.guide&&!review.singleOnly.has(p.id)
+  p.mode=p.sources.length>1||guided?'fused':'single'
   p.reason=(patch.add?'补墨 '+patch.add+' 像素 ':'')+(patch.erase?'减墨 '+patch.erase+' 像素':'')
+  if(guided)p.reason+=' · 大字参照'
   Object.assign(p,write(out[p.id],trial.old,patch.alpha,true))
  }
  return repairs.plans=plans

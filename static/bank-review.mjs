@@ -32,7 +32,7 @@ export function reviewBank(model,key,notice){
  }
  const repairs={}
  function set(ids,value){
-  repairs.batch=null;repairs.plans=null;repairs.results=null
+  repairs.batch=null;repairs.plans=null;repairs.results=null;repairs.hints=null
   for(const id of ids){
    approved.delete(id);excluded.delete(id)
    if(value===1)approved.add(id)

@@ -118,7 +118,7 @@ export function mountBank({get,edit,redraw,download,notice}){
   const view=inlay&&model?.replay||model
   const local=inlay&&view&&!model.whole
   const waiting=local&&!view.review.repairs.results
-  if(model)summary.textContent=inlay?'原位嵌字　·　'+(local?'局部修补':'整字替换')+'　·　已核 '+view.review.approved.size+' 枚':model.summary
+  if(model)summary.textContent=inlay?'原位嵌字　·　'+(local?(view.review.repairs.baseline?'旧版同号':'局部修补'):'整字替换')+'　·　已核 '+view.review.approved.size+' 枚':model.summary
   const {fused,single,original}=waiting?{}:view?.review.count(local?localPlans(view):undefined)||{}
   select.hidden=toggle.hidden=inlay
   save.textContent=inlay?'下载决定':'下载字库'
@@ -189,17 +189,19 @@ export function mountBank({get,edit,redraw,download,notice}){
   row.replaceChildren(picture(e,true),el('span',t.ch+' → '+value+'　已校定，关闭后可撤销'))
   info.textContent='本行已更新。重新集字可刷新建议和嵌字。'
  }
- function entry(e){
+ function entry(e,cross){
   const t=model.items[e.id],row=el('div',null,'bankEntry'),r=model.rows[t.line]
   const donor=e.donor==null?null:model.out[e.donor]
-  const match=e.match==null?null:model.out[e.match]
+  const ref=cross?.view||model
+  const match=e.match==null?null:ref.out[e.match]
   const use=e.suggest?match:donor
   row.dataset.id=String(e.id)
   row.onmouseenter=()=>show(e)
   const text=el('div',null,'bankText'),chars=Array.from(r.value)
   text.append(chars.slice(Math.max(0,t.j-4),t.j).join(''),el('mark',chars[t.j]),chars.slice(t.j+1,t.j+5).join(''))
   text.append(el('small',e.suggest?'相似度 '+e.similarity.toFixed(3)+'　支持 '+e.support+' 枚':donor?'原印 '+e.quality+' → 优样 '+donor.quality:'第 '+(t.line+1)+' 行　质量 '+e.quality))
-  if(e.suggest&&model.counts){
+  if(cross)text.append(el('small','大字 № '+match.id+' · 与次选差 '+cross.large.gap.toFixed(2),'bankExample'))
+  if(!cross&&e.suggest&&model.counts){
    const ex=evidence(model.counts,chars[t.j-1],chars[t.j+1],t.ch,model.items[match.id].ch)
    if(ex){
     const note=el('small','旧报「'+ex.term+'」'+ex.label,'bankExample')
@@ -213,13 +215,23 @@ export function mountBank({get,edit,redraw,download,notice}){
    text.append(note)
   }
   row.append(picture(e,true),text)
-  if(use)row.append(picture(use))
+  if(cross){
+   const thumb=button('',()=>show(match,false,ref)),canvas=el('canvas')
+   const [x,y,r,b]=match.box
+   canvas.width=82;canvas.height=82
+   const z=78/Math.max(r-x,b-y),w=(r-x)*z,h=(b-y)*z
+   canvas.getContext('2d').drawImage(ref.img,x,y,r-x,b-y,41-w/2,41-h/2,w,h)
+   thumb.append(canvas,el('small','大字 · '+cross.large.ch))
+   thumb.onmouseenter=thumb.onfocus=()=>show(match,false,ref)
+   thumb.onmouseleave=()=>show(e)
+   row.append(thumb)
+  }else if(use)row.append(picture(use))
   const custom=button('改字',()=>input())
   function input(){
    if(row.querySelector('input'))return
    const box=el('input')
    box.value=t.ch;box.setAttribute('aria-label','修改本字')
-   const cancel=()=>box.replaceWith(custom)
+   const cancel=()=>{box.onblur=null;box.replaceWith(custom)}
    box.onkeydown=ev=>{
     if(ev.isComposing)return
     if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();cancel()}
@@ -235,7 +247,7 @@ export function mountBank({get,edit,redraw,download,notice}){
   }
   row.ondblclick=event=>{if(!event.target.closest('input'))input()}
   if(e.suggest){
-   const ch=model.items[match.id].ch
+   const ch=ref.items[match.id].ch
    const adopt=button('采用「'+ch+'」',()=>amend(e,row,ch))
    adopt.className='bankAdopt';row.append(adopt)
   }
@@ -410,6 +422,7 @@ export function mountBank({get,edit,redraw,download,notice}){
    if(changed){list.replaceChildren(el('p','校勘稿已改，请先重新集字。'));return}
    const snapshot=model
    inlayDesk({model,base,q,list,el,button,show,download,
+    hintEntry:(h,view)=>entry({...model.out[h.id],suggest:true,match:h.large.id,similarity:h.large.score,support:h.corroborated?2:1},{...h,view}),
     current:()=>snapshot===model&&!changed&&mode===5,
     refresh:reset=>{if(reset)query.value='';render();if(enabled&&fusion)redraw()},
     goReview:()=>choices[3].click()})

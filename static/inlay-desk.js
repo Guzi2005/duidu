@@ -1,14 +1,14 @@
 import {inkRecord,replayInk} from './ink-record.mjs'
-import {prepareRepairs,localPlans,inlayCanvas,describeInlay} from './inlay.mjs'
+import {crossHints,prepareRepairs,localPlans,inlayCanvas,describeInlay} from './inlay.mjs'
 import {inkCanvas} from './bank-source.mjs'
 
 const names={original:'原印',single:'单枚',fused:'融合'}
 const percent=v=>(v*100).toFixed(1)+'%'
-export function inlayDesk({model,base,q,list,el,button,show,refresh,current,download,goReview}){
+export function inlayDesk({model,base,q,list,el,button,show,hintEntry,refresh,current,download,goReview}){
  const view=model.replay||model,{review,items}=view
  const local=!model.whole
  const method=button(local?'切到整字替换':'切到局部修补',()=>{
-  model.whole=local;model.inlayFilter='all';model.inlayLimit=0;refresh(true)
+  model.cross=false;model.whole=local;model.inlayFilter='all';model.inlayLimit=0;refresh(true)
  })
  if(local&&!review.repairs.results){
   const wait=el('p','正在配准已核同字，查找局部缺损…')
@@ -46,7 +46,21 @@ export function inlayDesk({model,base,q,list,el,button,show,refresh,current,down
  for(const [key,title] of Object.entries({all:'全部',fused:labels.fused,single:labels.single,original:'保留原印'})){
   filter.add(new Option(title+' '+(key==='all'?total:counts[key]),key))
  }
+ if(local){
+  for(const [key,title] of [['forms','同字多组'],['big','大字样本'],['guide','有大字参照']]){
+   const n=[...plans.values()].filter(p=>matches(p,key)).length
+   if(n)filter.add(new Option(title+' '+n,key))
+  }
+ }
+ function matches(p,key){
+  const t=p.trial?.type
+  if(key==='forms')return !!t?.other.length
+  if(key==='big')return !!t?.large
+  if(key==='guide')return !!t?.guide
+  return key==='all'||key===p.mode
+ }
  filter.value=model.inlayFilter||'all'
+ if(!filter.value)filter.value='all'
  filter.onchange=()=>{model.inlayFilter=filter.value;model.inlayLimit=0;refresh()}
  input.onchange=async()=>{
   const file=input.files[0]
@@ -56,20 +70,53 @@ export function inlayDesk({model,base,q,list,el,button,show,refresh,current,down
    if(file.size>24000000)throw Error('文件过大，请选择「存核样」生成的 JSON 文件。')
    const replay=await replayInk(JSON.parse(await file.text()),model,base.image)
    if(!current()||!bar.isConnected)return
-   model.replay=replay;model.inlayFilter='all';refresh(true)
+   model.cross=false;model.replay=replay;model.inlayFilter='all';refresh(true)
   }catch(err){
    message.textContent=err instanceof SyntaxError?'请导入「存核样」生成的 JSON 文件。':err.message
   }finally{input.value='';load.disabled=false}
  }
  bar.append(filter,method,load,input,save,print)
- if(model.replay)bar.append(button('回本页核样',()=>{model.replay=null;model.inlayFilter='all';refresh(true)}))
- message.textContent=(local?'局部修补只改疑似磨损处。':'整字替换沿用原印重合度择样。')+(model.replay?'导入预览，未改校勘稿。调整后请存核样。':'仅使用已核的原位和供字。')+
+ if(local&&total&&!model.cross){
+  const state=review.repairs
+  bar.append(button(state.baseline?'启用分组与大字':'对照旧版同号修补',()=>{
+   state.baseline=!state.baseline;state.plans=null
+   model.inlayFilter='all';refresh()
+  }))
+ }
+ if(local&&total)bar.append(button(model.cross?'回到修补':'跨号辨字',()=>{model.cross=!model.cross;refresh(true)}))
+ if(model.replay)bar.append(button('回本页核样',()=>{model.cross=false;model.replay=null;model.inlayFilter='all';refresh(true)}))
+ message.textContent=(local?(review.repairs.baseline?'旧版同号修补，不使用分组和大字。':'局部修补 · 同字分组，大字最多一票。'):'整字替换沿用原印重合度择样。')+(model.replay?'导入预览，未改校勘稿。调整后请存核样。':'仅使用已核的原位和供字。')+
   (total?'整页按原图坐标嵌回，筛选只影响列表。':'先在「同字融合」核准同字样本，或导入这张原图的核样记录。')
  list.replaceChildren(bar,message);list.scrollTop=0
  if(!total){list.append(button('去核样',goReview));return}
+ if(model.cross&&local){
+  filter.hidden=true
+  message.textContent='用已核大字比对本页未核小字，正在排除同号参照冲突…'
+  crossHints(model,view).then(hints=>{
+   if(!current()||!bar.isConnected)return
+   const entries=hints.filter(h=>!q||q.includes(h.from)||q.includes(h.large.ch)||String(h.id)===q)
+   const strong=entries.filter(h=>h.corroborated),weak=entries.filter(h=>!h.corroborated)
+   message.textContent='跨号异读 '+entries.length+' 处，同号印迹也支持 '+strong.length+' 处。悬停对照，单击采用，双击改字。'
+   if(entries.length)show(model.out[(strong[0]||weak[0]).id])
+   for(const h of strong)list.append(hintEntry(h,view))
+   if(weak.length){
+    const detail=el('details'),summary=el('summary','仅大字支持或同号证据弱 · '+weak.length+' 处')
+    detail.open=!strong.length
+    detail.append(summary)
+    for(const h of weak)detail.append(hintEntry(h,view))
+    list.append(detail)
+   }
+   if(!entries.length)list.append(el('p','没有符合条件的异读。请确认已有较大字号的核样，并检查搜索条件。'))
+  }).catch(e=>{message.textContent=e.message})
+  return
+ }
  const data=[...plans.values()]
- if(local)data.sort((a,b)=>Number(a.mode==='original')-Number(b.mode==='original')||a.id-b.id)
- const shown=data.filter(p=>(filter.value==='all'||filter.value===p.mode)&&
+ if(filter.value==='forms'||filter.value==='big'){
+  message.textContent='按字形相似度分组。组号取自组内首枚编号，单枚暂存待比。分组不代表同一实体铅字。'
+  data.sort((a,b)=>items[a.id].ch.localeCompare(items[b.id].ch,'zh')||
+   (a.trial?.type.cluster??a.id)-(b.trial?.type.cluster??b.id))
+ }else if(local)data.sort((a,b)=>Number(a.mode==='original')-Number(b.mode==='original')||a.id-b.id)
+ const shown=data.filter(p=>matches(p,filter.value)&&
   (!q||q.includes(items[p.id].ch)||String(p.id)===q))
  if(!shown.length){list.append(el('p','当前筛选没有对应字样。'));return}
  function point(p,original=false){show(view.out[p.id],false,view,original?null:p)}
@@ -93,9 +140,24 @@ export function inlayDesk({model,base,q,list,el,button,show,refresh,current,down
    const text=el('div',null,'inlayText'),choice=el('select')
    const title=items[p.id].ch+'　'+labels[p.mode]
    text.append(el('strong',title),el('small',p.reason))
-   const tip=local?(p.sources?.length||0)+' 枚参照':t?'单枚 '+percent(t.scores[1])+(t.gain?' · 融合 '+percent(t.fusedScores[1]):''):'无有效配准'
+   const tip=local?(p.sources?.length||0)+' 枚同号':t?'单枚 '+percent(t.scores[1])+(t.gain?' · 融合 '+percent(t.fusedScores[1]):''):'无有效配准'
    text.append(el('small','№ '+p.id+'　'+tip))
    row.title=local?'参照编号　'+(p.sources||[]).map(e=>e.id).join('、'):'与原印的笔画重合度　'+tip
+   const type=local&&p.trial?.type
+   if(type){
+    text.append(el('small',(type.large?'大字 · ':'')+(type.count>1?'形组 '+type.cluster+' · '+type.count+' 枚':'单枚待比')))
+    if(type.guide){
+     const id=type.guide.id
+     const ref=el('small','对照大字 № '+id+' · '+percent(type.guide.score))
+     ref.title='悬停定位大字，数值为配准分'
+     ref.tabIndex=0
+     ref.onmouseenter=ref.onfocus=()=>show(view.out[id],false,view)
+     ref.onmouseleave=ref.onblur=()=>point(p)
+     ref.onclick=e=>{e.stopPropagation();show(view.out[id],false,view)}
+     ref.style.color='#007b94'
+     text.append(ref)
+    }
+   }
    const orig=el('canvas'),[l,y,r,b]=p.box
    orig.width=r-l;orig.height=b-y;orig.getContext('2d').drawImage(view.img,l,y,r-l,b-y,0,0,r-l,b-y)
    const holder=el('div',null,'fuseTile');holder.append(orig,el('small','原印'))
@@ -126,12 +188,13 @@ export function inlayDesk({model,base,q,list,el,button,show,refresh,current,down
   }
   if(i<shown.length)list.append(more)
  }
- append();point(data[0])
+ append();point(shown[0])
 }
 export function exportDecisions(model){
  const view=model.replay||model
- if(!model.whole)return {source:model.replay?'record':'page',method:'local',entries:Array.from(localPlans(view).values(),p=>({
+ if(!model.whole)return {source:model.replay?'record':'page',method:'local',strategy:view.review.repairs.baseline?'same-size':'grouped',crossHints:view.review.repairs.hints,entries:Array.from(localPlans(view).values(),p=>({
   id:p.id,ch:view.items[p.id].ch,box:p.box,mode:p.mode,reason:p.reason,sources:p.sources||[],
+  type:p.trial?.type,guideUsed:!!(!view.review.repairs.baseline&&p.pixels&&p.trial.type?.guide&&!view.review.singleOnly.has(p.id)),
   add:p.pixels?p.patch.add:0,erase:p.pixels?p.patch.erase:0
  }))}
  return {method:'whole',source:model.replay?'record':'page',thresholds:[96,128,160],
