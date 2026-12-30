@@ -49,7 +49,7 @@ for(const file of ['worker.min.js','tesseract.min.js']){
  vendor('tesseract.js/dist/'+file+'.LICENSE.txt')
 }
 for(const type of ['','-simd','-relaxedsimd'])vendor('tesseract.js-core/tesseract-core'+type+'-lstm.wasm.js')
-for(const lang of ['eng','rus','deu','fra','spa','chi_sim','chi_tra','chi_sim_vert','chi_tra_vert','jpn','jpn_vert'])vendor('@tesseract.js-data/'+lang+'/4.0.0_best_int/'+lang+'.traineddata.gz')
+for(const lang of ['eng','rus','deu','fra','spa','lit','lav','pol','chi_sim','chi_tra','chi_sim_vert','chi_tra_vert','jpn','jpn_vert'])vendor('@tesseract.js-data/'+lang+'/4.0.0_best_int/'+lang+'.traineddata.gz')
 for(const file of ['ort.wasm.min.mjs','ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm'])
  cpSync('node_modules/onnxruntime-web/dist/'+file,'dist/japanese/'+file)
 for(const file of ['pdf.min.mjs','pdf.worker.min.mjs'])vendor('pdfjs-dist/build/'+file)
