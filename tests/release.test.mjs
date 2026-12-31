@@ -5,11 +5,27 @@ import {execFileSync} from 'node:child_process'
 execFileSync(process.execPath,['build.mjs'])
 test('发布包不含本机批次、模型或个人资料',()=>{
  const files=readdirSync('dist',{recursive:true})
+ const allowed=new Map(['ja-vertical','ja-horizontal','pol','lit','lav','print-1','blur-2','columns-4'].map(key=>[
+  'samples/'+key+'.png','benchmark/'+(/^(print|blur|columns)-/.test(key)?'pages':'languages')+'/'+key+'.png'
+ ]))
  for(const f of files){
-  assert.doesNotMatch(f,/(\.safetensors|\.pdf|\.jpg|\.png|\.cmd|\.ps1|\.env|pages\.json|proof\.txt)$/i)
   assert.ok(statSync('dist/'+f).size<25*1024**2)
+  const path=f.replaceAll('\\','/')
+  if(allowed.has(path)){
+   assert.deepEqual(readFileSync('dist/'+f),readFileSync(allowed.get(path)))
+   allowed.delete(path)
+   continue
+  }
+  assert.doesNotMatch(f,/(\.safetensors|\.pdf|\.jpg|\.png|\.cmd|\.ps1|\.env|pages\.json|proof\.txt)$/i)
  }
- for(const f of ['index.html','read.html','app.js','db.js']){
+ assert.equal(allowed.size,0)
+ const rows=JSON.parse(readFileSync('dist/samples/rows.json','utf8'))
+ assert.equal(Object.keys(rows).length,8)
+ for(const [key,row] of Object.entries(rows)){
+  assert.ok(statSync('dist/samples/'+key+'.png').size>0)
+  assert.ok(row.reference.length && Object.keys(row.outputs).length>=3)
+ }
+ for(const f of ['index.html','read.html','app.js','db.js','samples.html','samples/rows.json']){
   assert.doesNotMatch(readFileSync('dist/'+f,'utf8'),/__\w+__|[A-Z]:[\\/]Users|collated5|E:[\\/]OvisOCR3/)
  }
 })
@@ -57,4 +73,15 @@ test('扉页核验使用公共入口，发布文件不包含本地核验数据',
  assert.doesNotMatch(html,/WW-BIB-|file:\/\/\/|__DESK__|__CATALOG__|__APP__|__BRAND__/)
  assert.match(readFileSync('dist/index.html','utf8'),/href="\/metadata"/)
  assert.ok(statSync('dist/catalog.mjs').size>0)
+})
+
+test('普通文献与报刊都能选择波兰语和波罗的海语种，并随包提供识别字库',()=>{
+ for(const [lang,label] of [['pol','波兰语'],['lit','立陶宛语'],['lav','拉脱维亚语']]){
+  for(const [file,id] of [['index','ocrLanguage'],['read','pressLang']]){
+   const html=readFileSync('dist/'+file+'.html','utf8')
+   const menu=html.split('id="'+id+'"')[1].split('</select>')[0]
+   assert.ok(menu.includes('<option value="'+lang+'">'+label+'</option>'))
+  }
+  assert.ok(statSync('dist/vendor/'+lang+'.traineddata.gz').size>0)
+ }
 })

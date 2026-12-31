@@ -1,0 +1,104 @@
+{
+  "pol": {
+    "reference": [
+      "Łódź i Gdańsk",
+      "W środę pociąg ruszył z Łodzi o ósmej.",
+      "Przy wejściu do biblioteki leżała książka.",
+      "Na żółtej okładce ktoś zapisał datę.",
+      "Czy możesz odczytać źle widoczny podpis?",
+      "Wrócę tu jesienią, żeby porównać oba wydania."
+    ],
+    "document": [
+      "Łódź i Gdańsk",
+      "W środę pociąg ruszył z Łodzi o ósmej.",
+      "Przy wejściu do biblioteki leżała książka.",
+      "Na żółtej okładce ktoś zapisał datę.",
+      "Czy możesz odczytać źle widoczny podpis?",
+      "Wrócę tu jesienią, żeby porównać oba wydania."
+    ],
+    "english": [
+      "L6dz i Gdansk",
+      "W $rode pociag ruszyt z Lodzi o 6sme;j.",
+      "Przy wejsciu do biblioteki lezala ksiazka.",
+      "Na z6ttej okladce kto$ zapisat date.",
+      "Czy mozesz odczytac Zle widoczny podpis?",
+      "Wrdce tu jesienia, zeby poréwnac oba wydania."
+    ],
+    "press": [
+      "Łódź i Gdańsk",
+      "W środę pociąg ruszył z Łodzi o ósmej.",
+      "Przy wejściu do biblioteki leżała książka.",
+      "Na żółtej okładce ktoś zapisał datę.",
+      "Czy możesz odczytać źle widoczny podpis?",
+      "Wrócę tu jesienią, żeby porównać oba wydania."
+    ]
+  },
+  "lit": {
+    "reference": [
+      "Vilnius ir Klaipėda",
+      "Šį rytą į miestą atvyko traukinys.",
+      "Prie upės auga senas ąžuolas.",
+      "Bibliotekoje radau mažą užrašų knygelę.",
+      "Pirmame puslapyje pažymėta birželio 3 diena.",
+      "Rytoj grįšiu į skaityklą ir patikrinsiu datą."
+    ],
+    "document": [
+      "Vilnius ir Klaipėda",
+      "Šį rytą į miestą atvyko traukinys.",
+      "Prie upės auga senas ąžuolas.",
+      "Bibliotekoje radau mažą užrašų knygelę.",
+      "Pirmame puslapyje pažymėta birželio 3 diena.",
+      "Rytoj grįšiu į skaityklą ir patikrinsiu datą."
+    ],
+    "english": [
+      "Vilnius ir Klaipéda",
+      "$j ryta j miesta atvyko traukinys.",
+      "Prie upés auga senas gzuolas.",
+      "Bibliotekoje radau maza uzrasy knygele.",
+      "Pirmame puslapyje pazyméta birzelio 3 diena.",
+      "Rytoj grisiu i skaitykla ir patikrinsiu data."
+    ],
+    "press": [
+      "Vilnius ir Klaipėda",
+      "Šį rytą į miestą atvyko traukinys.",
+      "Prie upės auga senas ąžuolas.",
+      "Bibliotekoje radau mažą užrašų knygelę.",
+      "Pirmame puslapyje pažymėta birželio 3 diena.",
+      "Rytoj grįšiu į skaityklą ir patikrinsiu datą."
+    ]
+  },
+  "lav": {
+    "reference": [
+      "Rīga un Liepāja",
+      "Šorīt bibliotēkā atradu vecu grāmatu.",
+      "Uz vāka bija rakstīts ģimenes vārds.",
+      "Pirmajā lappusē redzama neliela piezīme.",
+      "Viņš lūdza pārbaudīt arī nākamo rindiņu.",
+      "Ceļš gar ķieģeļu māju ved uz dzelzceļa staciju."
+    ],
+    "document": [
+      "Rīga un Liepāja",
+      "Šorīt bibliotēkā atradu vecu grāmatu.",
+      "Uz vāka bija rakstīts ģimenes vārds.",
+      "Pirmajā lappusē redzama neliela piezīme.",
+      "Viņš lūdza pārbaudīt arī nākamo rindiņu.",
+      "Ceļš gar ķieģeļu māju ved uz dzelzceļa staciju."
+    ],
+    "english": [
+      "Riga un Liepaja",
+      "Sort biblioteka atradu vecu gramatu.",
+      "Uz vaka bija rakstits gimenes vards.",
+      "Pirmaja lappusé redzama neliela piezime.",
+      "Vins ludza parbaudit arf nakamo rindinu.",
+      "Cel$ gar kiegelu maju ved uz dzelzcela staciju."
+    ],
+    "press": [
+      "Rīga un Liepāja",
+      "Šorīt bibliotēkā atradu vecu grāmatu.",
+      "Uz vāka bija rakstīts ģimenes vārds.",
+      "Pirmajā lappusē redzama neliela piezīme.",
+      "Viņš lūdza pārbaudīt arī nākamo rindiņu.",
+      "Ceļš gar ķieģeļu māju ved uz dzelzceļa staciju."
+    ]
+  }
+}

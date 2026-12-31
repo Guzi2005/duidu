@@ -1,0 +1,10 @@
+{
+  "pages": [
+    "print-1.png",
+    "blur-2.png",
+    "columns-4.png"
+  ],
+  "computed": 3,
+  "plainSeconds": 19.59,
+  "batchSeconds": 22.67
+}

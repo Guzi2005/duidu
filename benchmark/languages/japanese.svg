@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="368" viewBox="0 0 1080 368" role="img" aria-labelledby="ttl details">
+<title id="ttl">日文横排与竖排识读</title>
+<desc id="details">摘取第三行的旧字与第五行的假名。按整页计算字符编辑次数，保留标点与原字。</desc>
+<rect width="1080" height="368" fill="#faf9f6"/>
+<g font-family="KingHwaOldSong, 京華老宋体, STSong, SimSun, serif" fill="#20201e">
+<g transform="translate(36 27)"><path d="M1 1h13v30H1zM18 1h13v30H18z"/><path stroke="white" stroke-width="1.7" d="M5 6h5M5 11h5M5 16h5M22 6h5M22 11h5M22 16h5M22 21h5"/></g>
+<text x="81" y="53" font-size="28" fill="#20201e">对读</text>
+<text x="173" y="52" font-size="25" fill="#20201e">日文印刷页　／　旧字与假名</text>
+<text x="877" y="51" font-size="20" fill="#64635d">每页八十字</text>
+<path d="M36 76H1044" stroke="#20201e" stroke-width="2"/>
+<text x="36" y="118" font-size="20" fill="#64635d">排向</text>
+<text x="220" y="118" font-size="20" fill="#64635d">原文</text>
+<text x="491" y="118" font-size="20" fill="#64635d">浏览器初稿</text>
+<text x="770" y="118" font-size="20" fill="#64635d">本机初稿</text>
+<path d="M36 137H1044" stroke="#20201e"/>
+<text x="36" y="183" font-size="23" fill="#20201e">横排</text>
+<text x="220" y="183" font-size="26" fill="#20201e">圖書館　小さな</text>
+<text x="491" y="183" font-size="26" fill="#20201e">剛書館　小さな</text>
+<text x="491" y="214" font-size="19" fill="#64635d">1 次编辑　98.75%</text>
+<text x="770" y="183" font-size="26" fill="#087366">圖書館　小さな</text>
+<text x="770" y="214" font-size="19" fill="#087366">0 次编辑　100.00%</text>
+<path d="M36 229H1044" stroke="#d4d1c9"/>
+<text x="36" y="269" font-size="23" fill="#20201e">竖排右起</text>
+<text x="220" y="269" font-size="26" fill="#20201e">圖書館　小さな</text>
+<text x="491" y="269" font-size="26" fill="#20201e">園書館　小ざな</text>
+<text x="491" y="300" font-size="19" fill="#64635d">2 次编辑　97.50%</text>
+<text x="770" y="269" font-size="26" fill="#087366">圖書館　小さな</text>
+<text x="770" y="300" font-size="19" fill="#087366">0 次编辑　100.00%</text>
+<path d="M36 315H1044" stroke="#20201e"/>
+<text x="36" y="350" font-size="19" fill="#64635d">摘录第三行和第五行。全页计分，忽略空白。本机使用 NDLOCR-Lite。</text>
+</g></svg>

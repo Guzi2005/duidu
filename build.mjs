@@ -1,3 +1,4 @@
+import {buildSamples} from './tools/build-samples.mjs'
 import {cpSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
 import {existsSync} from 'node:fs'
 import {createHash} from 'node:crypto'
@@ -22,6 +23,7 @@ for(const [file,hash] of Object.entries({
 const read=f=>readFileSync(f,'utf8').replace(/^\uFEFF/,'')
 rmSync('dist',{force:true,recursive:true})
 cpSync('static','dist',{recursive:true})
+buildSamples()
 const home=read('static/index.html').replace('__PAPERS__',read('src/papers.html'))
 writeFileSync('dist/index.html',home)
 writeFileSync('dist/press.html',home

@@ -213,6 +213,7 @@ export function gallery(data,crop,img,clean){
  const json=JSON.stringify({...data,cards}).replaceAll('<','\\u003c')
  return `<!DOCTYPE html><html lang="zh"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>对读 · 横排广告卡片</title><style>
+textarea{resize:none;overflow:auto}
 *{box-sizing:border-box}body,dialog{font:16px/1.55 "Songti SC",SimSun,serif;color:#202120;background:#faf9f6}
 body{max-width:1280px;margin:auto;padding:24px}h1,h2{font-weight:400;margin:6px 0}small,p{color:#646560}
 a{color:#00748a}button,input{border:1px solid #cacac7;background:white;font:inherit;padding:6px 10px;cursor:pointer;color:inherit}input{cursor:text;max-width:100%}
@@ -226,7 +227,7 @@ figure img{max-width:100%;height:clamp(178px,26vh,280px);object-fit:contain}
 figure a:hover{background:#00b5d910}
 .linkedText{cursor:text;overflow-wrap:anywhere}
 .located:hover{background:#00b5d940}
-.correction{width:100%;font:inherit;line-height:1.9;resize:vertical;padding:4px;outline:1px solid #009eb6;border:0;background:#f2fcfd}
+.correction{width:100%;font:inherit;line-height:1.9;padding:4px;outline:1px solid #009eb6;border:0;background:#f2fcfd}
 #proof{background:white;box-shadow:0 6px 22px #13292f38;position:fixed;z-index:5;pointer-events:none;padding:7px}
 #lens{width:230px;max-width:75vw;display:block}
 #proof small,#remark{display:block;color:#00778e;margin:4px 0}

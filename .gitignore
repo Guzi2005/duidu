@@ -5,3 +5,5 @@ dist/
 *.duidu
 static/japanese/*.onnx
 *.log
+benchmark/ovis-raw/
+benchmark/__pycache__/
