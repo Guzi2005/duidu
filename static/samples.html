@@ -11,7 +11,7 @@ a{color:inherit;text-underline-offset:4px}a:hover,nav [aria-current]{color:#0873
 header,nav,footer,.bar,header a:first-child{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 header{padding-bottom:15px;border-bottom:2px solid}header a:first-child{font-size:27px;letter-spacing:.14em;text-decoration:none;font-weight:bold}
 header a:last-child,footer a{margin-left:auto}nav{gap:0 1.5em;padding:12px 0;border-bottom:1px solid #ccc9c0}
-nav a{padding:6px 0;text-decoration:none}nav [aria-current]{box-shadow:inset 0 -2px}
+nav strong{font-size:15px;color:#64635d;font-weight:400}nav a{padding:6px 0;text-decoration:none}nav [aria-current]{box-shadow:inset 0 -2px}
 h1,h2,p,figure{margin:0;font-weight:400}h1{font-size:clamp(28px,3vw,38px);margin:25px 0 16px;letter-spacing:.06em}
 h2{font-size:20px}.bar{justify-content:space-between;border-bottom:1px solid;min-height:47px;padding:4px 0}
 article{display:grid;grid-template-columns:1fr 1fr;gap:5%;align-items:start}
@@ -22,28 +22,30 @@ footer,small,summary,.bar a{font-size:15px;color:#64635d}
 footer{margin-top:24px;border-top:1px solid #ccc9c0;padding-top:15px}
 summary{cursor:pointer;padding:9px 0}details{border-top:1px solid #ccc9c0}
 pre{font:19px/1.8 Cambria,"Yu Mincho","Songti SC",SimSun,serif;white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0 18px}
+#origin{overflow-wrap:anywhere}#output:lang(ja),#ref:lang(ja){line-height:1.65}
 #stats{color:#087366;margin:15px 0 8px}mark{background:#f2dac9;color:#842e19;border-bottom:1px solid}
 @media(max-width:820px){article{grid-template-columns:100%;gap:14px}header,nav{font-size:15px}nav{gap:0 1em}pre{font-size:17px}#paper{max-height:46vh}footer a{margin-left:0}}
 </style>
 <main>
 <header><a href="/"><img alt="" src="/icon.svg" width="31">对读</a>识读样页<a href="/">回校勘台 →</a></header>
-<nav aria-label="选择测试材料"></nav>
+<nav aria-label="馆藏书影" id="scans"><strong>馆藏书影</strong></nav>
+<nav aria-label="合成样页" id="typeset"><strong>合成样页</strong></nav>
 <h1>识读样页</h1>
 <article hidden>
 <figure>
-<div class="bar"><h2>测试原页</h2><a id="save" download>下载 PNG</a></div>
+<div class="bar"><h2 id="kind">测试原页</h2><a id="scope" hidden></a><a id="save" download>下载 PNG</a></div>
 <a id="zoom" target="_blank" rel="noopener"><img id="paper" alt=""></a>
-<small>点击原页可放大。下载后可在校勘台用同一页复测。</small>
+<small id="origin" hidden><a target="_blank" rel="noopener"></a><br></small><small>点击原页可放大。下载后可在校勘台用同一页复测。</small>
 </figure>
 <section>
 <div class="bar"><h2>识别初稿</h2><select aria-label="切换识别方式"></select></div>
 <p id="stats" role="status"></p>
 <pre id="output"></pre>
 <details open><summary>参考原文</summary><pre id="ref"></pre></details>
-<small>底色标出多识或误识的字，原文中标出漏字或被误识的字。计算编辑次数时忽略空白，保留标点和字序。</small>
+<small id="legend">底色标出多识或误识的字，原文中标出漏字或被误识的字。计算编辑次数时忽略空白，保留标点和字序。</small>
 </section>
 </article>
-<footer>均为自拟短文排印的合成页，展示未校改的机器读数。<a href="https://github.com/Guzi2005/duidu/tree/main/benchmark">完整材料与评分方法 ↗</a></footer>
+<footer>馆藏书影按正文选段计分，整页只展示初稿。合成样页另计。<a href="https://github.com/Guzi2005/duidu/tree/main/benchmark">完整材料与评分方法 ↗</a></footer>
 </main>
 <script type="module" src="/samples.js"></script>
 </html>

@@ -26,8 +26,8 @@ async function withImporter(run){
   async function recognize(inputs,language){
    const result=page.evaluate(async inputs=>{
     window.baseline={}
-    const pages=await window.readFiles(inputs.map(([name,data])=>
-     new File([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],name,{type:'image/png'})))
+    const pages=await window.readFiles(inputs.map(([name,data,type='image/png'])=>
+     new File([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],name,{type})))
     const duidu=Object.fromEntries(pages.map(p=>[p.name,p.rows.map(r=>[r.text,r.box])]))
     return {duidu,tesseract:window.baseline}
    },inputs)

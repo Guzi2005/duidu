@@ -1,4 +1,4 @@
-"""Generate both README figures from the same per-page counts as score.py."""
+"""Generate the README figures from the same per-page counts as score.py."""
 from html import escape
 from score import ROOT, load, measure
 
@@ -150,3 +150,40 @@ def japanese_examples():
     (ROOT/'languages/japanese.svg').write_text('\n'.join(items)+'\n',encoding='utf8')
 
 japanese_examples()
+
+# Historical scans are reported independently of the eight typeset demonstration pages.
+def scan_chart():
+    from score_scans import report
+    counts = report()
+    items = ['''<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="441" viewBox="0 0 1080 441" role="img" aria-labelledby="title desc">
+<title id="title">馆藏书影的识别结果</title>
+<desc id="desc">每种语言抽两段，分别显示字符准确率和文字、断行、读序均正确的整行 F1。</desc>
+<rect width="1080" height="441" fill="#faf9f6"/>
+<g font-family="KingHwaOldSong, 京華老宋体, STSong, SimSun, serif" fill="#20201e">''',
+             f'<g transform="translate(36 27)">{mark}</g>']
+    def label(x,y,s,size=21,color=ink,anchor='start'):
+        items.append(f'<text x="{x}" y="{y}" font-size="{size}" text-anchor="{anchor}" fill="{color}">{escape(s)}</text>')
+    label(81,53,'对读',28)
+    label(173,52,'馆藏书影　／　六段正文',25)
+    label(1044,51,'每种语言十二行',20,gray,'end')
+    items.append('<path d="M36 76H1044" stroke="#20201e" stroke-width="2"/>')
+    for x,s in [(36,'语种与排向'),(272,'识别方式'),(533,'字符准确率'),(811,'整行与读序 F1')]:
+        label(x,116,s,20,gray)
+    items.append('<path d="M36 134H1044" stroke="#20201e"/>')
+    for i,(lang,engine,name) in enumerate([('ja','ndl','日语 · 竖排'),('ja','document','日语 · 竖排'),
+                                           ('pl','document','波兰语 · 横排'),('lt','document','立陶宛语 · 横排')]):
+        n,e,m,t=counts[lang,engine]
+        y=175+i*62
+        label(36,y,name,22)
+        label(272,y,'本机 NDLOCR-Lite' if engine=='ndl' else '浏览器',21)
+        for x,rate in [(533,1-e/n),(811,m/t)]:
+            items.append(f'<path d="M{x} {y-7}h125" stroke="#dfddd6" stroke-width="7"/>')
+            if rate:
+                items.append(f'<path d="M{x} {y-7}h{125*rate:.2f}" stroke="{green}" stroke-width="7"/>')
+            label(x+232,y,f'{rate:.2%}',22,green,'end')
+        items.append(f'<path d="M36 {y+21}H1044" stroke="{ink if i==3 else rule}"/>')
+    label(36,418,'只计独立识别的六行选段。忽略空白，保留标点、旧字、附加符号与行末连字符。',19,gray)
+    items.append('</g></svg>')
+    (ROOT/'scans/accuracy.svg').write_text('\n'.join(items)+'\n',encoding='utf8')
+
+scan_chart()

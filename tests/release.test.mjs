@@ -8,6 +8,9 @@ test('发布包不含本机批次、模型或个人资料',()=>{
  const allowed=new Map(['ja-vertical','ja-horizontal','pol','lit','lav','print-1','blur-2','columns-4'].map(key=>[
   'samples/'+key+'.png','benchmark/'+(/^(print|blur|columns)-/.test(key)?'pages':'languages')+'/'+key+'.png'
  ]))
+ for(const id of ['ja12','ja13','pl12','pl13','lt12','lt13']){
+  for(const ext of ['jpg','png'])allowed.set('samples/'+id+'.'+ext,'benchmark/scans/'+id+'.'+ext)
+ }
  for(const f of files){
   assert.ok(statSync('dist/'+f).size<25*1024**2)
   const path=f.replaceAll('\\','/')
@@ -20,7 +23,13 @@ test('发布包不含本机批次、模型或个人资料',()=>{
  }
  assert.equal(allowed.size,0)
  const rows=JSON.parse(readFileSync('dist/samples/rows.json','utf8'))
- assert.equal(Object.keys(rows).length,8)
+ assert.equal(Object.keys(rows).length,14)
+ for(const id of ['ja12','ja13','pl12','pl13','lt12','lt13']){
+  assert.equal(rows[id].reference.length,6)
+  assert.ok(rows[id].scan.outputs['文献 · 浏览器'].length>6)
+  assert.ok(rows[id].outputs['文献 · 浏览器'].length)
+  if(id.startsWith('ja'))assert.ok(rows[id].scan.outputs['本机 · NDLOCR-Lite'].length)
+ }
  for(const [key,row] of Object.entries(rows)){
   assert.ok(statSync('dist/samples/'+key+'.png').size>0)
   assert.ok(row.reference.length && Object.keys(row.outputs).length>=3)

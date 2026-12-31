@@ -1,6 +1,6 @@
 # 对读 · 文献校勘与原位嵌字
 
-[打开对读](https://duidu.fluorescentmice.fun/)　｜　[报刊版面](https://duidu.fluorescentmice.fun/press)　｜　[原图与识别稿](https://duidu.fluorescentmice.fun/samples)　｜　[多语种识读](#多语种识读)　｜　[使用手册](GUIDE.md)　｜　[评测与复算](benchmark/README.md)
+[打开对读](https://duidu.fluorescentmice.fun/)　｜　[报刊版面](https://duidu.fluorescentmice.fun/press)　｜　[旧书扫描实测](#馆藏书影实测)　｜　[原图与识别稿](https://duidu.fluorescentmice.fun/samples)　｜　[多语种识读](#多语种识读)　｜　[使用手册](GUIDE.md)　｜　[评测与复算](benchmark/README.md)
 
 一本旧报里的「力」字褪了墨。识别出它读作「力」之后，怎样让它回到原来的字位，还能保留本版的笔锋和墨色？
 
@@ -36,9 +36,59 @@
 
 做文献整理时，原书的异体、旧称乃至误植都可能是证据。对读把原字、机器读法和人的判断分开保存。词典可以把「着物」关联到「和服」，正文仍照原书写。遇到串栏，先核阅读顺序，再逐字校正。
 
+## 馆藏书影实测
+
+夏目漱石笔下的一只黑猫，浏览器把「大きな猫」读成了「大きな洛」。换用本机日文引擎，「猫」读对了，下一处难题却是如何转录跨两格的重复符号「〱」。
+
+三部旧书各取连续两张扫描，先把整张图送入「对读」，再从每张图的正文开头取六行或六列单独识别。**下图只统计逐字核过的六段，共 1,311 字。** 整页初稿保留页码、错序和漏读，未计分。
+
+![馆藏书影选段。日语本机与浏览器字符准确率分别为 98.38%、66.02%，波兰语和立陶宛语浏览器分别为 98.91%、95.39%。](benchmark/scans/accuracy.svg)
+
+### 日语 · 夏目漱石《吾輩ハ猫デアル》上卷
+
+[日本国立国会图书馆藏本](https://ndlsearch.ndl.go.jp/books/R100000039-I888725)，取右页从右向左的六列。下方是两次整幅输入，点击书影可看大图。页码链接直达整幅识别稿。
+
+| [印页 14 · 整幅初稿](https://duidu.fluorescentmice.fun/samples#ja12/page) | [印页 16 · 整幅初稿](https://duidu.fluorescentmice.fun/samples#ja13/page) |
+| --- | --- |
+| [![日文第 14、15 页原扫描](benchmark/scans/ja12.jpg)](benchmark/scans/ja12.jpg) | [![日文第 16、17 页原扫描](benchmark/scans/ja13.jpg)](benchmark/scans/ja13.jpg) |
+
+| [印页 14 · 计分区域](https://duidu.fluorescentmice.fun/samples#ja12) | 第一列的两份自动初稿 |
+| :---: | --- |
+| [<img src="benchmark/scans/ja12.png" width="116" alt="原页右起六列">](benchmark/scans/ja12.png) | **本机 · NDLOCR-Lite**<br>に大きな猫が前後不覺に寐て居る。彼は吾輩の近付くのも一向心付かざる<br><br>**浏览器 · 日语竖排**<br>大きな洛が前後不発に寮て居る波は吾胡の近付くの6も一向心作かぎる |
+
+两段共 309 字。本机初稿需要 5 次编辑，浏览器需要 105 次。按严格字码计分，本机的 5 次差异都出在重复符号和长音记号上。[印页 16 的第三列](https://duidu.fluorescentmice.fun/samples#ja13)印作「强いた極つて」，参考稿照录「た」。
+
+### 波兰语 · Bolesław Prus《Lalka》第一卷
+
+[Polona 藏本，华沙，1890 年](https://commons.wikimedia.org/wiki/File:PL_Bolesław_Prus_-_Lalka_Tom1.djvu)。两段共 460 字，选波兰语字库需要 5 次编辑，误选英语字库需要 31 次。
+
+| [印页 2 · 整页初稿](https://duidu.fluorescentmice.fun/samples#pl12/page) | [印页 3 · 整页初稿](https://duidu.fluorescentmice.fun/samples#pl13/page) | [印页 3 · 前六行](https://duidu.fluorescentmice.fun/samples#pl13) |
+| :---: | :---: | :---: |
+| [<img src="benchmark/scans/pl12.jpg" width="128" alt="Lalka 第 2 页原扫描">](benchmark/scans/pl12.jpg) | [<img src="benchmark/scans/pl13.jpg" width="128" alt="Lalka 第 3 页原扫描">](benchmark/scans/pl13.jpg) | [<img src="benchmark/scans/pl13.png" width="510" alt="第 3 页计分区域">](benchmark/scans/pl13.png) |
+
+**第五行原印**　stauracyi, sklep zostawił na Opatrzności boskiej,<br>
+**浏览器初稿**　stauracyi, sklep zostawil na Opatrzności boskiej,
+
+「zostawił」末尾的「ł」丢了斜画。行首的「stauracyi」承接上一行末尾的「re-」，按原书断行保留。
+
+### 立陶宛语 · Jonas Basanavičius《Lietuviškos Pasakos Yvairios》第一卷
+
+[HathiTrust 书影，芝加哥，1903 年](https://commons.wikimedia.org/wiki/File:Jonas_Basanavičius_-_Lietuviškos_Pasakos_Yvairios_Dalis_I.djvu)。两段共 542 字，选立陶宛语字库需要 25 次编辑，误选英语字库需要 59 次。
+
+| [印页 12 · 整页初稿](https://duidu.fluorescentmice.fun/samples#lt12/page) | [印页 13 · 整页初稿](https://duidu.fluorescentmice.fun/samples#lt13/page) | [印页 12 · 前六行](https://duidu.fluorescentmice.fun/samples#lt12) |
+| :---: | :---: | :---: |
+| [<img src="benchmark/scans/lt12.jpg" width="128" alt="立陶宛故事集第 12 页原扫描">](benchmark/scans/lt12.jpg) | [<img src="benchmark/scans/lt13.jpg" width="128" alt="立陶宛故事集第 13 页原扫描">](benchmark/scans/lt13.jpg) | [<img src="benchmark/scans/lt12.png" width="510" alt="第 12 页计分区域">](benchmark/scans/lt12.png) |
+
+**第一行原印**　vērē, o paskui ji įējo į tą stubą ir viskas buvo teip, kaip<br>
+**浏览器初稿**　vėrč, o paskui ji įėjo į tą stubą ir viskas buvo teip, kaip
+
+「ē」上面的一横容易被读成一点。两段里，浏览器只有 2 行的文字和次序完全正确。做旧拼写索引时，建议放大原页逐一核对附加符号。
+
+[切换原图、选段与识别方式](https://duidu.fluorescentmice.fun/samples) · [书影来源、逐段得分及复测步骤](benchmark/README.md#馆藏扫描件) · [未校改的浏览器输出](benchmark/scans/browser.json) · [日文本机输出](benchmark/scans/ndl.json)
+
 ## 多语种识读
 
-[打开识读样页](https://duidu.fluorescentmice.fun/samples)，可在八张测试原图上切换识别方式，逐字比较机器初稿与参考原文，也可下载 PNG 自己复测。
+下列八张[合成样页](https://duidu.fluorescentmice.fun/samples#ja-vertical)用来单独检查排向、语言字库和版式。它们与上面的馆藏书影分开计分。
 
 ### 日语横排与竖排
 

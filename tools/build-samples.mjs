@@ -1,6 +1,6 @@
 import {copyFileSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 
-// Only these typeset test inputs and their text rows belong in the public viewer.
+// Only the listed public scans, typeset test inputs and their text rows belong in the public viewer.
 const read=name=>JSON.parse(readFileSync('benchmark/'+name+'.json','utf8'))
 export function buildSamples(){
  const samples={}
@@ -8,6 +8,27 @@ export function buildSamples(){
  function add(folder,key,title,lang,reference,outputs){
   copyFileSync('benchmark/'+folder+'/'+key+'.png','dist/samples/'+key+'.png')
   samples[key]={title,lang,reference,outputs}
+ }
+ const sources=read('scans/sources'),ref=read('scans/reference')
+ const browser=read('scans/browser'),local=read('scans/ndl')
+ const books={
+  ja:['日语','夏目漱石《吾輩ハ猫デアル》上卷'],
+  pl:['波兰语','Bolesław Prus · Lalka I · 1890'],
+  lt:['立陶宛语','Jonas Basanavičius · Lietuviškos Pasakos Yvairios I · 1903']
+ }
+ for(const key of ['ja12','ja13','pl12','pl13','lt12','lt13']){
+  const {lang,printed,scan,book}=sources[key]
+  const [label,title]=books[lang]
+  const item=browser[key]
+  const outputs={}
+  if(local[key])outputs['本机 · NDLOCR-Lite']=local[key].document
+  outputs['文献 · 浏览器']=item.document
+  outputs['报刊']=item.press
+  if(item.english)outputs['文献 · 英语字库']=item.english
+  add('scans',key,label+' · '+printed,lang,ref[key],outputs)
+  copyFileSync('benchmark/scans/'+key+'.jpg','dist/samples/'+key+'.jpg')
+  samples[key].scan={title,printed,book,scan,outputs:{'文献 · 浏览器':item.page}}
+  if(local[key])samples[key].scan.outputs['本机 · NDLOCR-Lite']=local[key].page
  }
  const japanese=read('languages/japanese'),ndl=read('languages/ndl')
  for(const [key,title] of [['ja-vertical','日语竖排'],['ja-horizontal','日语横排']]){

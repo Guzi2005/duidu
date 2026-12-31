@@ -8,6 +8,8 @@
 
 ## 日文字形
 
+[在《吾輩ハ猫デアル》书影上试读](https://duidu.fluorescentmice.fun/samples#ja12)。点「看整页初稿」检查两页之间有没有串列，再点「回到选段」逐字比较右起六列。页面也收录了[波兰语](https://duidu.fluorescentmice.fun/samples#pl13)和[立陶宛语](https://duidu.fluorescentmice.fun/samples#lt12)的旧印本。
+
 [打开日语竖排样页](https://duidu.fluorescentmice.fun/samples#ja-vertical)，从右往左找到第三列的「圖書館」。切换「文献 · 浏览器」和「本机 · NDLOCR-Lite」，对照旧字和第五列「小さな」的假名。[横排样页](https://duidu.fluorescentmice.fun/samples#ja-horizontal)使用同一段文字。下载 PNG 后可自行导入复测。
 
 已有校勘稿点「日文」或右键一个日文字。「查本页」会检查汉字、易混假名和缺字，星号标出优先核对处。检查不改稿。选字后可在原图上重框，点候选字才采纳。引擎原读与新旧写法分列，参考写法不计票。对读时保留「實」「ゐ」等原字，现代写法可供查找。

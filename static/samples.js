@@ -3,11 +3,11 @@ const rows=await fetch('/samples/rows.json').then(r=>{
  if(!r.ok)throw Error('样页加载失败')
  return r.json()
 }).catch(e=>{get('h1').textContent='样页加载失败，请刷新重试';throw e})
-for(const [key,{title}] of Object.entries(rows)){
+for(const [key,{title,scan}] of Object.entries(rows)){
  const a=document.createElement('a')
  a.href='#'+key
  a.textContent=title
- get('nav').append(a)
+ get(scan?'#scans':'#typeset').append(a)
 }
 
 // Trace the same unit-cost edit distance as benchmark/score.py back to both texts.
@@ -42,22 +42,39 @@ function compare(reference,result){
  paint(get('#output'),result,right)
 }
 function show(){
- const id=location.hash.slice(1)
- const key=Object.hasOwn(rows,id)?id:'ja-vertical'
- const {title,lang,reference,outputs}=rows[key]
+ const [id,mode]=location.hash.slice(1).split('/')
+ const key=Object.hasOwn(rows,id)?id:'ja12'
+ const {title,lang,reference,scan}=rows[key]
+ const full=Boolean(scan&&mode==='page')
+ const outputs=full?scan.outputs:rows[key].outputs
+ get('#scope').hidden=get('#origin').hidden=!scan
+ get('details').hidden=get('#legend').hidden=full
+ get('#kind').textContent=scan?(full?'整张书影':'计分选段'):'测试原页'
+ get('#scope').textContent=full?'回到选段':'看整页初稿'
+ get('#scope').href='#'+key+(full?'':'/page')
+ if(scan){
+  get('#origin a').textContent=scan.title+' · 扫描序号 '+scan.scan+' ↗'
+  get('#origin a').href='https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(scan.book)+'?page='+scan.scan
+ }
  for(const link of document.querySelectorAll('nav a')){
   if(link.hash==='#'+key)link.setAttribute('aria-current','page')
   else link.removeAttribute('aria-current')
  }
- get('h1').textContent=title+(key==='ja-vertical'?' · 从右向左':'')
+ get('h1').textContent=scan?title+' 页'+(lang==='ja'?' · 右页竖排':''):title+(key==='ja-vertical'?' · 从右向左':'')
  get('#paper').alt=title+'测试原图，点击放大'
- get('#paper').src=get('#zoom').href=get('#save').href='/samples/'+key+'.png'
+ get('#save').textContent=full?'下载 JPG':'下载 PNG'
+ get('#paper').src=get('#zoom').href=get('#save').href='/samples/'+key+(full?'.jpg':'.png')
  get('#output').lang=get('#ref').lang=lang
  const select=get('select')
  const before=select.value
  select.replaceChildren(...Object.keys(outputs).map(name=>new Option(name,name)))
  if(Object.hasOwn(outputs,before))select.value=before
- select.onchange=()=>compare(reference.join('\n'),outputs[select.value].join('\n'))
+ select.onchange=()=>{
+  const text=outputs[select.value].join('\n')
+  if(!full)return compare(reference.join('\n'),text)
+  get('#stats').textContent='整张书影独立识别，未逐字校核，不计分。'
+  get('#output').textContent=text
+ }
  select.onchange()
  get('article').hidden=false
 }

@@ -1,6 +1,6 @@
 # 同页 OCR 评测记录
 
-[回到对读](../README.md)　｜　[固定样页](pages)　｜　[参考答案](reference.json)　｜　[评分代码](score.py)
+[回到对读](../README.md)　｜　[馆藏扫描件](#馆藏扫描件)　｜　[合成中文样页](pages)　｜　[参考答案](reference.json)　｜　[评分代码](score.py)
 
 这组测试回答两个问题。把一张整页直接交给识别器，交回的文字按原顺序读还差多少字？把结果放回扫描件上，行框能否对准原文？每一路都使用同一批文件，保留返回顺序，不用参考答案挑选候选，不做人工修订。对读的两条路径分别依赖下面的单引擎，五行数据有共同来源。
 
@@ -134,6 +134,48 @@ node benchmark/inlay.mjs
 [计时脚本](timing.ps1)用 Stopwatch 从调用本机脚本计到返回，含进程启动、模型加载和写盘。不计准备图片、打开浏览器、人工校改或后续集字嵌字。只测一轮，未控制操作系统文件缓存、温度与后台负载，顺序也可能影响时间。这个差值不能当作固定开销或模型速度排名。[本次记录](timing.json)
 
 已安装上述本机环境时，可在新工作目录运行 `pwsh -NoProfile -File benchmark/timing.ps1`。结果写入 benchmark/ovis-raw/timing。若本机已有同一批次缓存，须以 computed 字段判断实际重算页数，缓存复用的结果不宜直接比较。
+
+## 馆藏扫描件
+
+每部取同一数字化文件第 12、13 张书影。日文为对开，取右页的正文起首六列，波兰语与立陶宛语各取页码以下六行。先向文献导入提交整幅 JPG，再独立提交选段 PNG。整幅输出保存在各记录的 page 字段。选段输出保存在 document 和 press，不能用选段分数推断整页精度。数字化项目与版本如下。
+
+- **日语**　夏目漱石《吾輩ハ猫デアル》上，[日本国立国会图书馆 PID 888725](https://ndlsearch.ndl.go.jp/books/R100000039-I888725)，[Wikimedia Commons 扫描卷一](https://commons.wikimedia.org/wiki/File:NDL888725_吾輩ハ猫デアル_上_part1.pdf)。按 1,920 像素宽取图，右页印页 14、16。以大图复看印迹，印页 16 第三列的「强いた極つて」按所见字形转录。
+- **波兰语**　Bolesław Prus，Lalka，第一卷，华沙，1890，[Polona 扫描本](https://commons.wikimedia.org/wiki/File:PL_Bolesław_Prus_-_Lalka_Tom1.djvu)。按 1,280 像素宽取图，印页 2、3。
+- **立陶宛语**　Jonas Basanavičius 编，Lietuviškos Pasakos Yvairios，第一卷，芝加哥，1903，[HathiTrust hvd.32044100885953](https://babel.hathitrust.org/cgi/pt?id=hvd.32044100885953) · [扫描本](https://commons.wikimedia.org/wiki/File:Jonas_Basanavičius_-_Lietuviškos_Pasakos_Yvairios_Dalis_I.djvu)。按 1,280 像素宽取图，印页 12、13。
+
+JPG 是 Wikimedia Commons 的原样分页预览，保留装订、纸色与噪点。仓库不含整本 PDF 或 DjVu。[来源清单](scans/sources.json)列出取图链接、扫描序号、印页、JPG 的 SHA-256 和选段坐标。框为左、上、右、下，右下边界不含在内。用原始像素尺寸截取 PNG，未重新排印、调色、增强或纠斜。
+
+### 六段复算结果
+
+每格为编辑次数及字符准确率。对照栏在日文使用本机主读，在两种西文中故意选用英语字库，以观察错选字库的影响。报刊按一个正文栏识别，六段的报刊读数与浏览器文献导入相同。
+
+| 书影 | 计分输入 | 参考字符 | 浏览器对应字库 | 对照 |
+| --- | --- | ---: | ---: | ---: |
+| [日语 14](scans/ja12.jpg) | [六列](scans/ja12.png) | 202 | 63 · 68.81% | NDLOCR-Lite　2 · 99.01% |
+| [日语 16](scans/ja13.jpg) | [六列](scans/ja13.png) | 107 | 42 · 60.75% | NDLOCR-Lite　3 · 97.20% |
+| [波兰语 2](scans/pl12.jpg) | [六行](scans/pl12.png) | 211 | 1 · 99.53% | 英语　7 · 96.68% |
+| [波兰语 3](scans/pl13.jpg) | [六行](scans/pl13.png) | 249 | 4 · 98.39% | 英语　24 · 90.36% |
+| [立陶宛语 12](scans/lt12.jpg) | [六行](scans/lt12.png) | 274 | 16 · 94.16% | 英语　27 · 90.15% |
+| [立陶宛语 13](scans/lt13.jpg) | [六行](scans/lt13.png) | 268 | 9 · 96.64% | 英语　32 · 88.06% |
+
+[参考稿](scans/reference.json)按书影逐行转录并回看字形，未经第二人独立校订。空白不计，保留大小写、标点、行末断词线和原拼写。日文重复号用一个「〱」，拖长音用「ー」。本机原读为「〳〵」和「-」「―」，严格按字符距离共计五次编辑。立陶宛文按原印保留「ē」，第 12 页第四行第二处「įējo」的中间字母墨迹残缺，参考同页第一行暂录「ē」。小样本及字符编码选择都会影响结果。
+
+按选段分别计算距离后汇总编辑数，除以同语种的总字符数得到 CER。整行与读序 F1 按上文的最长公共子序列方法计分，换行错位和变音符号错误都会使整行失配。没有给整幅图或选段标注行框，故不报行框 F1。
+
+[浏览器逐行输出](scans/browser.json) · [NDLOCR-Lite 主读](scans/ndl.json) · [在线对读](https://duidu.fluorescentmice.fun/samples#ja12)
+
+### 复测步骤
+
+从仓库根目录运行。前两条只读已有记录并重绘 README 图表，不需要 OCR 环境。
+
+~~~sh
+python benchmark/score_scans.py
+python benchmark/chart.py
+~~~
+
+复跑浏览器需先按上文安装 Playwright 和构建站点。本次用 Edge 159.0.4402.78，日文用 jpn_vert，波兰语用 pol，立陶宛语用 lit。运行 `node benchmark/scans.cjs` 读取固定图像并写出浏览器结果。需要从 JPG 重新提取选段时加 `--extract`，仅重新取图用 `--extract --extract-only`。不同版本的 JPEG 解码器可能造成像素差异。
+
+日文连接器使用 NDLOCR-Lite 2.0 CPU。带 Pillow 的 Python 运行 `python benchmark/scans_ja.py <本机引擎根目录> --review` 复测日文。OvisOCR3 对两段分别匹配 6/6、4/6 行，匹配仅表示能对齐，两行未能复核。保存和计分只用主读。整幅图仅运行主读，省去 `--review` 可对选段也仅运行主读。
 
 ## 日语印刷页
 

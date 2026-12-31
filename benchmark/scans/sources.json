@@ -1,0 +1,92 @@
+{
+  "ja12": {
+    "book": "NDL888725_吾輩ハ猫デアル_上_part1.pdf",
+    "scan": 12,
+    "printed": 14,
+    "lang": "ja",
+    "model": "jpn_vert",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/dc/NDL888725_%E5%90%BE%E8%BC%A9%E3%83%8F%E7%8C%AB%E3%83%87%E3%82%A2%E3%83%AB_%E4%B8%8A_part1.pdf/page12-1920px-NDL888725_%E5%90%BE%E8%BC%A9%E3%83%8F%E7%8C%AB%E3%83%87%E3%82%A2%E3%83%AB_%E4%B8%8A_part1.pdf.jpg",
+    "sha256": "2004508056f4e20dc40c4141cb0ba47cca629a3e8a4924d3c2408c298e83fd36",
+    "box": [
+      1236,
+      316,
+      1485,
+      1118
+    ]
+  },
+  "ja13": {
+    "book": "NDL888725_吾輩ハ猫デアル_上_part1.pdf",
+    "scan": 13,
+    "printed": 16,
+    "lang": "ja",
+    "model": "jpn_vert",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/dc/NDL888725_%E5%90%BE%E8%BC%A9%E3%83%8F%E7%8C%AB%E3%83%87%E3%82%A2%E3%83%AB_%E4%B8%8A_part1.pdf/page13-1920px-NDL888725_%E5%90%BE%E8%BC%A9%E3%83%8F%E7%8C%AB%E3%83%87%E3%82%A2%E3%83%AB_%E4%B8%8A_part1.pdf.jpg",
+    "sha256": "b57dc8bb3e985df7c98caaa4ccd1e8f2a2c04d8721f71bd7e36ae7459a913d0a",
+    "box": [
+      1211,
+      308,
+      1450,
+      1110
+    ]
+  },
+  "pl12": {
+    "book": "PL_Bolesław_Prus_-_Lalka_Tom1.djvu",
+    "scan": 12,
+    "printed": 2,
+    "lang": "pl",
+    "model": "pol",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/29/PL_Boles%C5%82aw_Prus_-_Lalka_Tom1.djvu/page12-1280px-PL_Boles%C5%82aw_Prus_-_Lalka_Tom1.djvu.jpg",
+    "sha256": "8f47dee92360dbe0efea8cc5684933155979478a8fbe87e0e80555fbab7c3904",
+    "box": [
+      231,
+      176,
+      1195,
+      510
+    ]
+  },
+  "pl13": {
+    "book": "PL_Bolesław_Prus_-_Lalka_Tom1.djvu",
+    "scan": 13,
+    "printed": 3,
+    "lang": "pl",
+    "model": "pol",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/29/PL_Boles%C5%82aw_Prus_-_Lalka_Tom1.djvu/page13-1280px-PL_Boles%C5%82aw_Prus_-_Lalka_Tom1.djvu.jpg",
+    "sha256": "e5f8aaaf3175555355783f3a45629902d73671923ca4c87f4dbaa4226b44e1fa",
+    "box": [
+      168,
+      250,
+      1074,
+      557
+    ]
+  },
+  "lt12": {
+    "book": "Jonas_Basanavičius_-_Lietuviškos_Pasakos_Yvairios_Dalis_I.djvu",
+    "scan": 12,
+    "printed": 12,
+    "lang": "lt",
+    "model": "lit",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Jonas_Basanavi%C4%8Dius_-_Lietuvi%C5%A1kos_Pasakos_Yvairios_Dalis_I.djvu/page12-1280px-Jonas_Basanavi%C4%8Dius_-_Lietuvi%C5%A1kos_Pasakos_Yvairios_Dalis_I.djvu.jpg",
+    "sha256": "168846d51ae328ad83e001628cf3cc42fb49b15410162ef249bcac6197d9de34",
+    "box": [
+      125,
+      124,
+      1130,
+      367
+    ]
+  },
+  "lt13": {
+    "book": "Jonas_Basanavičius_-_Lietuviškos_Pasakos_Yvairios_Dalis_I.djvu",
+    "scan": 13,
+    "printed": 13,
+    "lang": "lt",
+    "model": "lit",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Jonas_Basanavi%C4%8Dius_-_Lietuvi%C5%A1kos_Pasakos_Yvairios_Dalis_I.djvu/page13-1280px-Jonas_Basanavi%C4%8Dius_-_Lietuvi%C5%A1kos_Pasakos_Yvairios_Dalis_I.djvu.jpg",
+    "sha256": "8655b156bb4c5064e1e79c910722f4e4d6521c4f736e23971a768c2977da2ff7",
+    "box": [
+      143,
+      124,
+      1152,
+      367
+    ]
+  }
+}
