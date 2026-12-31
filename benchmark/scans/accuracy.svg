@@ -48,25 +48,25 @@
 <text x="1043" y="342" font-size="22" text-anchor="end" fill="#64635d">0.00%</text>
 <path d="M36 363H1044" stroke="#20201e"/>
 <text x="36" y="399" font-size="22" text-anchor="start" fill="#20201e">波兰语 · 横排</text>
-<text x="272" y="399" font-size="21" text-anchor="start" fill="#087366">浏览器</text>
+<text x="272" y="399" font-size="21" text-anchor="start" fill="#087366">对读 · 本机融合</text>
 <path d="M533 392h125" stroke="#dfddd6" stroke-width="7"/>
-<path d="M533 392h123.64" stroke="#087366" stroke-width="7"/>
-<text x="765" y="399" font-size="22" text-anchor="end" fill="#087366">98.91%</text>
+<path d="M533 392h124.73" stroke="#087366" stroke-width="7"/>
+<text x="765" y="399" font-size="22" text-anchor="end" fill="#087366">99.78%</text>
 <path d="M811 392h125" stroke="#dfddd6" stroke-width="7"/>
-<path d="M811 392h72.92" stroke="#087366" stroke-width="7"/>
-<text x="1043" y="399" font-size="22" text-anchor="end" fill="#087366">58.33%</text>
+<path d="M811 392h114.58" stroke="#087366" stroke-width="7"/>
+<text x="1043" y="399" font-size="22" text-anchor="end" fill="#087366">91.67%</text>
 <path d="M36 420H1044" stroke="#d4d1c9"/>
 <text x="36" y="456" font-size="22" text-anchor="start" fill="#20201e"></text>
-<text x="272" y="456" font-size="21" text-anchor="start" fill="#64635d">通用本机</text>
+<text x="272" y="456" font-size="21" text-anchor="start" fill="#64635d">浏览器</text>
 <path d="M533 449h125" stroke="#dfddd6" stroke-width="7"/>
-<path d="M533 449h119.84" stroke="#64635d" stroke-width="7"/>
-<text x="765" y="456" font-size="22" text-anchor="end" fill="#64635d">95.87%</text>
+<path d="M533 449h123.64" stroke="#64635d" stroke-width="7"/>
+<text x="765" y="456" font-size="22" text-anchor="end" fill="#64635d">98.91%</text>
 <path d="M811 449h125" stroke="#dfddd6" stroke-width="7"/>
-<path d="M811 449h52.08" stroke="#64635d" stroke-width="7"/>
-<text x="1043" y="456" font-size="22" text-anchor="end" fill="#64635d">41.67%</text>
+<path d="M811 449h72.92" stroke="#64635d" stroke-width="7"/>
+<text x="1043" y="456" font-size="22" text-anchor="end" fill="#64635d">58.33%</text>
 <path d="M36 477H1044" stroke="#d4d1c9"/>
 <text x="36" y="513" font-size="22" text-anchor="start" fill="#20201e"></text>
-<text x="272" y="513" font-size="21" text-anchor="start" fill="#64635d">OvisOCR3</text>
+<text x="272" y="513" font-size="21" text-anchor="start" fill="#64635d">通用本机 / OvisOCR3</text>
 <path d="M533 506h125" stroke="#dfddd6" stroke-width="7"/>
 <path d="M533 506h119.84" stroke="#64635d" stroke-width="7"/>
 <text x="765" y="513" font-size="22" text-anchor="end" fill="#64635d">95.87%</text>
@@ -75,25 +75,25 @@
 <text x="1043" y="513" font-size="22" text-anchor="end" fill="#64635d">41.67%</text>
 <path d="M36 534H1044" stroke="#20201e"/>
 <text x="36" y="570" font-size="22" text-anchor="start" fill="#20201e">立陶宛语 · 横排</text>
-<text x="272" y="570" font-size="21" text-anchor="start" fill="#087366">浏览器</text>
+<text x="272" y="570" font-size="21" text-anchor="start" fill="#087366">对读 · 本机融合</text>
 <path d="M533 563h125" stroke="#dfddd6" stroke-width="7"/>
-<path d="M533 563h119.23" stroke="#087366" stroke-width="7"/>
-<text x="765" y="570" font-size="22" text-anchor="end" fill="#087366">95.39%</text>
+<path d="M533 563h123.39" stroke="#087366" stroke-width="7"/>
+<text x="765" y="570" font-size="22" text-anchor="end" fill="#087366">98.71%</text>
 <path d="M811 563h125" stroke="#dfddd6" stroke-width="7"/>
-<path d="M811 563h20.83" stroke="#087366" stroke-width="7"/>
-<text x="1043" y="570" font-size="22" text-anchor="end" fill="#087366">16.67%</text>
+<path d="M811 563h83.33" stroke="#087366" stroke-width="7"/>
+<text x="1043" y="570" font-size="22" text-anchor="end" fill="#087366">66.67%</text>
 <path d="M36 591H1044" stroke="#d4d1c9"/>
 <text x="36" y="627" font-size="22" text-anchor="start" fill="#20201e"></text>
-<text x="272" y="627" font-size="21" text-anchor="start" fill="#64635d">通用本机</text>
+<text x="272" y="627" font-size="21" text-anchor="start" fill="#64635d">浏览器</text>
 <path d="M533 620h125" stroke="#dfddd6" stroke-width="7"/>
-<path d="M533 620h119.46" stroke="#64635d" stroke-width="7"/>
-<text x="765" y="627" font-size="22" text-anchor="end" fill="#64635d">95.57%</text>
+<path d="M533 620h119.23" stroke="#64635d" stroke-width="7"/>
+<text x="765" y="627" font-size="22" text-anchor="end" fill="#64635d">95.39%</text>
 <path d="M811 620h125" stroke="#dfddd6" stroke-width="7"/>
 <path d="M811 620h20.83" stroke="#64635d" stroke-width="7"/>
 <text x="1043" y="627" font-size="22" text-anchor="end" fill="#64635d">16.67%</text>
 <path d="M36 648H1044" stroke="#d4d1c9"/>
 <text x="36" y="684" font-size="22" text-anchor="start" fill="#20201e"></text>
-<text x="272" y="684" font-size="21" text-anchor="start" fill="#64635d">OvisOCR3</text>
+<text x="272" y="684" font-size="21" text-anchor="start" fill="#64635d">通用本机 / OvisOCR3</text>
 <path d="M533 677h125" stroke="#dfddd6" stroke-width="7"/>
 <path d="M533 677h119.46" stroke="#64635d" stroke-width="7"/>
 <text x="765" y="684" font-size="22" text-anchor="end" fill="#64635d">95.57%</text>

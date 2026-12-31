@@ -11,7 +11,7 @@ export function buildSamples(){
  }
  const sources=read('scans/sources'),ref=read('scans/reference')
  const browser=read('scans/browser'),local=read('scans/ndl')
- const generic=read('scans/local'),previous=read('scans/previous')
+ const fusion=read('scans/fusion'),generic=read('scans/local'),previous=read('scans/previous')
  const books={
   ja:['日语','夏目漱石《吾輩ハ猫デアル》上卷'],
   pl:['波兰语','Bolesław Prus · Lalka I · 1890'],
@@ -22,7 +22,9 @@ export function buildSamples(){
   const [label,title]=books[lang]
   const item=browser[key]
   function modes(mode){
-   const outputs={'文献 · 浏览器':item[mode]}
+   const outputs={}
+   if(fusion[key])outputs['对读 · 本机融合']=fusion[key][mode]
+   outputs['文献 · 浏览器']=item[mode]
    if(local[key])outputs['本机 · NDLOCR-Lite']=local[key][mode]
    if(generic[key]){
     outputs['对读 · 通用本机']=generic[key][mode].desk

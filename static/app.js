@@ -200,7 +200,7 @@ $('ocrEngine').onchange=()=>{
  const engine=$('ocrEngine').value
  $('languageField').hidden=engine!=='web'
  $('localNote').hidden=engine==='web'&&ndlReady
- $('localNote').textContent=engine==='japanese'?'日文印刷书 · NDLOCR-Lite 主读正文和旁注，OvisOCR3 辅助复核。':engine==='ndl'?'本机识别日文印刷体，按阅读顺序保留行框。':engine==='ovis'?'仅发送到本机连接器，保留双引擎校勘结果。':token?'本机未启用 NDLOCR-Lite，请更新连接器并安装引擎。':'启动「接入对读.cmd」后可选本机引擎。'
+ $('localNote').textContent=engine.startsWith('fusion-')?'浏览器定位字行并放大复读，接入本机 OvisOCR3 比对拼写和附加符号。原读保留在候选中。':engine==='japanese'?'日文印刷书 · NDLOCR-Lite 主读正文和旁注，OvisOCR3 辅助复核。':engine==='ndl'?'本机识别日文印刷体，按阅读顺序保留行框。':engine==='ovis'?'仅发送到本机连接器，保留双引擎校勘结果。':token?'本机未启用 NDLOCR-Lite，请更新连接器并安装引擎。':'启动「接入对读.cmd」后可选本机引擎。'
 }
 
 for(const key of ['files','folder'])$(key).onchange=e=>{
@@ -321,15 +321,17 @@ function chooseLanguage(source,previous){
  const dialog=$('ocrSetup'),select=$('ocrLanguage')
  $('engineField').hidden=false
  const engines=$('ocrEngine')
- engines.querySelector('[value=ovis]').disabled=!token
+ for(const value of ['ovis','fusion-pol','fusion-lit'])engines.querySelector('[value='+value+']').disabled=!token
  engines.querySelector('[value=ndl]').disabled=!ndlReady
  engines.querySelector('[value=japanese]').disabled=!japanesePrint
  const bookLanguage=previous||localStorage.getItem('duidu/last-print')
  const japanese=['jpn','jpn_vert','ndl','japanese'].includes(bookLanguage)||(!bookLanguage&&/[ぁ-ヿ]|日本語|日文(?:印刷|书|書)/.test(source))
- engines.value=japanese&&ndlReady?(japanesePrint?'japanese':'ndl'):token&&(!previous||previous==='ovis')?'ovis':'web'
+ const western=bookLanguage?.replace(/^fusion-/,'')
+ const pair=['pol','lit'].includes(western)
+ engines.value=token&&pair&&(!previous||previous.startsWith('fusion-'))?'fusion-'+western:japanese&&ndlReady?(japanesePrint?'japanese':'ndl'):token&&(!previous||previous==='ovis')?'ovis':'web'
  $('ocrEngine').onchange()
  $('ocrSource').textContent=source
- if(bookLanguage||japanese)select.value=japanese&&!['jpn','jpn_vert'].includes(bookLanguage)?'jpn_vert':bookLanguage
+ if(bookLanguage||japanese)select.value=japanese&&!['jpn','jpn_vert'].includes(bookLanguage)?'jpn_vert':western
  if(!select.value)select.value='chi_sim+eng'
  printInfo()
  dialog.returnValue=''
@@ -341,7 +343,7 @@ function chooseLanguage(source,previous){
 }
 async function readFiles(files,originals,asPress=press,previous){
  const pages=[]
- let worker,language,localKey
+ let worker,language,localKey,combined
  try{
   const printMode=()=>language==='japanese'||language==='ndl'
   for await(const [name,input,n,highRes] of originals||inputs(files,printMode)){
@@ -356,6 +358,8 @@ async function readFiles(files,originals,asPress=press,previous){
     $('message').textContent=''
     language=await chooseLanguage(name+(count>1?' 等 '+count+(originals?' 页':' 个文件'):''),previous)
     if(!originals&&!['japanese','ovis','ndl'].includes(language))localStorage.setItem('duidu/last-print',language)
+    combined=language.startsWith('fusion-')
+    if(combined)language=language.slice(7)
     localKey=token
     bar.hidden=false
    }
@@ -438,10 +442,24 @@ async function readFiles(files,originals,asPress=press,previous){
     try{({rows,marks}=await displayLayout(source,rows,worker))}finally{source.close()}
    }
    if(!rows.length)throw Error(name+' 第 '+(n||1)+' 页未识别到文字，请换用更清晰的扫描件或导入本机批次。')
+   let matched=0,note=''
+   if(combined){
+    const {fuse,enlarged}=await import('./fusion.mjs')
+    $('message').textContent='本机 OvisOCR3 正在复核第 '+(pages.length+1)+' 页…'
+    try{
+     const result=await localRequest(localKey,'ocr',image)
+     const local=result.pages?.[0]
+     if(!local?.proof?.trim()||local.limited)throw Error('本机初稿为空或被截断。')
+     const scaled=await enlarged(image,worker,language).catch(()=>'')
+     matched=fuse(rows,local.proof,scaled,language)
+     note='与本机 OvisOCR3 对齐 '+matched+' / '+rows.length+' 行。未对齐的行保留浏览器初稿。'+(scaled?'':'本页跳过放大复读。')
+    }catch(e){note='本页保留浏览器初稿。'+e.message}
+   }
    const printed=jp&&rows.filter(row=>row.variants['NDL PARSeq']).length
    const item=page(name,image,w,h,rows,printed?'Tesseract + PARSeq':'Tesseract',n)
    if(jp)item.note=printed?'浏览器日文印刷复读采用 '+printed+' / '+rows.length+' 行，原读保留在候选中。':'本页使用浏览器基础字库，未采用日文印刷复读。'
-   item.ocrLanguage=language
+   if(combined){item.note=note;if(matched)item.engine='Tesseract + OvisOCR3'}
+   item.ocrLanguage=combined?'fusion-'+language:language
    item.lang=jp?'jpn':language.split('+')[0]
    if(marks?.length)item.press={keep:false,regions:marks.map(box=>({kind:'image',dir:'h',label:'印章',box,rows:[]}))}
    pages.push(item)

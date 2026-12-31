@@ -174,16 +174,16 @@ def scan_chart():
           ('ja','previous','','浏览器 · 改版前'),
           ('ja','ndl','','本机 NDLOCR-Lite'),
           ('ja','desk','','通用本机 / OvisOCR3'),
-          ('pl','document','波兰语 · 横排','浏览器'),
-          ('pl','desk','','通用本机'),
-          ('pl','ovis','','OvisOCR3'),
-          ('lt','document','立陶宛语 · 横排','浏览器'),
-          ('lt','desk','','通用本机'),
-          ('lt','ovis','','OvisOCR3')]
+          ('pl','fusion','波兰语 · 横排','对读 · 本机融合'),
+          ('pl','document','','浏览器'),
+          ('pl','ovis','','通用本机 / OvisOCR3'),
+          ('lt','fusion','立陶宛语 · 横排','对读 · 本机融合'),
+          ('lt','document','','浏览器'),
+          ('lt','ovis','','通用本机 / OvisOCR3')]
     for i,(lang,engine,name,system) in enumerate(rows):
         n,e,m,t=counts[lang,engine]
         y=171+i*57
-        focus=green if engine=='document' else gray
+        focus=green if engine=='fusion' or (lang=='ja' and engine=='document') else gray
         label(36,y,name,22)
         label(272,y,system,21,focus)
         for x,rate in [(533,1-e/n),(811,m/t)]:

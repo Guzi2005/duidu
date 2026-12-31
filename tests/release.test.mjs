@@ -27,6 +27,7 @@ test('发布包不含本机批次、模型或个人资料',()=>{
  for(const id of ['ja12','ja13','pl12','pl13','lt12','lt13']){
   assert.equal(rows[id].reference.length,6)
   for(const modes of [rows[id].outputs,rows[id].scan.outputs]){
+   if(!id.startsWith('ja'))assert.ok(modes['对读 · 本机融合'].length)
    assert.ok(modes['对读 · 通用本机'].length)
    assert.ok(modes['OvisOCR3 · 纯文本'].length)
   }

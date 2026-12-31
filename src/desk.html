@@ -322,7 +322,7 @@ function paper(v){
 }
 
 function pageTitle(p){return p.name.replace(/\s+·\s+/g,'　')+(p.page?'　PDF '+p.page:'')}
-function model(label){return label.endsWith('×')?'RapidOCR':label}
+function model(label){return label==='放大复读'?'Tesseract':label.endsWith('×')?'RapidOCR':label}
 function reading(r){
  if(r.evidenceText===r.value)return r.votes;
  const a=Array.from(r.value), sources=Object.entries(r.variants).map(([label,t])=>[label,align(r.value,t.replace(/\s/g,""))]);

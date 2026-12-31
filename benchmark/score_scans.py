@@ -6,6 +6,8 @@ def report():
     sources, ref, web, ndl, local, previous = (load('scans/'+k) for k in
         ('sources','reference','browser','ndl','local','previous'))
     assert sources.keys() == ref.keys() == web.keys()
+    fusion = load('scans/fusion')
+    assert set(fusion)=={k for k,v in sources.items() if v['lang'] in ('pl','lt')}
     counts = {}
     for key, source in sources.items():
         def digest(ext):
@@ -15,6 +17,9 @@ def report():
         held = source.get('holdout',False)
         assert len(rows) == (4 if held else 6) and web[key]['page']
         outputs = {k:web[key][k] for k in ['document','press']}
+        if key in fusion:
+            assert fusion[key]['page'] and fusion[key]['document']
+            outputs['fusion']=fusion[key]['document']
         if key in previous:
             outputs['previous'] = previous[key]
         if key in ndl:
