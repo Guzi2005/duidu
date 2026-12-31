@@ -4,8 +4,9 @@ import {existsSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 
 // Weights are not in Git. Check the local release files, or restore
-// the exact matching pair from the public build before replacing dist.
+// the exact matching models from the public build before replacing dist.
 for(const [file,hash] of Object.entries({
+ 'print50.onnx':'fa173e2d538343a414687420164c7fc3182c9e62d0987e98fc828fb826ef6082',
  'hand.onnx':'b7c9f34122de14a5bf24a3eeaf6e404a5d00f29a1df64459b2c794c98a7de0c9',
  'kana49.onnx':'eb0553639577eabbedea5a9b17a9b0fb97a132f5f57e11bfeb8b857de26a66ee'
 })){

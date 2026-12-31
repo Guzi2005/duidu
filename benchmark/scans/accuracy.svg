@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="441" viewBox="0 0 1080 441" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="751" viewBox="0 0 1080 751" role="img" aria-labelledby="title desc">
 <title id="title">馆藏书影的识别结果</title>
 <desc id="desc">每种语言抽两段，分别显示字符准确率和文字、断行、读序均正确的整行 F1。</desc>
-<rect width="1080" height="441" fill="#faf9f6"/>
+<rect width="1080" height="751" fill="#faf9f6"/>
 <g font-family="KingHwaOldSong, 京華老宋体, STSong, SimSun, serif" fill="#20201e">
 <g transform="translate(36 27)"><path d="M1 1h13v30H1zM18 1h13v30H18z"/><path stroke="white" stroke-width="1.7" d="M5 6h5M5 11h5M5 16h5M22 6h5M22 11h5M22 16h5M22 21h5"/></g>
 <text x="81" y="53" font-size="28" text-anchor="start" fill="#20201e">对读</text>
@@ -13,40 +13,93 @@
 <text x="533" y="116" font-size="20" text-anchor="start" fill="#64635d">字符准确率</text>
 <text x="811" y="116" font-size="20" text-anchor="start" fill="#64635d">整行与读序 F1</text>
 <path d="M36 134H1044" stroke="#20201e"/>
-<text x="36" y="175" font-size="22" text-anchor="start" fill="#20201e">日语 · 竖排</text>
-<text x="272" y="175" font-size="21" text-anchor="start" fill="#20201e">本机 NDLOCR-Lite</text>
-<path d="M533 168h125" stroke="#dfddd6" stroke-width="7"/>
-<path d="M533 168h122.98" stroke="#087366" stroke-width="7"/>
-<text x="765" y="175" font-size="22" text-anchor="end" fill="#087366">98.38%</text>
-<path d="M811 168h125" stroke="#dfddd6" stroke-width="7"/>
-<path d="M811 168h104.17" stroke="#087366" stroke-width="7"/>
-<text x="1043" y="175" font-size="22" text-anchor="end" fill="#087366">83.33%</text>
-<path d="M36 196H1044" stroke="#d4d1c9"/>
-<text x="36" y="237" font-size="22" text-anchor="start" fill="#20201e">日语 · 竖排</text>
-<text x="272" y="237" font-size="21" text-anchor="start" fill="#20201e">浏览器</text>
-<path d="M533 230h125" stroke="#dfddd6" stroke-width="7"/>
-<path d="M533 230h82.52" stroke="#087366" stroke-width="7"/>
-<text x="765" y="237" font-size="22" text-anchor="end" fill="#087366">66.02%</text>
-<path d="M811 230h125" stroke="#dfddd6" stroke-width="7"/>
-<text x="1043" y="237" font-size="22" text-anchor="end" fill="#087366">0.00%</text>
-<path d="M36 258H1044" stroke="#d4d1c9"/>
-<text x="36" y="299" font-size="22" text-anchor="start" fill="#20201e">波兰语 · 横排</text>
-<text x="272" y="299" font-size="21" text-anchor="start" fill="#20201e">浏览器</text>
-<path d="M533 292h125" stroke="#dfddd6" stroke-width="7"/>
-<path d="M533 292h123.64" stroke="#087366" stroke-width="7"/>
-<text x="765" y="299" font-size="22" text-anchor="end" fill="#087366">98.91%</text>
-<path d="M811 292h125" stroke="#dfddd6" stroke-width="7"/>
-<path d="M811 292h72.92" stroke="#087366" stroke-width="7"/>
-<text x="1043" y="299" font-size="22" text-anchor="end" fill="#087366">58.33%</text>
-<path d="M36 320H1044" stroke="#d4d1c9"/>
-<text x="36" y="361" font-size="22" text-anchor="start" fill="#20201e">立陶宛语 · 横排</text>
-<text x="272" y="361" font-size="21" text-anchor="start" fill="#20201e">浏览器</text>
-<path d="M533 354h125" stroke="#dfddd6" stroke-width="7"/>
-<path d="M533 354h119.23" stroke="#087366" stroke-width="7"/>
-<text x="765" y="361" font-size="22" text-anchor="end" fill="#087366">95.39%</text>
-<path d="M811 354h125" stroke="#dfddd6" stroke-width="7"/>
-<path d="M811 354h20.83" stroke="#087366" stroke-width="7"/>
-<text x="1043" y="361" font-size="22" text-anchor="end" fill="#087366">16.67%</text>
-<path d="M36 382H1044" stroke="#20201e"/>
-<text x="36" y="418" font-size="19" text-anchor="start" fill="#64635d">只计独立识别的六行选段。忽略空白，保留标点、旧字、附加符号与行末连字符。</text>
+<text x="36" y="171" font-size="22" text-anchor="start" fill="#20201e">日语 · 竖排</text>
+<text x="272" y="171" font-size="21" text-anchor="start" fill="#087366">浏览器 · 新版</text>
+<path d="M533 164h125" stroke="#dfddd6" stroke-width="7"/>
+<path d="M533 164h121.36" stroke="#087366" stroke-width="7"/>
+<text x="765" y="171" font-size="22" text-anchor="end" fill="#087366">97.09%</text>
+<path d="M811 164h125" stroke="#dfddd6" stroke-width="7"/>
+<path d="M811 164h83.33" stroke="#087366" stroke-width="7"/>
+<text x="1043" y="171" font-size="22" text-anchor="end" fill="#087366">66.67%</text>
+<path d="M36 192H1044" stroke="#d4d1c9"/>
+<text x="36" y="228" font-size="22" text-anchor="start" fill="#20201e"></text>
+<text x="272" y="228" font-size="21" text-anchor="start" fill="#64635d">浏览器 · 改版前</text>
+<path d="M533 221h125" stroke="#dfddd6" stroke-width="7"/>
+<path d="M533 221h82.52" stroke="#64635d" stroke-width="7"/>
+<text x="765" y="228" font-size="22" text-anchor="end" fill="#64635d">66.02%</text>
+<path d="M811 221h125" stroke="#dfddd6" stroke-width="7"/>
+<text x="1043" y="228" font-size="22" text-anchor="end" fill="#64635d">0.00%</text>
+<path d="M36 249H1044" stroke="#d4d1c9"/>
+<text x="36" y="285" font-size="22" text-anchor="start" fill="#20201e"></text>
+<text x="272" y="285" font-size="21" text-anchor="start" fill="#64635d">本机 NDLOCR-Lite</text>
+<path d="M533 278h125" stroke="#dfddd6" stroke-width="7"/>
+<path d="M533 278h122.98" stroke="#64635d" stroke-width="7"/>
+<text x="765" y="285" font-size="22" text-anchor="end" fill="#64635d">98.38%</text>
+<path d="M811 278h125" stroke="#dfddd6" stroke-width="7"/>
+<path d="M811 278h104.17" stroke="#64635d" stroke-width="7"/>
+<text x="1043" y="285" font-size="22" text-anchor="end" fill="#64635d">83.33%</text>
+<path d="M36 306H1044" stroke="#d4d1c9"/>
+<text x="36" y="342" font-size="22" text-anchor="start" fill="#20201e"></text>
+<text x="272" y="342" font-size="21" text-anchor="start" fill="#64635d">通用本机 / OvisOCR3</text>
+<path d="M533 335h125" stroke="#dfddd6" stroke-width="7"/>
+<path d="M533 335h105.18" stroke="#64635d" stroke-width="7"/>
+<text x="765" y="342" font-size="22" text-anchor="end" fill="#64635d">84.14%</text>
+<path d="M811 335h125" stroke="#dfddd6" stroke-width="7"/>
+<text x="1043" y="342" font-size="22" text-anchor="end" fill="#64635d">0.00%</text>
+<path d="M36 363H1044" stroke="#20201e"/>
+<text x="36" y="399" font-size="22" text-anchor="start" fill="#20201e">波兰语 · 横排</text>
+<text x="272" y="399" font-size="21" text-anchor="start" fill="#087366">浏览器</text>
+<path d="M533 392h125" stroke="#dfddd6" stroke-width="7"/>
+<path d="M533 392h123.64" stroke="#087366" stroke-width="7"/>
+<text x="765" y="399" font-size="22" text-anchor="end" fill="#087366">98.91%</text>
+<path d="M811 392h125" stroke="#dfddd6" stroke-width="7"/>
+<path d="M811 392h72.92" stroke="#087366" stroke-width="7"/>
+<text x="1043" y="399" font-size="22" text-anchor="end" fill="#087366">58.33%</text>
+<path d="M36 420H1044" stroke="#d4d1c9"/>
+<text x="36" y="456" font-size="22" text-anchor="start" fill="#20201e"></text>
+<text x="272" y="456" font-size="21" text-anchor="start" fill="#64635d">通用本机</text>
+<path d="M533 449h125" stroke="#dfddd6" stroke-width="7"/>
+<path d="M533 449h119.84" stroke="#64635d" stroke-width="7"/>
+<text x="765" y="456" font-size="22" text-anchor="end" fill="#64635d">95.87%</text>
+<path d="M811 449h125" stroke="#dfddd6" stroke-width="7"/>
+<path d="M811 449h52.08" stroke="#64635d" stroke-width="7"/>
+<text x="1043" y="456" font-size="22" text-anchor="end" fill="#64635d">41.67%</text>
+<path d="M36 477H1044" stroke="#d4d1c9"/>
+<text x="36" y="513" font-size="22" text-anchor="start" fill="#20201e"></text>
+<text x="272" y="513" font-size="21" text-anchor="start" fill="#64635d">OvisOCR3</text>
+<path d="M533 506h125" stroke="#dfddd6" stroke-width="7"/>
+<path d="M533 506h119.84" stroke="#64635d" stroke-width="7"/>
+<text x="765" y="513" font-size="22" text-anchor="end" fill="#64635d">95.87%</text>
+<path d="M811 506h125" stroke="#dfddd6" stroke-width="7"/>
+<path d="M811 506h52.08" stroke="#64635d" stroke-width="7"/>
+<text x="1043" y="513" font-size="22" text-anchor="end" fill="#64635d">41.67%</text>
+<path d="M36 534H1044" stroke="#20201e"/>
+<text x="36" y="570" font-size="22" text-anchor="start" fill="#20201e">立陶宛语 · 横排</text>
+<text x="272" y="570" font-size="21" text-anchor="start" fill="#087366">浏览器</text>
+<path d="M533 563h125" stroke="#dfddd6" stroke-width="7"/>
+<path d="M533 563h119.23" stroke="#087366" stroke-width="7"/>
+<text x="765" y="570" font-size="22" text-anchor="end" fill="#087366">95.39%</text>
+<path d="M811 563h125" stroke="#dfddd6" stroke-width="7"/>
+<path d="M811 563h20.83" stroke="#087366" stroke-width="7"/>
+<text x="1043" y="570" font-size="22" text-anchor="end" fill="#087366">16.67%</text>
+<path d="M36 591H1044" stroke="#d4d1c9"/>
+<text x="36" y="627" font-size="22" text-anchor="start" fill="#20201e"></text>
+<text x="272" y="627" font-size="21" text-anchor="start" fill="#64635d">通用本机</text>
+<path d="M533 620h125" stroke="#dfddd6" stroke-width="7"/>
+<path d="M533 620h119.46" stroke="#64635d" stroke-width="7"/>
+<text x="765" y="627" font-size="22" text-anchor="end" fill="#64635d">95.57%</text>
+<path d="M811 620h125" stroke="#dfddd6" stroke-width="7"/>
+<path d="M811 620h20.83" stroke="#64635d" stroke-width="7"/>
+<text x="1043" y="627" font-size="22" text-anchor="end" fill="#64635d">16.67%</text>
+<path d="M36 648H1044" stroke="#d4d1c9"/>
+<text x="36" y="684" font-size="22" text-anchor="start" fill="#20201e"></text>
+<text x="272" y="684" font-size="21" text-anchor="start" fill="#64635d">OvisOCR3</text>
+<path d="M533 677h125" stroke="#dfddd6" stroke-width="7"/>
+<path d="M533 677h119.46" stroke="#64635d" stroke-width="7"/>
+<text x="765" y="684" font-size="22" text-anchor="end" fill="#64635d">95.57%</text>
+<path d="M811 677h125" stroke="#dfddd6" stroke-width="7"/>
+<path d="M811 677h20.83" stroke="#64635d" stroke-width="7"/>
+<text x="1043" y="684" font-size="22" text-anchor="end" fill="#64635d">16.67%</text>
+<path d="M36 705H1044" stroke="#20201e"/>
+<text x="36" y="738" font-size="19" text-anchor="start" fill="#64635d">只计独立识别的六行选段。忽略空白，保留标点、旧字、附加符号与行末连字符。</text>
 </g></svg>

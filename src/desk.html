@@ -715,7 +715,7 @@ function draw(){
   const sign=verticalSign(japaneseMark(c),q,plan?fs:r.box[2]-r.box[0],heat===3?'white':'#111',esc(font).replaceAll('"','&quot;'))
   if(sign){right+=sign;return}
  }
- if(!plan&&r.cells&&!r.em&&c===original[j]&&chars.length===original.length&&['Tesseract','报刊'].includes(page.engine)&&u>l&&v>t){
+ if(!plan&&r.cells&&!r.em&&c===original[j]&&chars.length===original.length&&['Tesseract','Tesseract + PARSeq','报刊'].includes(page.engine)&&u>l&&v>t){
   right+=fittedGlyph(c,font,q,heat===3?'white':'#111')
   return
  }

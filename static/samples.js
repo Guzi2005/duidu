@@ -49,7 +49,7 @@ function show(){
  const outputs=full?scan.outputs:rows[key].outputs
  get('#scope').hidden=get('#origin').hidden=!scan
  get('details').hidden=get('#legend').hidden=full
- get('#kind').textContent=scan?(full?'整张书影':'计分选段'):'测试原页'
+ get('#kind').textContent=scan?(full?'整张书影':scan.holdout?'留出选段':'计分选段'):'测试原页'
  get('#scope').textContent=full?'回到选段':'看整页初稿'
  get('#scope').href='#'+key+(full?'':'/page')
  if(scan){

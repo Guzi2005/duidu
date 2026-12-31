@@ -155,10 +155,10 @@ japanese_examples()
 def scan_chart():
     from score_scans import report
     counts = report()
-    items = ['''<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="441" viewBox="0 0 1080 441" role="img" aria-labelledby="title desc">
+    items = ['''<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="751" viewBox="0 0 1080 751" role="img" aria-labelledby="title desc">
 <title id="title">馆藏书影的识别结果</title>
 <desc id="desc">每种语言抽两段，分别显示字符准确率和文字、断行、读序均正确的整行 F1。</desc>
-<rect width="1080" height="441" fill="#faf9f6"/>
+<rect width="1080" height="751" fill="#faf9f6"/>
 <g font-family="KingHwaOldSong, 京華老宋体, STSong, SimSun, serif" fill="#20201e">''',
              f'<g transform="translate(36 27)">{mark}</g>']
     def label(x,y,s,size=21,color=ink,anchor='start'):
@@ -170,19 +170,29 @@ def scan_chart():
     for x,s in [(36,'语种与排向'),(272,'识别方式'),(533,'字符准确率'),(811,'整行与读序 F1')]:
         label(x,116,s,20,gray)
     items.append('<path d="M36 134H1044" stroke="#20201e"/>')
-    for i,(lang,engine,name) in enumerate([('ja','ndl','日语 · 竖排'),('ja','document','日语 · 竖排'),
-                                           ('pl','document','波兰语 · 横排'),('lt','document','立陶宛语 · 横排')]):
+    rows=[('ja','document','日语 · 竖排','浏览器 · 新版'),
+          ('ja','previous','','浏览器 · 改版前'),
+          ('ja','ndl','','本机 NDLOCR-Lite'),
+          ('ja','desk','','通用本机 / OvisOCR3'),
+          ('pl','document','波兰语 · 横排','浏览器'),
+          ('pl','desk','','通用本机'),
+          ('pl','ovis','','OvisOCR3'),
+          ('lt','document','立陶宛语 · 横排','浏览器'),
+          ('lt','desk','','通用本机'),
+          ('lt','ovis','','OvisOCR3')]
+    for i,(lang,engine,name,system) in enumerate(rows):
         n,e,m,t=counts[lang,engine]
-        y=175+i*62
+        y=171+i*57
+        focus=green if engine=='document' else gray
         label(36,y,name,22)
-        label(272,y,'本机 NDLOCR-Lite' if engine=='ndl' else '浏览器',21)
+        label(272,y,system,21,focus)
         for x,rate in [(533,1-e/n),(811,m/t)]:
             items.append(f'<path d="M{x} {y-7}h125" stroke="#dfddd6" stroke-width="7"/>')
             if rate:
-                items.append(f'<path d="M{x} {y-7}h{125*rate:.2f}" stroke="{green}" stroke-width="7"/>')
-            label(x+232,y,f'{rate:.2%}',22,green,'end')
-        items.append(f'<path d="M36 {y+21}H1044" stroke="{ink if i==3 else rule}"/>')
-    label(36,418,'只计独立识别的六行选段。忽略空白，保留标点、旧字、附加符号与行末连字符。',19,gray)
+                items.append(f'<path d="M{x} {y-7}h{125*rate:.2f}" stroke="{focus}" stroke-width="7"/>')
+            label(x+232,y,f'{rate:.2%}',22,focus,'end')
+        items.append(f'<path d="M36 {y+21}H1044" stroke="{ink if i in (3,6,9) else rule}"/>')
+    label(36,738,'只计独立识别的六行选段。忽略空白，保留标点、旧字、附加符号与行末连字符。',19,gray)
     items.append('</g></svg>')
     (ROOT/'scans/accuracy.svg').write_text('\n'.join(items)+'\n',encoding='utf8')
 

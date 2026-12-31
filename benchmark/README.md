@@ -137,9 +137,9 @@ node benchmark/inlay.mjs
 
 ## 馆藏扫描件
 
-每部取同一数字化文件第 12、13 张书影。日文为对开，取右页的正文起首六列，波兰语与立陶宛语各取页码以下六行。先向文献导入提交整幅 JPG，再独立提交选段 PNG。整幅输出保存在各记录的 page 字段。选段输出保存在 document 和 press，不能用选段分数推断整页精度。数字化项目与版本如下。
+主测试每部取同一数字化文件第 12、13 张书影。日文为对开，取右页的正文起首六列，波兰语与立陶宛语各取页码以下六行。先向文献导入提交整幅 JPG，再独立提交选段 PNG。整幅输出保存在各记录的 page 字段。选段输出保存在 document 和 press，不能用选段分数推断整页精度。数字化项目与版本如下。
 
-- **日语**　夏目漱石《吾輩ハ猫デアル》上，[日本国立国会图书馆 PID 888725](https://ndlsearch.ndl.go.jp/books/R100000039-I888725)，[Wikimedia Commons 扫描卷一](https://commons.wikimedia.org/wiki/File:NDL888725_吾輩ハ猫デアル_上_part1.pdf)。按 1,920 像素宽取图，右页印页 14、16。以大图复看印迹，印页 16 第三列的「强いた極つて」按所见字形转录。
+- **日语**　夏目漱石《吾輩ハ猫デアル》上，[日本国立国会图书馆 PID 888725](https://ndlsearch.ndl.go.jp/books/R100000039-I888725)，[Wikimedia Commons 扫描卷一](https://commons.wikimedia.org/wiki/File:NDL888725_吾輩ハ猫デアル_上_part1.pdf)。按 1,920 像素宽取图，右页印页 14、16。另取第 14、15 张书影的右页（印页 18、20）做浏览器追加测试。以大图复看印迹，印页 16 第三列的「强いた極つて」按所见字形转录。
 - **波兰语**　Bolesław Prus，Lalka，第一卷，华沙，1890，[Polona 扫描本](https://commons.wikimedia.org/wiki/File:PL_Bolesław_Prus_-_Lalka_Tom1.djvu)。按 1,280 像素宽取图，印页 2、3。
 - **立陶宛语**　Jonas Basanavičius 编，Lietuviškos Pasakos Yvairios，第一卷，芝加哥，1903，[HathiTrust hvd.32044100885953](https://babel.hathitrust.org/cgi/pt?id=hvd.32044100885953) · [扫描本](https://commons.wikimedia.org/wiki/File:Jonas_Basanavičius_-_Lietuviškos_Pasakos_Yvairios_Dalis_I.djvu)。按 1,280 像素宽取图，印页 12、13。
 
@@ -147,18 +147,36 @@ JPG 是 Wikimedia Commons 的原样分页预览，保留装订、纸色与噪点
 
 ### 六段复算结果
 
-每格为编辑次数及字符准确率。对照栏在日文使用本机主读，在两种西文中故意选用英语字库，以观察错选字库的影响。报刊按一个正文栏识别，六段的报刊读数与浏览器文献导入相同。
+每格为编辑次数与字符准确率。末栏在日文列出改版前的浏览器结果，西文列出误选英语字库的结果。浏览器文献导入与报刊单栏的选段读数相同。
 
-| 书影 | 计分输入 | 参考字符 | 浏览器对应字库 | 对照 |
+| 整幅 | 选段 | 字数 | 浏览器 | 通用本机 | OvisOCR3 | 本机 NDLOCR-Lite | 旧版或英语字库 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [日语 14](scans/ja12.jpg) | [六列](scans/ja12.png) | 202 | 4 · 98.02% | 25 · 87.62% | 25 · 87.62% | 2 · 99.01% | 63 · 68.81% |
+| [日语 16](scans/ja13.jpg) | [六列](scans/ja13.png) | 107 | 5 · 95.33% | 24 · 77.57% | 24 · 77.57% | 3 · 97.20% | 42 · 60.75% |
+| [波兰语 2](scans/pl12.jpg) | [六行](scans/pl12.png) | 211 | 1 · 99.53% | 7 · 96.68% | 7 · 96.68% | — | 7 · 96.68% |
+| [波兰语 3](scans/pl13.jpg) | [六行](scans/pl13.png) | 249 | 4 · 98.39% | 12 · 95.18% | 12 · 95.18% | — | 24 · 90.36% |
+| [立陶宛语 12](scans/lt12.jpg) | [六行](scans/lt12.png) | 274 | 16 · 94.16% | 14 · 94.89% | 14 · 94.89% | — | 27 · 90.15% |
+| [立陶宛语 13](scans/lt13.jpg) | [六行](scans/lt13.png) | 268 | 9 · 96.64% | 10 · 96.27% | 10 · 96.27% | — | 32 · 88.06% |
+
+[通用本机与 OvisOCR3](scans/local.json) 用相同的六幅 JPG 和六张 PNG 分两批独立运行。每份输入都记录了 SHA-256。通用本机以 OvisOCR3 起稿，RapidOCR 提供异读和行框，未经人工采纳的候选不改写正文。忽略空白后，12 份输出逐一相同。在同一台 RTX 4060 Laptop GPU 机器上，先跑 OvisOCR3 纯文本用时 186.02 秒，再跑通用本机用时 202.57 秒，含校勘材料生成，多用 16.55 秒。[单次计时](scans/timing.json)包含启动开销，不能据此估算稳定吞吐量。
+
+浏览器用 Tesseract 定位，在单独的工作线程里用 [NDLOCR-Lite](https://github.com/ndl-lab/ndlocr-lite) 2.0 的 PARSeq 逐行复读。只加载 50 字行模型，保留 Tesseract 候选。超过 50 字或复读置信度不足的行沿用基础流程。日语两段整行与读序 F1 从 0 升至 66.67%，专用本机为 83.33%。[模型转换和署名](../static/japanese/NOTICE.txt)
+
+### 日文追加两段
+
+同一册后续两张书影各取右页起首四列，独立于前六段。只跑新旧浏览器，整幅初稿仍不计分。
+
+| 整幅 | 选段 | 字数 | 改版前 | 新版 |
 | --- | --- | ---: | ---: | ---: |
-| [日语 14](scans/ja12.jpg) | [六列](scans/ja12.png) | 202 | 63 · 68.81% | NDLOCR-Lite　2 · 99.01% |
-| [日语 16](scans/ja13.jpg) | [六列](scans/ja13.png) | 107 | 42 · 60.75% | NDLOCR-Lite　3 · 97.20% |
-| [波兰语 2](scans/pl12.jpg) | [六行](scans/pl12.png) | 211 | 1 · 99.53% | 英语　7 · 96.68% |
-| [波兰语 3](scans/pl13.jpg) | [六行](scans/pl13.png) | 249 | 4 · 98.39% | 英语　24 · 90.36% |
-| [立陶宛语 12](scans/lt12.jpg) | [六行](scans/lt12.png) | 274 | 16 · 94.16% | 英语　27 · 90.15% |
-| [立陶宛语 13](scans/lt13.jpg) | [六行](scans/lt13.png) | 268 | 9 · 96.64% | 英语　32 · 88.06% |
+| [日语 18](scans/ja14.jpg) | [四列](scans/ja14.png) | 136 | 42 · 69.12% | 3 · 97.79% |
+| [日语 20](scans/ja15.jpg) | [四列](scans/ja15.png) | 113 | 36 · 68.14% | 0 · 100% |
+| 合计 | 八列 | 249 | 78 · 68.67% | 3 · 98.80% |
 
-[参考稿](scans/reference.json)按书影逐行转录并回看字形，未经第二人独立校订。空白不计，保留大小写、标点、行末断词线和原拼写。日文重复号用一个「〱」，拖长音用「ー」。本机原读为「〳〵」和「-」「―」，严格按字符距离共计五次编辑。立陶宛文按原印保留「ē」，第 12 页第四行第二处「įējo」的中间字母墨迹残缺，参考同页第一行暂录「ē」。小样本及字符编码选择都会影响结果。
+整行与读序 F1 从 0 升至 75.00%。[浏览器改版前](scans/previous.json)保存四个选段的原读。
+
+### 计分口径
+
+[参考稿](scans/reference.json)按书影逐行转录并回看字形，未经第二人独立校订。空白不计，保留大小写、标点、行末断词线和原拼写。日文重复号用一个「〱」，拖长音用「ー」。NDLOCR-Lite 原读为「〳〵」和「-」「―」，严格按字符距离共计五次编辑。立陶宛文按原印保留「ē」，第 12 页第四行第二处「įējo」的中间字母墨迹残缺，参考同页第一行暂录「ē」。小样本及字符编码选择都会影响结果。
 
 按选段分别计算距离后汇总编辑数，除以同语种的总字符数得到 CER。整行与读序 F1 按上文的最长公共子序列方法计分，换行错位和变音符号错误都会使整行失配。没有给整幅图或选段标注行框，故不报行框 F1。
 
@@ -175,6 +193,8 @@ python benchmark/chart.py
 
 复跑浏览器需先按上文安装 Playwright 和构建站点。本次用 Edge 159.0.4402.78，日文用 jpn_vert，波兰语用 pol，立陶宛语用 lit。运行 `node benchmark/scans.cjs` 读取固定图像并写出浏览器结果。需要从 JPG 重新提取选段时加 `--extract`，仅重新取图用 `--extract --extract-only`。不同版本的 JPEG 解码器可能造成像素差异。
 
+复跑通用本机与 OvisOCR3 需要已配置的 OvisOCR3 和 historical-document-ocr 环境。检查 [PowerShell 脚本](scans_local.ps1)中的两个本机入口，确保 benchmark/ovis-raw/library 尚不存在，脚本会新建该目录。运行 `pwsh -NoProfile -File benchmark/scans_local.ps1` 后执行 `python benchmark/import_scans.py`。导出脚本核对输入、检查截断，仅发布文字、输入摘要和计时。
+
 日文连接器使用 NDLOCR-Lite 2.0 CPU。带 Pillow 的 Python 运行 `python benchmark/scans_ja.py <本机引擎根目录> --review` 复测日文。OvisOCR3 对两段分别匹配 6/6、4/6 行，匹配仅表示能对齐，两行未能复核。保存和计分只用主读。整幅图仅运行主读，省去 `--review` 可对选段也仅运行主读。
 
 ## 日语印刷页
@@ -183,10 +203,10 @@ python benchmark/chart.py
 
 | 原图 | 文献浏览器 | 报刊单栏 | Tesseract.js 原读 | 本机 NDLOCR-Lite |
 | --- | ---: | ---: | ---: | ---: |
-| [横排](languages/ja-horizontal.png) | 1 / 98.75% | 1 / 98.75% | 1 / 98.75% | 0 / 100% |
-| [竖排右起](languages/ja-vertical.png) | 2 / 97.50% | 2 / 97.50% | 2 / 97.50% | 0 / 100% |
+| [横排](languages/ja-horizontal.png) | 0 / 100% | 0 / 100% | 1 / 98.75% | 0 / 100% |
+| [竖排右起](languages/ja-vertical.png) | 0 / 100% | 0 / 100% | 2 / 97.50% | 0 / 100% |
 
-每格为全页编辑次数与字符准确率。按阅读顺序拼接各行，忽略空白，保留新旧字、假名及标点。浏览器使用 jpn 或 jpn_vert，报刊按实际排向框全页为一个正文栏。本机通过 local/ndl.py 在 CPU 上运行 NDLOCR-Lite 2.0，不启用 OvisOCR3 复核。两种排向都保留了六行读序。清晰排印页只检验这两份输入，不能推断磨损旧书、手写和旁注的表现。
+每格为全页编辑次数与字符准确率。按阅读顺序拼接各行，忽略空白，保留新旧字、假名及标点。浏览器使用 jpn 或 jpn_vert 定位后由 PARSeq 复读，报刊按实际排向框全页为一个正文栏。本机通过 local/ndl.py 在 CPU 上运行 NDLOCR-Lite 2.0，不启用 OvisOCR3 复核。两种排向都保留了六行读序。清晰排印页只检验这两份输入，不能推断磨损旧书、手写和旁注的表现。
 
 [逐字对照](https://duidu.fluorescentmice.fun/samples#ja-vertical) · [浏览器和报刊输出](languages/japanese.json) · [本机输出](languages/ndl.json) · [对照图](languages/japanese.svg)
 

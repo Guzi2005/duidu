@@ -11,24 +11,33 @@ export function buildSamples(){
  }
  const sources=read('scans/sources'),ref=read('scans/reference')
  const browser=read('scans/browser'),local=read('scans/ndl')
+ const generic=read('scans/local'),previous=read('scans/previous')
  const books={
   ja:['日语','夏目漱石《吾輩ハ猫デアル》上卷'],
   pl:['波兰语','Bolesław Prus · Lalka I · 1890'],
   lt:['立陶宛语','Jonas Basanavičius · Lietuviškos Pasakos Yvairios I · 1903']
  }
- for(const key of ['ja12','ja13','pl12','pl13','lt12','lt13']){
+ for(const key of ['ja12','ja13','ja14','ja15','pl12','pl13','lt12','lt13']){
   const {lang,printed,scan,book}=sources[key]
   const [label,title]=books[lang]
   const item=browser[key]
-  const outputs={}
-  if(local[key])outputs['本机 · NDLOCR-Lite']=local[key].document
-  outputs['文献 · 浏览器']=item.document
-  outputs['报刊']=item.press
-  if(item.english)outputs['文献 · 英语字库']=item.english
-  add('scans',key,label+' · '+printed,lang,ref[key],outputs)
+  function modes(mode){
+   const outputs={'文献 · 浏览器':item[mode]}
+   if(local[key])outputs['本机 · NDLOCR-Lite']=local[key][mode]
+   if(generic[key]){
+    outputs['对读 · 通用本机']=generic[key][mode].desk
+    outputs['OvisOCR3 · 纯文本']=generic[key][mode].ovis
+   }
+   if(mode==='document'){
+    if(previous[key])outputs['浏览器 · 改版前']=previous[key]
+    outputs['报刊']=item.press
+    if(item.english)outputs['文献 · 英语字库']=item.english
+   }
+   return outputs
+  }
+  add('scans',key,label+' · '+printed,lang,ref[key],modes('document'))
   copyFileSync('benchmark/scans/'+key+'.jpg','dist/samples/'+key+'.jpg')
-  samples[key].scan={title,printed,book,scan,outputs:{'文献 · 浏览器':item.page}}
-  if(local[key])samples[key].scan.outputs['本机 · NDLOCR-Lite']=local[key].page
+  samples[key].scan={title,printed,book,scan,outputs:modes('page'),holdout:!!sources[key].holdout}
  }
  const japanese=read('languages/japanese'),ndl=read('languages/ndl')
  for(const [key,title] of [['ja-vertical','日语竖排'],['ja-horizontal','日语横排']]){

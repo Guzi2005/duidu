@@ -88,5 +88,37 @@
       1152,
       367
     ]
+  },
+  "ja14": {
+    "book": "NDL888725_吾輩ハ猫デアル_上_part1.pdf",
+    "scan": 14,
+    "printed": 18,
+    "lang": "ja",
+    "model": "jpn_vert",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/dc/NDL888725_%E5%90%BE%E8%BC%A9%E3%83%8F%E7%8C%AB%E3%83%87%E3%82%A2%E3%83%AB_%E4%B8%8A_part1.pdf/page14-1920px-NDL888725_%E5%90%BE%E8%BC%A9%E3%83%8F%E7%8C%AB%E3%83%87%E3%82%A2%E3%83%AB_%E4%B8%8A_part1.pdf.jpg",
+    "sha256": "a876fae569c0eeeb2efef6526f785be21c1413d43aaea149c0b41468083b8eb3",
+    "box": [
+      1281,
+      291,
+      1455,
+      1098
+    ],
+    "holdout": true
+  },
+  "ja15": {
+    "book": "NDL888725_吾輩ハ猫デアル_上_part1.pdf",
+    "scan": 15,
+    "printed": 20,
+    "lang": "ja",
+    "model": "jpn_vert",
+    "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/dc/NDL888725_%E5%90%BE%E8%BC%A9%E3%83%8F%E7%8C%AB%E3%83%87%E3%82%A2%E3%83%AB_%E4%B8%8A_part1.pdf/page15-1920px-NDL888725_%E5%90%BE%E8%BC%A9%E3%83%8F%E7%8C%AB%E3%83%87%E3%82%A2%E3%83%AB_%E4%B8%8A_part1.pdf.jpg",
+    "sha256": "d901c52c4c01b2158cf13d9eccebe839ce460dc3561d54843a10168e59b85d37",
+    "box": [
+      1333,
+      286,
+      1500,
+      1093
+    ],
+    "holdout": true
   }
 }

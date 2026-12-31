@@ -200,8 +200,11 @@ export async function recognize(image,regions,language,status,jobs=regions.filte
    }
    if(vertical)lines.sort((a,b)=>region.dir==='vl'?a.box[0]-b.box[0]:b.box[0]-a.box[0])
    if(language==='jpn'&&lines.length){
-    const {readJapaneseSymbols}=await import('./japanese.mjs')
-    await readJapaneseSymbols(correction?c:image,lines,vertical)
+    const {readJapaneseSymbols,rereadJapanese}=await import('./japanese.mjs')
+    const source=correction?c:image
+    await rereadJapanese(c,lines,vertical,(i,n)=>status('日文印刷复读　'+i+' / '+n),x,y)
+    const left=lines.filter(r=>!r.variants['NDL PARSeq'])
+    if(left.length)await readJapaneseSymbols(source,left,vertical)
    }
    results[i]=output(lines)
   }

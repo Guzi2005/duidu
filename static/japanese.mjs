@@ -853,3 +853,157 @@ export async function readJapaneseSymbols(image,rows,vertical,handwritten=false)
  }
  return rows
 }
+
+// Loaded only by the dedicated print worker. Keep UI and pen recognition responsive.
+export async function printSession(){
+ const [ort,model,data]=await Promise.all([runtime(),localBytes('print50.onnx'),localBytes('print50.json')])
+ const labels=JSON.parse(new TextDecoder().decode(data))
+ if(labels.length!==7141)throw Error('日文印刷模型与字表不匹配')
+ const session=await ort.InferenceSession.create(model,{executionProviders:['wasm']})
+ return {ort,session,labels}
+}
+let printWorker,printID=0,printTimer
+const pendingPrint=new Map()
+function stopPrint(error){
+ clearTimeout(printTimer)
+ printWorker?.terminate()
+ printWorker=null
+ for(const job of pendingPrint.values()){clearTimeout(job.timeout);job.reject(error)}
+ pendingPrint.clear()
+}
+function printLine(pixels){
+ clearTimeout(printTimer)
+ if(!printWorker){
+  printWorker=new Worker(new URL('./print-worker.mjs',import.meta.url),{type:'module'})
+  printWorker.onerror=e=>stopPrint(Error(e.message||'印刷引擎启动失败'))
+  printWorker.onmessage=({data})=>{
+   const job=pendingPrint.get(data.id)
+   if(!job)return
+   if(data.error){stopPrint(Error(data.error));return}
+   pendingPrint.delete(data.id);clearTimeout(job.timeout);job.resolve(data)
+   if(!pendingPrint.size)printTimer=setTimeout(stopPrint,90000)
+  }
+ }
+ return new Promise((resolve,reject)=>{
+  const id=++printID
+  const timeout=setTimeout(()=>stopPrint(Error('日文印刷识别超时')),90000)
+  pendingPrint.set(id,{resolve,reject,timeout})
+  printWorker.postMessage({id,pixels},[pixels.buffer])
+ })
+}
+
+// Remove empty projection tails from loose line boxes and ignore isolated ink flecks.
+// Read vertically printed lines top-to-bottom by rotating the crop counterclockwise.
+export function printRaster(raster,vertical){
+ const {data,w,h}=raster
+ const length=vertical?h:w,size=vertical?w:h
+ if(size<6||length<9||size*length>2000000)return
+ const [dark,paper]=levels(raster)
+ if(paper-dark<28)return
+ const xCount=new Uint32Array(length),yCount=new Uint32Array(size)
+ const index=(x,y)=>vertical?x*w+w-y-1:y*w+x
+ const cutoff=(dark+paper)*.5
+ for(let y=0;y<size;y++)for(let x=0;x<length;x++){
+  if(data[index(x,y)]<cutoff){xCount[x]++;yCount[y]++}
+ }
+ // Dust at the end of a short dialogue can extend its box across an entire page.
+ const ink=(n,i)=>n>=2&&n+(xCount[i-1]||0)+(xCount[i+1]||0)>=Math.max(5,size*.25)
+ const l=xCount.findIndex(ink),r=xCount.findLastIndex(ink)
+ const t=yCount.findIndex(n=>n>=2),b=yCount.findLastIndex(n=>n>=2)
+ const span=r-l+1,em=b-t+1
+ if(l<0||t<0||em<6||span<em*.95||span>em*65)return
+ const pad=Math.max(1,Math.round(em*.045))
+ const at=(x,y)=>x<l||x>r||y<t||y>b?paper:data[index(x,y)]
+ const pixels=new Uint8Array(384*24)
+ for(let j=0;j<24;j++){
+  const v=t-pad+(j+.5)*(em+pad*2)/24-.5,y=Math.floor(v),dy=v-y
+  for(let i=0;i<384;i++){
+   const u=l-pad+(i+.5)*(span+pad*2)/384-.5,x=Math.floor(u),dx=u-x
+   pixels[j*384+i]=Math.round((at(x,y)*(1-dx)+at(x+1,y)*dx)*(1-dy)+(at(x,y+1)*(1-dx)+at(x+1,y+1)*dx)*dy)
+  }
+ }
+ return pixels
+}
+export function adoptPrintLine(row,{text,scores}){
+ const chars=Array.from(text),n=chars.length,prior=Array.from(row.text)
+ if(!n||n>50||scores.length!==n||scores.some(s=>!Number.isFinite(s))||
+    (/(.{1,4})\1{5,}/u.test(text)&&text!==row.text)||
+    n<prior.length*.55||n>prior.length*1.8+2||scores.reduce((a,b)=>a+b,0)<n*55)return false
+ row.variants={...row.variants,'NDL PARSeq':text}
+ row.text=text
+ row.scores=scores
+ row.heat=scores.map((s,i)=>s<65?2:n===prior.length&&prior[i]!==chars[i]?1:0)
+ if(n!==prior.length){
+  delete row.cells
+  if(row.em)row.em=Math.min(row.box[2]-row.box[0],(row.box[3]-row.box[1])/n)*1.07
+ }
+ return true
+}
+export async function rereadJapanese(image,rows,vertical,progress=()=>{},offsetX=0,offsetY=0){
+ if(location.protocol==='file:')return 0
+ let count=0
+ try{
+  for(const [i,row] of rows.entries()){
+   if(Array.from(row.text).length>50)continue
+   const [x,y,r,b]=row.box
+   if((r-x)*(b-y)>2000000)continue
+   const raster=grayRaster(image,[x-offsetX,y-offsetY,r-offsetX,b-offsetY].map(Math.round))
+   const pixels=printRaster(raster,vertical)
+   if(!pixels)continue
+   progress(i+1,rows.length)
+   if(adoptPrintLine(row,await printLine(pixels))){
+    count++
+    if(!row.cells){
+     const n=row.scores.length
+     const cells=japanesePrintCells(raster,vertical,n)
+     if(cells?.length===n)row.cells=cells.map(([l,t,u,v])=>[x+l,y+t,x+u,y+v])
+    }
+   }
+  }
+ }catch(e){console.warn('日文印刷复读未完成，保留已有初稿。',e.message)}
+ return count
+}
+
+// In a scanned spread the binding and photographed edges can run the full
+// height of the paper. Mask only the working raster, never the stored scan.
+// Input has already been rotated counterclockwise for Tesseract.
+export function spreadMasks({w,h,data}){
+ if(w<500||h<w||h>2.5*w)return []
+ const across=new Uint32Array(w),along=new Uint32Array(h)
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(data[y*w+x]<140){
+  along[y]++;across[x]++
+ }
+ const bands=inkRuns(along,Math.ceil(.46*w),Math.ceil(h*.008))
+ if(!bands.some(([a,b])=>a>h*.25&&b<h*.75&&b-a>h*.004))return []
+ const top=across.findIndex(n=>n>h*.17),bottom=across.findLastIndex(n=>n>h*.17)
+ if(top<0||top>w*.16||bottom<w*.84)return []
+ const pad=Math.ceil(h*.01),masks=[]
+ for(const [a,b] of bands){
+  if(b-a>h*.09)return []
+  masks.push([0,Math.max(0,a-pad),w,Math.min(h,b+pad+1)])
+ }
+ // Find a gap after the border before erasing it. Keep folios in the margin.
+ for(const [,start,,end] of masks){
+  for(let y=start;y<end;y++)for(let x=0;x<w;x++)if(data[y*w+x]<140)across[x]--
+ }
+ const gap=Math.ceil(w*.013)
+ for(const dir of [1,-1]){
+  let blank=0
+  for(let x=dir>0?top:bottom;x>=0&&x<w;x+=dir){
+   if(x>w*.14&&x<w*.86)break
+   blank=across[x]<h*.011?blank+1:0
+   if(blank<gap)continue
+   masks.push(dir>0?[0,0,x,h]:[x,0,w,h])
+   break
+  }
+ }
+ return masks
+}
+export function maskJapaneseSpread(canvas){
+ const {width:w,height:h}=canvas
+ if(h<w||w<500)return
+ const masks=spreadMasks(grayRaster(canvas,[0,0,w,h]))
+ const ctx=canvas.getContext('2d')
+ ctx.fillStyle='white'
+ for(const [x,y,r,b] of masks)ctx.fillRect(x,y,r-x,b-y)
+}

@@ -192,7 +192,10 @@ function usePrintDefault(){
  $('ocrEngine').value=japanesePrint?'japanese':'ndl'
  $('ocrEngine').onchange()
 }
-$('ocrLanguage').onchange=usePrintDefault
+function printInfo(){
+ $('printInfo').hidden=!['jpn','jpn_vert'].includes($('ocrLanguage').value)
+}
+$('ocrLanguage').onchange=()=>{printInfo();usePrintDefault()}
 $('ocrEngine').onchange=()=>{
  const engine=$('ocrEngine').value
  $('languageField').hidden=engine!=='web'
@@ -328,6 +331,7 @@ function chooseLanguage(source,previous){
  $('ocrSource').textContent=source
  if(bookLanguage||japanese)select.value=japanese&&!['jpn','jpn_vert'].includes(bookLanguage)?'jpn_vert':bookLanguage
  if(!select.value)select.value='chi_sim+eng'
+ printInfo()
  dialog.returnValue=''
  $('ocrCancel').onclick=()=>dialog.close('cancel')
  return new Promise((resolve,reject)=>{
@@ -399,6 +403,11 @@ async function readFiles(files,originals,asPress=press,previous){
     const bitmap=await createImageBitmap(image)
     scan=document.createElement('canvas');scan.width=h;scan.height=w
     const ctx=scan.getContext('2d');ctx.translate(0,w);ctx.rotate(-Math.PI/2);ctx.drawImage(bitmap,0,0);bitmap.close()
+    ctx.resetTransform()
+    if(w>=h&&h>=500){
+     const {maskJapaneseSpread}=await import('./japanese.mjs')
+     maskJapaneseSpread(scan)
+    }
    }
    let {data}=await worker.recognize(scan,{tessedit_pageseg_mode:vertical?'6':'3'},{blocks:true})
    if(!data.text.trim())({data}=await worker.recognize(scan,{tessedit_pageseg_mode:vertical?'5':'6'},{blocks:true}))
@@ -411,9 +420,13 @@ async function readFiles(files,originals,asPress=press,previous){
    }
    if(vertical)rows.sort((a,b)=>b.box[2]-a.box[2]||a.box[1]-b.box[1])
    if(jp&&rows.length){
-    const {repairJapanesePrint}=await import('./japanese.mjs')
+    const {repairJapanesePrint,rereadJapanese}=await import('./japanese.mjs')
     const original=await createImageBitmap(image)
-    try{await repairJapanesePrint(original,rows,vertical)}
+    try{
+     await rereadJapanese(original,rows,vertical,(i,n)=>{$('message').textContent='日文印刷复读　'+i+' / '+n})
+     const left=rows.filter(r=>!r.variants['NDL PARSeq'])
+     if(left.length)await repairJapanesePrint(original,left,vertical)
+    }
     catch(e){console.warn('日文漏字复核未完成，保留现有识别结果。',e.message)}
     finally{original.close()}
    }
@@ -425,7 +438,9 @@ async function readFiles(files,originals,asPress=press,previous){
     try{({rows,marks}=await displayLayout(source,rows,worker))}finally{source.close()}
    }
    if(!rows.length)throw Error(name+' 第 '+(n||1)+' 页未识别到文字，请换用更清晰的扫描件或导入本机批次。')
-   const item=page(name,image,w,h,rows,'Tesseract',n)
+   const printed=jp&&rows.filter(row=>row.variants['NDL PARSeq']).length
+   const item=page(name,image,w,h,rows,printed?'Tesseract + PARSeq':'Tesseract',n)
+   if(jp)item.note=printed?'浏览器日文印刷复读采用 '+printed+' / '+rows.length+' 行，原读保留在候选中。':'本页使用浏览器基础字库，未采用日文印刷复读。'
    item.ocrLanguage=language
    item.lang=jp?'jpn':language.split('+')[0]
    if(marks?.length)item.press={keep:false,regions:marks.map(box=>({kind:'image',dir:'h',label:'印章',box,rows:[]}))}

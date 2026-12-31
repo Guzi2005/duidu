@@ -1,5 +1,15 @@
 Japanese character recognition in 对读
 
+print50.onnx and print50.json
+NDLOCR-Lite v2 PARSeq line recognizer and character list, National Diet
+Library, Japan. CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+https://github.com/ndl-lab/ndlocr-lite
+https://lab.ndl.go.jp/dataset/ndlocr-lite/onnx/v2/parseq-ndl-24x384-50-tiny-278epoch-261124.onnx
+Changed for 对读: large FP32 weights stored in FP16 and cast back to FP32
+for inference. Character order extracted from NDLmoji.yaml. See tools/pack_print.py.
+Only the text recognizer is used. Tesseract handles line detection.
+PARSeq by Darwin Bautista and Rowel Atienza, ECCV 2022.
+
 hand.onnx and hand.json
 KanjiDNN v4 by gaiseras, https://huggingface.co/gaiseras/kanjiDNN
 Apache License 2.0, included as Apache-2.0.txt.

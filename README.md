@@ -38,11 +38,13 @@
 
 ## 馆藏书影实测
 
-夏目漱石笔下的一只黑猫，浏览器把「大きな猫」读成了「大きな洛」。换用本机日文引擎，「猫」读对了，下一处难题却是如何转录跨两格的重复符号「〱」。
+夏目漱石笔下的「大きな猫」，旧版浏览器读作「大きな洛」。新版先定位每列，再用日文印刷模型逐列复读。「猫」读对了，原来的读法也保留在校勘候选里。两段竖排正文的字符准确率从 **66.02% 提升到 97.09%**。
 
 三部旧书各取连续两张扫描，先把整张图送入「对读」，再从每张图的正文开头取六行或六列单独识别。**下图只统计逐字核过的六段，共 1,311 字。** 整页初稿保留页码、错序和漏读，未计分。
 
-![馆藏书影选段。日语本机与浏览器字符准确率分别为 98.38%、66.02%，波兰语和立陶宛语浏览器分别为 98.91%、95.39%。](benchmark/scans/accuracy.svg)
+![馆藏书影选段。浏览器日语、波兰语、立陶宛语字符准确率为 97.09%、98.91%、95.39%。通用本机与 OvisOCR3 分别为 84.14%、95.87%、95.57%。日语专用本机为 98.38%。](benchmark/scans/accuracy.svg)
+
+**为什么通用本机和 OvisOCR3 同分？** 通用本机用 OvisOCR3 起稿，另做行框定位和异读比对，留给人核定。把同样的六张整图和六张选段分别跑完两套流程，忽略空白后，12 份初稿的文字逐一相同。[逐行核对两套输出](benchmark/scans/local.json) · [耗时与复测方法](benchmark/README.md#六段复算结果)
 
 ### 日语 · 夏目漱石《吾輩ハ猫デアル》上卷
 
@@ -52,11 +54,13 @@
 | --- | --- |
 | [![日文第 14、15 页原扫描](benchmark/scans/ja12.jpg)](benchmark/scans/ja12.jpg) | [![日文第 16、17 页原扫描](benchmark/scans/ja13.jpg)](benchmark/scans/ja13.jpg) |
 
-| [印页 14 · 计分区域](https://duidu.fluorescentmice.fun/samples#ja12) | 第一列的两份自动初稿 |
+| [印页 14 · 计分区域](https://duidu.fluorescentmice.fun/samples#ja12) | 第一列 · 新旧读法 |
 | :---: | --- |
-| [<img src="benchmark/scans/ja12.png" width="116" alt="原页右起六列">](benchmark/scans/ja12.png) | **本机 · NDLOCR-Lite**<br>に大きな猫が前後不覺に寐て居る。彼は吾輩の近付くのも一向心付かざる<br><br>**浏览器 · 日语竖排**<br>大きな洛が前後不発に寮て居る波は吾胡の近付くの6も一向心作かぎる |
+| [<img src="benchmark/scans/ja12.png" width="116" alt="原页右起六列">](benchmark/scans/ja12.png) | **新版浏览器与本机 NDLOCR-Lite**<br>に大きな猫が前後不覺に寐て居る。彼は吾輩の近付くのも一向心付かざる<br><br>**浏览器 · 改版前**<br>大きな洛が前後不発に寮て居る波は吾胡の近付くの6も一向心作かぎる |
 
-两段共 309 字。本机初稿需要 5 次编辑，浏览器需要 105 次。按严格字码计分，本机的 5 次差异都出在重复符号和长音记号上。[印页 16 的第三列](https://duidu.fluorescentmice.fun/samples#ja13)印作「强いた極つて」，参考稿照录「た」。
+两段共 309 字。浏览器需要的编辑从 **105 次降至 9 次**，12 列中有 8 列文字和读序都对。本机日文专用引擎 NDLOCR-Lite 需要 5 次编辑，差异都在重复符号和长音记号上。通用本机与 OvisOCR3 各需 49 次。原印「强いた極つて」里的「た」按[印页 16 第三列](https://duidu.fluorescentmice.fun/samples#ja13)照录。
+
+**再翻两页**　同一册的[印页 18](https://duidu.fluorescentmice.fun/samples#ja14)和[印页 20](https://duidu.fluorescentmice.fun/samples#ja15)各取右起四列，共 249 字。浏览器从 78 次编辑降至 3 次，字符准确率从 68.67% 升至 **98.80%**。这两段只比较新旧浏览器，单独计分。它们不能代表其他书体或版本。
 
 ### 波兰语 · Bolesław Prus《Lalka》第一卷
 
@@ -67,9 +71,10 @@
 | [<img src="benchmark/scans/pl12.jpg" width="128" alt="Lalka 第 2 页原扫描">](benchmark/scans/pl12.jpg) | [<img src="benchmark/scans/pl13.jpg" width="128" alt="Lalka 第 3 页原扫描">](benchmark/scans/pl13.jpg) | [<img src="benchmark/scans/pl13.png" width="510" alt="第 3 页计分区域">](benchmark/scans/pl13.png) |
 
 **第五行原印**　stauracyi, sklep zostawił na Opatrzności boskiej,<br>
-**浏览器初稿**　stauracyi, sklep zostawil na Opatrzności boskiej,
+**浏览器初稿**　stauracyi, sklep zostawil na Opatrzności boskiej,<br>
+**通用本机与 OvisOCR3**　stauracji, sklep zostawiał na Opatrzności boskiej,
 
-「zostawił」末尾的「ł」丢了斜画。行首的「stauracyi」承接上一行末尾的「re-」，按原书断行保留。
+浏览器丢了「zostawił」末尾的斜画。本机和 OvisOCR3 把行首的「stauracyi」改成了「stauracji」，还多读了一个「a」。按原书拼写和断行核算，浏览器 **98.91%**，通用本机和 OvisOCR3 均为 **95.87%**，各需 19 次编辑。
 
 ### 立陶宛语 · Jonas Basanavičius《Lietuviškos Pasakos Yvairios》第一卷
 
@@ -80,11 +85,12 @@
 | [<img src="benchmark/scans/lt12.jpg" width="128" alt="立陶宛故事集第 12 页原扫描">](benchmark/scans/lt12.jpg) | [<img src="benchmark/scans/lt13.jpg" width="128" alt="立陶宛故事集第 13 页原扫描">](benchmark/scans/lt13.jpg) | [<img src="benchmark/scans/lt12.png" width="510" alt="第 12 页计分区域">](benchmark/scans/lt12.png) |
 
 **第一行原印**　vērē, o paskui ji įējo į tą stubą ir viskas buvo teip, kaip<br>
-**浏览器初稿**　vėrč, o paskui ji įėjo į tą stubą ir viskas buvo teip, kaip
+**浏览器初稿**　vėrč, o paskui ji įėjo į tą stubą ir viskas buvo teip, kaip<br>
+**通用本机与 OvisOCR3**　vērē, o paskui ji iējo i tā stubā ir viskas buvo teip, kaip
 
-「ē」上面的一横容易被读成一点。两段里，浏览器只有 2 行的文字和次序完全正确。做旧拼写索引时，建议放大原页逐一核对附加符号。
+浏览器漏读了「ē」上的长音符，本机和 OvisOCR3 读对了「vērē」，却把「į」读成了「i」。通用本机和 OvisOCR3 均为 **95.57%**，各需 24 次编辑，比浏览器的 **95.39%** 少 1 次。三者都只有 2 行文字和次序完全正确。
 
-[切换原图、选段与识别方式](https://duidu.fluorescentmice.fun/samples) · [书影来源、逐段得分及复测步骤](benchmark/README.md#馆藏扫描件) · [未校改的浏览器输出](benchmark/scans/browser.json) · [日文本机输出](benchmark/scans/ndl.json)
+[切换原图、选段与识别方式](https://duidu.fluorescentmice.fun/samples) · [书影来源、逐段得分及复测步骤](benchmark/README.md#馆藏扫描件) · [未校改的浏览器输出](benchmark/scans/browser.json) · [改版前的日文初稿](benchmark/scans/previous.json) · [日文本机输出](benchmark/scans/ndl.json)
 
 ## 多语种识读
 
@@ -98,11 +104,11 @@
 | :---: | :---: |
 | [<img src="benchmark/languages/ja-horizontal.png" alt="横排原图，第三行保留圖書館" width="460">](benchmark/languages/ja-horizontal.png) | [<img src="benchmark/languages/ja-vertical.png" alt="竖排原图，从右数第三列保留圖書館" width="213">](benchmark/languages/ja-vertical.png) |
 
-![日语实测。浏览器横排将圖误读为剛，竖排误读为園，还把小さな读成小ざな。本机 NDLOCR-Lite 识别出两处原字。](benchmark/languages/japanese.svg)
+![日语合成印刷页。浏览器复读和本机 NDLOCR-Lite 在横竖两页都保留了圖書館和小さな。](benchmark/languages/japanese.svg)
 
-以上是同一段自拟短文的两种排印，每页 **80 字**。浏览器文献导入和报刊分栏都在横排错 1 字、竖排错 2 字。本机用 NDLOCR-Lite 主读，忽略空白后两页均与原文一致。这里只测清晰印刷体，手写、连绵假名和带振假名的书页需要另测。
+以上是同一段自拟短文的两种排印，每页 **80 字**。Tesseract 原读横排错 1 字、竖排错 2 字。新版浏览器文献导入、报刊单栏和本机 NDLOCR-Lite 在两页都保留了新旧字的区别，忽略空白后与参考稿一致。手写、连绵假名和带振假名的书页需要另测。
 
-导入时选择「日语 · 横排」或「日语 · 竖排右起」。遇到旧字，在「日文」面板对着原图核字，将现代写法留作检索参考。[日文字形与手写查字](GUIDE.md#日文字形) · [原始读数和复测步骤](benchmark/README.md#日语印刷页)
+导入时选择「日语 · 横排」或「日语 · 竖排右起」。首次复读需下载约 20 MB 的印刷模型和运行库，图像留在浏览器内。下载失败或行文过长时，保留基础识别结果。遇到旧字，在「日文」面板对着原图核字，将现代写法留作检索参考。[日文字形与手写查字](GUIDE.md#日文字形) · [原始读数和复测步骤](benchmark/README.md#日语印刷页)
 
 ### 波兰语与波罗的海语言
 

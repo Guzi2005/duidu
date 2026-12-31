@@ -118,3 +118,44 @@ test('标点索引能从独立墨迹中匹配竖排括号，拒绝空图和坏�
  assert.deepEqual(nearestGlyphs(index,glyphSignature(paper(18,20)),true),[])
  assert.throws(()=>glyphIndex(new Uint8Array(116)))
 })
+
+import {adoptPrintLine,printRaster,spreadMasks} from '../static/japanese.mjs'
+test('日文印刷行识别保留原稿，换字数时清除失配的旧字框',()=>{
+ const row={text:'見た。〃',box:[20,10,40,70],variants:{Tesseract:'見た。〃'},heat:[1,1,1,1],cells:Array(4).fill([0,0,20,20])}
+ const saved=structuredClone(row)
+ for(const value of [{text:'',scores:[]},{text:'見た。',scores:[99,99]},{text:'見た。',scores:[10,20,40]},{text:'あ'.repeat(51),scores:Array(51).fill(99)}]){
+  assert.equal(adoptPrintLine(row,value),false)
+  assert.deepEqual(row,saved)
+ }
+ assert.ok(adoptPrintLine(row,{text:'見た。',scores:[96,87,59]}))
+ assert.deepEqual(row.variants,{Tesseract:'見た。〃','NDL PARSeq':'見た。'})
+ assert.equal(row.cells,undefined)
+ assert.deepEqual(row.heat,[0,0,2])
+ assert.deepEqual(row.box,saved.box)
+})
+test('日文竖排按从上到下的次序送入印刷模型，空白与孤点不成行',()=>{
+ const w=20,h=80,data=new Uint8Array(w*h).fill(255)
+ assert.equal(printRaster({data,w,h},true),undefined)
+ for(let x=4;x<16;x++)for(let y=5;y<55;y++)data[y*w+x]=y<30?0:100
+ const vertical=printRaster({data,w,h},true)
+ assert.equal(vertical.length,384*24)
+ assert.equal(vertical[12*384+50],0)
+ assert.equal(vertical[12*384+332],100)
+ data[70*w+8]=0
+ assert.deepEqual(printRaster({data,w,h},true),vertical)
+ const horiz=new Uint8Array(data.length)
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)horiz[(w-x-1)*h+y]=data[y*w+x]
+ assert.deepEqual(printRaster({data:horiz,w:h,h:w},false),vertical)
+})
+
+test('仅在竖排对开图同时出现装订带与上下黑边时遮去拍摄边缘',()=>{
+ const w=700,h=1050,data=new Uint8Array(w*h).fill(255)
+ for(let y=0;y<h;y++)data.fill(0,y*w+45,y*w+47)
+ assert.deepEqual(spreadMasks({w,h,data}),[])
+ for(let y=0;y<h;y++)data.fill(0,y*w+650,y*w+653)
+ assert.deepEqual(spreadMasks({w,h,data}),[])
+ for(let y=510;y<525;y++)data.fill(0,y*w,(y+1)*w)
+ const masks=spreadMasks({w,h,data})
+ assert.equal(masks.length,3)
+ assert.ok(masks.every(([x,y,r,b])=>x>550||r<150||(y>460&&b<570)))
+})
